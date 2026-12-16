@@ -82,20 +82,24 @@ All are documented in [`.env.example`](.env.example). Every external service use
 
 `POST /ask {"question": "..."}` retrieves the top 6 chunks (`hybrid_rerank` by default), asks Gemini for a JSON answer, then checks it before returning:
 
+Real response (`gemini-3.5-flash`, `hybrid_rerank`), abridged:
+
 ```json
 {
-  "answer": "Each Competitor may use a maximum of four drivers in Races (Art. B1.7.1).",
+  "question": "When is the pit lane exit opened before the race for reconnaissance laps?",
+  "answer": "For each Race, the pit lane exit is opened forty (40) minutes before the scheduled start of the formation lap and remains open for ten (10) minutes (Art. B5.2.2). From 2027 this changes to allow the FIA, at its sole discretion, to define the maximum number of reconnaissance laps each driver is permitted to cover (Art. B5.2.2, from 2027).",
   "refused": false,
-  "cited_article_ids": ["B1.7.1"],
-  "citations": [{"article_id": "B1.7.1", "title": "Changes Of Driver", "page": 11,
-                 "document_title": "2026 F1 Regulations - Section B [Sporting]",
-                 "applies_from": null,
-                 "quote": "each Competitor will be permitted to use a maximum of four (4) drivers in Races"}],
-  "usage": {"model": "gemini-2.5-flash", "input_tokens": 2100, "output_tokens": 80}
+  "cited_article_ids": ["B5.2.2"],
+  "citations": [
+    {"article_id": "B5.2.2", "title": "Reconnaissance Lap(s)", "page": 35, "applies_from": null,
+     "quote": "For each Race, the Pit Lane exit will be opened forty (40) minutes before the scheduled start of the formation lap"},
+    {"article_id": "B5.2.2", "title": "Reconnaissance Lap(s)", "page": 96, "applies_from": 2027,
+     "quote": "At the sole discretion of the FIA, the maximum number of reconnaissance lap(s) each driver is permitted to cover"}
+  ],
+  "retrieval_setup": "hybrid_rerank",
+  "usage": {"model": "gemini-3.5-flash", "input_tokens": 2086, "output_tokens": 2827}
 }
 ```
-
-*(Illustrative shape; values depend on the model.)*
 
 It refuses rather than guesses, at three points:
 
@@ -126,5 +130,6 @@ data/raw/       regulation PDFs (not committed)
 - Approved future changes (2027+) are indexed alongside current rules and labelled `applies_from`; they can take several of the top-5 slots for questions about those articles.
 - The cross-encoder adds roughly 1 s per query on CPU (30 candidates).
 - The retrieval-gate threshold (-8) is a first guess from a handful of questions; in-scope and out-of-scope scores overlap above it, so most refusals rely on the model and the quote check.
+- `output_tokens` includes the model's thinking tokens (often 1-3k per answer), which dominates latency; `GEMINI_THINKING_BUDGET` can cap it.
 - Quote verification proves a snippet exists in the cited article, not that it supports the answer; faithfulness is measured separately (LLM judge, milestone 5).
 - Figures and drawings are not parsed. Tables come through as flattened text.

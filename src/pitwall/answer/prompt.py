@@ -14,9 +14,10 @@ results, people, money, other series or anything not in the passages are not sup
 in the answer, e.g. "(Art. B1.7.1)".
 3. Support every claim with at least one citation: the passage number and a quote copied \
 EXACTLY from that passage, as one contiguous span of 5-40 words. No ellipses, no paraphrase.
-4. Passages marked "APPROVED FUTURE CHANGE" are not in force yet. Answer with the current \
-rule; if a future change to it is relevant, add one sentence such as "From 2027 this \
-changes to ..." and cite that passage too.
+4. Passages marked "APPROVED FUTURE CHANGE" are not in force yet: never present them as \
+the current rule. If one of them amends an article you use in your answer, you MUST end \
+with one sentence such as "From 2027 this changes to ... (Art. B5.2.2, from 2027)." and \
+cite that passage too.
 """
 
 

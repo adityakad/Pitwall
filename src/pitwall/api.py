@@ -45,6 +45,7 @@ def build_answerer(settings: Settings) -> Answerer:
         settings.gemini_api_key.get_secret_value(),
         settings.gemini_model,
         settings.gemini_thinking_budget,
+        settings.gemini_max_output_tokens,
     )
     min_score = settings.refusal_min_score if setup.endswith("_rerank") else None
     return Answerer(retriever, generator, k=settings.answer_k, min_score=min_score)
