@@ -12,6 +12,10 @@ dependencies = [
     "pydantic>=2.9",
     "pydantic-settings>=2.6",
     "pypdf>=7.4.0",
+    "fastembed>=0.10.0",
+    "qdrant-client>=1.20.1",
+    "rank-bm25>=0.2.2",
+    "py-rust-stemmers>=0.1.8",
 ]
 
 [dependency-groups]
@@ -47,7 +51,8 @@ select = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-ra --strict-markers"
+addopts = "-ra --strict-markers -m 'not integration'"
+pythonpath = ["tests"]
 markers = [
-    "integration: needs external services (Qdrant, Gemini, Langfuse); skipped by default in CI unit runs",
+    "integration: downloads models or calls external services; run with `make test-integration`",
 ]

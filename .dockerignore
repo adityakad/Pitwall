@@ -10,3 +10,6 @@ qdrant_storage
 data/raw
 tests
 evals
+.cache
+data/qdrant
+data/processed

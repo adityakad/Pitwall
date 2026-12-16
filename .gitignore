@@ -21,6 +21,8 @@ data/raw/*
 data/processed/*
 !data/processed/.gitkeep
 qdrant_storage/
+data/qdrant/
+.cache/
 
 # Editors / OS
 .idea/

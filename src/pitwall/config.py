@@ -17,10 +17,17 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     data_dir: Path = Path("data")
 
-    # Vector store (milestone 3)
-    qdrant_url: str = "http://localhost:6333"
+    # Retrieval (milestone 3)
+    # QDRANT_URL set -> Qdrant server (docker compose / Qdrant Cloud). Unset -> embedded on disk.
+    qdrant_url: str | None = None
     qdrant_api_key: SecretStr | None = None
+    qdrant_path: Path = Path("data/qdrant")
     qdrant_collection: str = "f1_regulations"
+    embedding_model: str = "BAAI/bge-small-en-v1.5"
+    reranker_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
+    model_cache_dir: Path | None = Path(".cache/fastembed")
+    retrieval_setup: str = "hybrid_rerank"
+    retrieval_candidates: int = 30  # per first-stage retriever, before fusion / rerank
 
     # Generation (milestone 4)
     gemini_api_key: SecretStr | None = None
@@ -38,6 +45,10 @@ class Settings(BaseSettings):
     @property
     def processed_dir(self) -> Path:
         return self.data_dir / "processed"
+
+    @property
+    def chunks_path(self) -> Path:
+        return self.processed_dir / "chunks.jsonl"
 
 
 @lru_cache

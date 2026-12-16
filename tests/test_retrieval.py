@@ -1,0 +1,192 @@
+import pytest
+from qdrant_client import QdrantClient
+
+from fakes import CORPUS, HashEmbedder, OverlapReranker, make_chunk
+from pitwall.config import Settings
+from pitwall.retrieval import SETUPS, RetrievalComponents, RetrievedChunk
+from pitwall.retrieval.base import index_text, load_chunks
+from pitwall.retrieval.bm25 import BM25Retriever, tokenize
+from pitwall.retrieval.hybrid import HybridRetriever, RerankRetriever, reciprocal_rank_fusion
+from pitwall.retrieval.vector import QdrantIndex, VectorRetriever, point_id
+
+
+@pytest.fixture
+def index():
+    idx = QdrantIndex(QdrantClient(":memory:"), "test")
+    idx.build(CORPUS, HashEmbedder())
+    return idx
+
+
+@pytest.fixture
+def components(index):
+    settings = Settings(_env_file=None, retrieval_candidates=4)
+    return RetrievalComponents(
+        settings, chunks=CORPUS, embedder=HashEmbedder(), reranker=OverlapReranker(), index=index
+    )
+
+
+def ids(hits: list[RetrievedChunk]) -> list[str]:
+    return [h.chunk.chunk_id for h in hits]
+
+
+# --- shared pieces ---------------------------------------------------------------
+
+
+def test_tokenize_keeps_article_ids_and_stems_words():
+    assert tokenize("What do Articles B6.3.2 and C3 say about Tyres?") == [
+        "articl",
+        "b6.3.2",
+        "c3",
+        "say",
+        "about",
+        "tyre",
+    ]
+
+
+def test_index_text_adds_headings_and_future_marker():
+    chunk = make_chunk(
+        "B5.2.2", "Body.", "Recon", heading_path=["ARTICLE B5: TTCS"], applies_from=2027
+    )
+    assert index_text(chunk) == (
+        "ARTICLE B5: TTCS\nB5.2.2 Recon\n(Approved change applying from 2027)\nBody."
+    )
+
+
+def test_load_chunks_roundtrip_and_missing_file(tmp_path):
+    path = tmp_path / "chunks.jsonl"
+    path.write_text("".join(c.model_dump_json() + "\n" for c in CORPUS))
+    assert load_chunks(path) == CORPUS
+    with pytest.raises(FileNotFoundError, match="make download ingest"):
+        load_chunks(tmp_path / "missing.jsonl")
+
+
+# --- the common interface: every setup answers the same call -----------------------
+
+
+@pytest.mark.parametrize("setup", SETUPS)
+def test_every_setup_finds_the_obvious_article(components, setup):
+    retriever = components.build(setup)
+    hits = retriever.search("maximum number of drivers a Competitor may use in a Championship", 3)
+    assert retriever.name == setup
+    assert 0 < len(hits) <= 3
+    assert hits[0].chunk.article_id == "B1.7.1"
+    assert [h.score for h in hits] == sorted((h.score for h in hits), reverse=True)
+
+
+@pytest.mark.parametrize("setup", SETUPS)
+def test_every_setup_handles_empty_query(components, setup):
+    assert components.build(setup).search("   ", 5) == []
+
+
+def test_unknown_setup_is_rejected(components):
+    with pytest.raises(ValueError, match="unknown retrieval setup"):
+        components.build("magic")
+
+
+# --- individual setups -----------------------------------------------------------
+
+
+def test_bm25_matches_article_id_tokens():
+    hits = BM25Retriever(CORPUS).search("What does C2.3.3 require?", 1)
+    assert ids(hits) == ["technical:C2.3.3"]
+    assert hits[0].scores == {"bm25": hits[0].score}
+
+
+def test_bm25_returns_nothing_without_overlap():
+    assert BM25Retriever(CORPUS).search("helicopter", 5) == []
+
+
+def test_vector_roundtrips_chunk_payload(index):
+    hits = VectorRetriever(index, HashEmbedder()).search("wheelbase planes XF XR 3400mm", 1)
+    assert hits[0].chunk == CORPUS[3]
+    assert "vector" in hits[0].scores
+
+
+def test_vector_refuses_empty_collection():
+    empty = QdrantIndex(QdrantClient(":memory:"), "empty")
+    with pytest.raises(RuntimeError, match="make index"):
+        VectorRetriever(empty, HashEmbedder())
+
+
+def test_index_build_is_idempotent(index):
+    assert index.build(CORPUS, HashEmbedder()) == len(CORPUS)
+    assert point_id("sporting:B1.7.1") == point_id("sporting:B1.7.1")
+
+
+# --- fusion and rerank -----------------------------------------------------------
+
+
+class Fixed:
+    def __init__(self, name, chunk_ids):
+        self.name = name
+        self.chunk_ids = chunk_ids
+
+    def search(self, query, k=5):
+        by_id = {c.chunk_id: c for c in CORPUS}
+        return [
+            RetrievedChunk(chunk=by_id[c], score=10 - i, scores={self.name: 10 - i})
+            for i, c in enumerate(self.chunk_ids[:k])
+        ]
+
+
+def test_rrf_rewards_agreement_and_keeps_stage_scores():
+    a = Fixed("bm25", ["sporting:B1.7.1", "sporting:B1.6.4", "sporting:B6.1.1"]).search("")
+    b = Fixed("vector", ["sporting:B1.6.4", "technical:C2.3.3"]).search("")
+    fused = reciprocal_rank_fusion([a, b], rrf_k=60)
+    assert ids(fused)[0] == "sporting:B1.6.4"  # ranked by both
+    assert fused[0].score == pytest.approx(1 / 62 + 1 / 61)
+    assert fused[0].scores.keys() == {"bm25", "vector", "rrf"}
+    assert len(fused) == 4  # deduplicated union
+
+
+def test_hybrid_asks_each_retriever_for_candidates_and_truncates():
+    hybrid = HybridRetriever(
+        [
+            Fixed("bm25", ["sporting:B1.7.1", "sporting:B1.6.4"]),
+            Fixed("vector", ["technical:C2.3.3", "sporting:B1.7.1"]),
+        ],
+        candidates=10,
+    )
+    hits = hybrid.search("q", k=2)
+    assert ids(hits) == ["sporting:B1.7.1", "technical:C2.3.3"]
+
+
+def test_rerank_reorders_by_cross_encoder_and_limits_candidates():
+    reranker = OverlapReranker()
+    base = Fixed("bm25", ["sporting:B6.1.1", "sporting:B1.6.4", "sporting:B1.7.1"])
+    rerank = RerankRetriever(base, reranker, candidates=3)
+    hits = rerank.search("Stop-and-Go Penalty closed Pit Lane", k=1)
+    assert ids(hits) == ["sporting:B1.6.4"]
+    assert reranker.calls == [3]
+    assert hits[0].score == hits[0].scores["rerank"]
+    assert rerank.name == "bm25_rerank"
+
+
+def test_future_versions_are_labelled_not_hidden(components):
+    hits = components.build("bm25").search("Pit Lane exit opened reconnaissance laps", 5)
+    found = {h.chunk.chunk_id: h.chunk.applies_from for h in hits}
+    assert found["sporting:B5.2.2"] is None
+    assert found["sporting:B5.2.2@2027"] == 2027
+
+
+# --- real models (downloads ~150 MB on first run) ---------------------------------
+
+
+@pytest.mark.integration
+def test_real_models_rank_the_relevant_clause_first():
+    from pitwall.retrieval.models import FastEmbedEmbedder, FastEmbedReranker
+
+    settings = Settings(_env_file=None)
+    cache = str(settings.model_cache_dir)
+    idx = QdrantIndex(QdrantClient(":memory:"), "it")
+    idx.build(CORPUS, FastEmbedEmbedder(settings.embedding_model, cache))
+    components = RetrievalComponents(
+        settings,
+        chunks=CORPUS,
+        index=idx,
+        embedder=FastEmbedEmbedder(settings.embedding_model, cache),
+        reranker=FastEmbedReranker(settings.reranker_model, cache),
+    )
+    question = "What penalty does a driver get for entering the pit lane when it is closed?"
+    for setup in SETUPS:
+        assert components.build(setup).search(question, 1)[0].chunk.article_id == "B1.6.4", setup

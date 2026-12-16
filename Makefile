@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test check download ingest run up down logs docker-build clean
+.PHONY: help install lint format test test-integration check download ingest index search run up down logs docker-build clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -15,8 +15,11 @@ format: ## Auto-fix lint issues and format
 	uv run ruff check --fix .
 	uv run ruff format .
 
-test: ## Run unit tests
+test: ## Run unit tests (no network, no model downloads)
 	uv run pytest
+
+test-integration: ## Run tests that download models / call external services
+	uv run pytest -m integration
 
 check: lint test ## Lint + tests (what CI runs)
 
@@ -25,6 +28,12 @@ download: ## Fetch the pinned regulation PDFs into data/raw (sha256-checked)
 
 ingest: ## Parse data/raw/*.pdf into data/processed/chunks.jsonl
 	uv run python -m pitwall.ingest build
+
+index: ## Embed chunks into Qdrant (embedded on disk unless QDRANT_URL is set)
+	uv run python -m pitwall.retrieval index
+
+search: ## Compare retrieval setups: make search Q="your question"
+	uv run python -m pitwall.retrieval search "$(Q)"
 
 run: ## Run the API locally with reload on :8000
 	uv run uvicorn pitwall.api:app --reload --port 8000

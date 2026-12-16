@@ -2,7 +2,7 @@
 
 Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get an answer that cites the exact article (e.g. *Sporting Regulations, Art. 33.4*), with the quoted text it relied on. If the regulations don't support an answer, PitWall says so instead of guessing.
 
-> **Status:** work in progress. Milestones 1 (scaffold) and 2 (ingestion) done.
+> **Status:** work in progress. Milestones 1–3 (scaffold, ingestion, retrieval) done.
 
 | | |
 |---|---|
@@ -25,6 +25,8 @@ make install            # creates .venv, installs deps
 make check              # lint + tests
 make download           # fetch the pinned FIA PDFs into data/raw/
 make ingest             # parse them into data/processed/chunks.jsonl
+make index              # embed chunks into Qdrant (~1 min on CPU)
+make search Q="How many drivers can a team use?"   # compare retrieval setups
 make run                # API on http://localhost:8000  (GET /health)
 make up                 # or: Qdrant + API in Docker
 ```
@@ -50,6 +52,21 @@ The regulation PDFs are not committed. `make download` fetches the exact issues 
 
 A test checks that every sub-article listed in each document's table of contents ends up in a chunk.
 
+## Retrieval
+
+Four setups share one interface, `Retriever.search(query, k) -> list[RetrievedChunk]`, so the API and evals switch between them with one setting (`RETRIEVAL_SETUP`):
+
+| Setup | How it works |
+|---|---|
+| `bm25` | BM25 (`rank-bm25`) over Snowball-stemmed tokens; article ids like `b1.7.4` stay single tokens |
+| `vector` | `BAAI/bge-small-en-v1.5` embeddings (384-d) in Qdrant, cosine similarity |
+| `hybrid` | top 30 from each, merged with reciprocal rank fusion (k=60): rank-based, so no score normalisation |
+| `hybrid_rerank` | hybrid top 30 re-scored by the `ms-marco-MiniLM-L-6-v2` cross-encoder |
+
+Each result keeps every stage's score (`{"bm25": …, "vector": …, "rrf": …, "rerank": …}`) for tracing. BM25, the embedder and the reranker all see the chunk with its heading path and title prepended, so a short clause like "B1.7.1 …" still carries "Changes Of Driver".
+
+Models run locally through [fastembed](https://github.com/qdrant/fastembed) (ONNX, CPU, no torch; ~150 MB in total) and download from Hugging Face on first use. Qdrant runs embedded on disk by default (`data/qdrant`), so nothing else needs to be running; set `QDRANT_URL` to use the Docker service (`make up`) or Qdrant Cloud. Unit tests use a fake embedder and reranker with in-memory Qdrant; `make test-integration` runs the real models.
+
 ### Environment variables
 
 All are documented in [`.env.example`](.env.example). Every external service used has a free tier.
@@ -57,7 +74,8 @@ All are documented in [`.env.example`](.env.example). Every external service use
 | Variable | Needed for |
 |---|---|
 | `GEMINI_API_KEY` | answer generation, LLM judge |
-| `QDRANT_URL`, `QDRANT_API_KEY` | vector store (key only for Qdrant Cloud) |
+| `QDRANT_URL`, `QDRANT_API_KEY` | Qdrant server / Cloud (unset = embedded on disk) |
+| `EMBEDDING_MODEL`, `RERANKER_MODEL`, `RETRIEVAL_SETUP` | retrieval (defaults are sensible) |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` | tracing |
 
 ## Evals
@@ -76,4 +94,6 @@ data/raw/       regulation PDFs (not committed)
 ## Known limits
 
 - **Text colour is lost in extraction.** The FIA marks changes in pink and non-binding comments in green; PitWall can't tell them apart from binding text. Struck-through text is kept, so an amended value can read "290km 305km" (old and new side by side).
+- Approved future changes (2027+) are indexed alongside current rules and labelled `applies_from`; they can take several of the top-5 slots for questions about those articles.
+- The cross-encoder adds roughly 1 s per query on CPU (30 candidates).
 - Figures and drawings are not parsed. Tables come through as flattened text.
