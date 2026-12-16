@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test check run up down logs docker-build clean
+.PHONY: help install lint format test check download ingest run up down logs docker-build clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -19,6 +19,12 @@ test: ## Run unit tests
 	uv run pytest
 
 check: lint test ## Lint + tests (what CI runs)
+
+download: ## Fetch the pinned regulation PDFs into data/raw (sha256-checked)
+	uv run python -m pitwall.ingest download
+
+ingest: ## Parse data/raw/*.pdf into data/processed/chunks.jsonl
+	uv run python -m pitwall.ingest build
 
 run: ## Run the API locally with reload on :8000
 	uv run uvicorn pitwall.api:app --reload --port 8000

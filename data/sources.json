@@ -1,0 +1,17 @@
+{
+  "_comment": "Pinned source documents. `make download` fetches them into data/raw/ and verifies sha256. Update URL + hash together when the FIA publishes a new issue.",
+  "documents": [
+    {
+      "key": "sporting",
+      "filename": "fia_2026_f1_regulations_-_section_b_sporting_-_iss_09_-_2026-10-01.pdf",
+      "url": "https://www.fia.com/system/files/documents/fia_2026_f1_regulations_-_section_b_sporting_-_iss_09_-_2026-10-01.pdf",
+      "sha256": "5e156f50f1ca529d43551f52e82f5f2872bdfbe088e96fab39b861f6b0704b85"
+    },
+    {
+      "key": "technical",
+      "filename": "fia_2026_f1_regulations_-_section_c_technical_-_iss_21_-_2026-10-19.pdf",
+      "url": "https://www.fia.com/system/files/documents/fia_2026_f1_regulations_-_section_c_technical_-_iss_21_-_2026-10-19.pdf",
+      "sha256": "698d14b6c3b340c3a2890096c5ae1e276d90f07f92e3558d625b41ff6dbef2ff"
+    }
+  ]
+}

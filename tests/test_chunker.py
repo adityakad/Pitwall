@@ -1,0 +1,289 @@
+import pytest
+
+from pitwall.ingest.chunker import (
+    body_start,
+    chunk_pages,
+    looks_like_article_start,
+    plausible_next,
+    strip_page_header,
+)
+from pitwall.ingest.models import DocumentInfo, Page
+
+DOC = DocumentInfo(
+    key="sporting",
+    section="B",
+    title="2026 F1 Regulations - Section B [Sporting]",
+    issue="Issue 09",
+    filename="b.pdf",
+)
+
+# Header band exactly as pypdf extracts it from the Sporting PDF.
+B_HEADER = """SECTION B: SPORTING REGULATIONS
+
+0
+
+B
+
+B{n}
+2026 Formula 1 Regulations - Section B [Sporting]
+©2026 Fédération Internationale de l\N{RIGHT SINGLE QUOTATION MARK}Automobile
+01 October 2026
+Issue 09
+"""
+
+TOC = """CONTENTS:
+ARTICLE B1: ORGANISATION OF A COMPETITION 4
+B1.1 General Principles & Provisions 4
+B1.7 Changes Of Driver 11
+APPENDIX B1: DEFINITIONS 85
+"""
+
+
+def page(n: int, body: str) -> Page:
+    return Page(number=n, text=B_HEADER.format(n=n) + body)
+
+
+def chunks_of(*bodies: str, max_chars: int = 2000):
+    pages = [page(i + 1, b) for i, b in enumerate(bodies)]
+    return chunk_pages(pages, DOC, max_chars=max_chars)
+
+
+def by_id(chunks):
+    return {c.chunk_id: c for c in chunks}
+
+
+# --- page header -------------------------------------------------------------
+
+
+def test_strips_sporting_header_band():
+    assert strip_page_header(B_HEADER.format(n=11) + "B1.6.4 Closing of the Pit Lane\n") == [
+        "B1.6.4 Closing of the Pit Lane"
+    ]
+
+
+def test_strips_technical_single_line_header():
+    text = (
+        "SECTION C: TECHNICAL REGULATIONS\n \n  \nC11 2026 Formula 1 Regulations - Section C "
+        "[Technical] ©2026 Fédération Internationale de l\N{RIGHT SINGLE QUOTATION MARK}Automobile "
+        "19 October 2026 Issue 21 \n"
+        "0 \n \nC \nd. RV-FLOOR-SIDEWALL. \n"
+    )
+    assert strip_page_header(text) == ["d. RV-FLOOR-SIDEWALL."]
+
+
+def test_header_patterns_only_apply_at_top_of_page():
+    lines = strip_page_header(B_HEADER.format(n=3) + "Some text\nIssue 09\n")
+    assert lines == ["Some text", "Issue 09"]
+
+
+def test_drops_governance_and_elision_lines():
+    body = "Advisory Committee: TAC\nGovernance: F1 Commission / WMSC\n…/…\n../..\nReal text\n"
+    assert strip_page_header(body) == ["Real text"]
+
+
+# --- structure -----------------------------------------------------------------
+
+
+def test_contents_pages_are_skipped():
+    chunks = chunks_of(
+        TOC,
+        "ARTICLE B1: ORGANISATION OF A COMPETITION\nB1.1 General Principles & Provisions\n"
+        "B1.1.1 A Competition commences four (4) hours before FP1.\n",
+    )
+    assert [c.article_id for c in chunks] == ["B1.1.1"]
+    assert chunks[0].page_start == 2
+
+
+def test_body_start_ignores_toc_headings():
+    lines = [(1, "ARTICLE B1: ORGANISATION OF A COMPETITION 4"), (2, "ARTICLE B1: ORGANISATION")]
+    assert body_start(lines) == 1
+
+
+def test_clauses_inherit_heading_and_path():
+    chunks = by_id(
+        chunks_of(
+            "ARTICLE B1: ORGANISATION OF A COMPETITION\n"
+            "B1.7 Changes Of Driver\n"
+            "B1.7.1 During a Championship each Competitor will be permitted to use a maximum of\n"
+            "four (4) drivers in Races.\n"
+            "B1.7.2 Provided any change receives the consent of the stewards:\n"
+            "a. At each Competition, at any time.\n"
+        )
+    )
+    assert set(chunks) == {"sporting:B1.7.1", "sporting:B1.7.2"}
+    c = chunks["sporting:B1.7.1"]
+    assert c.title == "Changes Of Driver"
+    assert c.heading_path == ["ARTICLE B1: ORGANISATION OF A COMPETITION", "B1.7 Changes Of Driver"]
+    assert c.text.endswith("four (4) drivers in Races.")
+    assert chunks["sporting:B1.7.2"].text.endswith("a. At each Competition, at any time.")
+
+
+def test_heading_with_own_text_is_a_chunk_and_heading_only_is_not():
+    chunks = by_id(
+        chunks_of(
+            "ARTICLE B1: ORGANISATION OF A COMPETITION\n"
+            "B1.6 Pit Lane\n"
+            "B1.6.1 Closing of the Pit Lane\n"
+            "In exceptional circumstances the Race Director may close the pit entry.\n"
+        )
+    )
+    assert list(chunks) == ["sporting:B1.6.1"]
+    assert chunks["sporting:B1.6.1"].title == "Closing of the Pit Lane"
+
+
+def test_chunk_spans_page_break():
+    chunks = chunks_of(
+        "ARTICLE B1: ORGANISATION\nB1.1 General\nB1.1.1 First part of the clause\n",
+        "continues on the next page.\nB1.1.2 Next clause.\n",
+    )
+    first = by_id(chunks)["sporting:B1.1.1"]
+    assert (first.page_start, first.page_end) == (1, 2)
+    assert by_id(chunks)["sporting:B1.1.2"].page_start == 2
+
+
+def test_wrapped_cross_reference_stays_in_body():
+    chunks = by_id(
+        chunks_of(
+            "ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS\nB5.7 Start Procedure\n"
+            "B5.7.1 If a problem arises the procedure in Article\n"
+            "B5.9 will be followed.\n"
+            "B5.7.2 When the F1 Cars return to the grid they must stop.\n"
+        )
+    )
+    assert set(chunks) == {"sporting:B5.7.1", "sporting:B5.7.2"}
+    assert "B5.9 will be followed." in chunks["sporting:B5.7.1"].text
+
+
+def test_summary_table_rows_are_not_articles():
+    chunks = by_id(
+        chunks_of(
+            "ARTICLE B3: TESTS\nB3.4 Load Tests\nB3.4.1 Conditions for all tests.\n"
+            "B3.4.2 Fuel Tank Side No Yes Yes Yes No\n"
+            "B3.4.3 Wheel Contact No Yes Yes Yes No\n"
+            "B3.4.2 Fuel tank side test\nThe test is carried out as follows.\n"
+        )
+    )
+    assert set(chunks) == {"sporting:B3.4.1", "sporting:B3.4.2"}
+    assert chunks["sporting:B3.4.2"].title == "Fuel tank side test"
+
+
+def test_repeated_heading_number_keeps_both():
+    chunks = chunks_of(
+        "ARTICLE B1: ORGANISATION\nB1.5 General Safety\n"
+        "B1.5.1 Rain Hazard\nRain text.\nB1.5.1 Normal & Low Grip Condition(s)\nGrip text.\n"
+    )
+    assert [c.chunk_id for c in chunks] == ["sporting:B1.5.1", "sporting:B1.5.1~2"]
+    assert [c.title for c in chunks] == ["Rain Hazard", "Normal & Low Grip Condition(s)"]
+
+
+def test_long_article_is_split_into_parts():
+    clause = "\n".join(f"{chr(97 + i)}. " + "word " * 15 for i in range(10))
+    chunks = chunks_of(f"ARTICLE B1: ORG\nB1.1 General\nB1.1.1 Intro:\n{clause}\n", max_chars=300)
+    assert len(chunks) > 1
+    assert {c.article_id for c in chunks} == {"B1.1.1"}
+    assert [c.chunk_id for c in chunks][:2] == ["sporting:B1.1.1#1", "sporting:B1.1.1#2"]
+    assert all(c.total_parts == len(chunks) for c in chunks)
+    assert all(len(c.text) <= 300 for c in chunks)
+
+
+# --- appendices ----------------------------------------------------------------
+
+
+def test_definitions_are_one_chunk_per_term():
+    chunks = by_id(
+        chunks_of(
+            "ARTICLE B1: ORG\nB1.1 General\nB1.1.1 Text.\n"
+            "APPENDIX B1: DEFINITIONS\nPART A: GENERAL\n"
+            "“Fast Lane”: The Pit Lane will be divided into two lanes, the lane closest\n"
+            "to the pit wall will be designated the Fast Lane.\n"
+            "“Historic Car” (or “HC”) is defined as an older car.\n"
+        )
+    )
+    fast = chunks["sporting:Appendix B1:fast-lane"]
+    assert fast.article_id == "Appendix B1"
+    assert fast.title == "Fast Lane"
+    assert fast.heading_path == ["APPENDIX B1: DEFINITIONS", "PART A: GENERAL"]
+    assert fast.text.endswith("designated the Fast Lane.")
+    assert "sporting:Appendix B1:historic-car" in chunks
+
+
+def test_future_changes_get_applies_from_and_distinct_ids():
+    chunks = by_id(
+        chunks_of(
+            "ARTICLE B2: FORMAT\nB2.5 Race Session\nB2.5.2 Race distance is 305km.\n"
+            "APPENDIX B5: APPROVED CHANGES TO SECTION B FOR SUBSEQUENT YEARS\n"
+            "Changes for 2027\nARTICLE B2: FORMAT\n…/…\nB2.5 Race Session\n../..\n"
+            "B2.5.2 Race Session Distance\nThe distance of the Race shall be 290km.\n"
+            "Changes for 2028\nARTICLE B2: FORMAT\nB2.5.2 Race distance is 280km.\n"
+            "APPENDIX B1: DEFINITIONS\n“Current Car” is defined as a 2028 car.\n"
+        )
+    )
+    assert chunks["sporting:B2.5.2"].applies_from is None
+    future = chunks["sporting:B2.5.2@2027"]
+    assert future.article_id == "B2.5.2"
+    assert future.applies_from == 2027
+    assert future.heading_path[:2] == [
+        "APPENDIX B5: APPROVED CHANGES TO SECTION B FOR SUBSEQUENT YEARS",
+        "Changes for 2027",
+    ]
+    assert chunks["sporting:B2.5.2@2028"].applies_from == 2028
+    assert chunks["sporting:Appendix B1@2028"].applies_from == 2028
+
+
+def test_other_appendix_is_one_chunk_by_size():
+    chunks = chunks_of(
+        "ARTICLE B1: ORG\nB1.1 General\nB1.1.1 Text.\n"
+        "APPENDIX B4: PODIUM CEREMONY\nThe ceremony runs as follows.\nB1.1.1 is cited here.\n"
+    )
+    podium = by_id(chunks)["sporting:Appendix B4"]
+    assert podium.title == "PODIUM CEREMONY"
+    assert "B1.1.1 is cited here." in podium.text
+
+
+def test_chunk_ids_are_unique_and_citation_is_readable():
+    chunks = chunks_of(
+        "ARTICLE B1: ORGANISATION\nB1.7 Changes Of Driver\nB1.7.1 Drivers may be added.\n"
+    )
+    assert chunks[0].citation() == (
+        "2026 F1 Regulations - Section B [Sporting], Art. B1.7.1 (Changes Of Driver), p.1"
+    )
+
+
+# --- helpers -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("prev", "new", "expected"),
+    [
+        ((1,), (1, 1), True),  # first sub-article
+        ((1,), (1, 7), True),  # any sub-article right after an ARTICLE heading
+        ((1,), (2, 3), False),  # but not one of another article
+        ((1, 7), (1, 7, 1), True),  # first clause
+        ((12, 1), (12, 1, 2), True),  # first clause numbered 2 (unnumbered .1)
+        ((1, 7, 1), (1, 7, 2), True),  # next clause
+        ((1, 7, 4), (1, 8), True),  # next sub-article
+        ((1, 7, 4), (1, 8, 1), False),  # skipped heading
+        ((5, 7, 1), (5, 11), False),  # too far ahead: likely a cross-reference
+        ((1, 9, 4), (2, 1), True),  # next article, heading not detected
+        ((1, 7, 4), (1, 7, 3), False),  # backwards
+    ],
+)
+def test_plausible_next(prev, new, expected):
+    assert plausible_next(prev, new) is expected
+
+
+@pytest.mark.parametrize(
+    ("rest", "expected"),
+    [
+        ("Changes Of Driver", True),
+        ("During a Championship each Competitor", True),
+        ("“Fast Lane” rules", True),
+        (None, True),
+        ("will be followed.", False),
+        ("(p), and must:", False),
+        ("and B1.7.4. must also", False),
+        ("Fuel Tank Side No Yes Yes Yes No", False),
+    ],
+)
+def test_looks_like_article_start(rest, expected):
+    assert looks_like_article_start(rest) is expected
