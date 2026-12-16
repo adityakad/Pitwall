@@ -32,6 +32,10 @@ class Settings(BaseSettings):
     # Generation (milestone 4)
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-2.5-flash"
+    gemini_thinking_budget: int | None = None  # e.g. 0 to turn thinking off on Flash models
+    answer_k: int = 6  # passages given to the LLM
+    # hybrid_rerank only: refuse without an LLM call if the best cross-encoder score is lower.
+    refusal_min_score: float | None = -8.0
 
     # Tracing (milestone 7)
     langfuse_public_key: SecretStr | None = None

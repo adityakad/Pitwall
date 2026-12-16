@@ -2,7 +2,7 @@
 
 Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get an answer that cites the exact article (e.g. *Sporting Regulations, Art. 33.4*), with the quoted text it relied on. If the regulations don't support an answer, PitWall says so instead of guessing.
 
-> **Status:** work in progress. Milestones 1–3 (scaffold, ingestion, retrieval) done.
+> **Status:** work in progress. Milestones 1–4 (scaffold, ingestion, retrieval, answering) done.
 
 | | |
 |---|---|
@@ -27,7 +27,7 @@ make download           # fetch the pinned FIA PDFs into data/raw/
 make ingest             # parse them into data/processed/chunks.jsonl
 make index              # embed chunks into Qdrant (~1 min on CPU)
 make search Q="How many drivers can a team use?"   # compare retrieval setups
-make run                # API on http://localhost:8000  (GET /health)
+make run                # API on http://localhost:8000  (GET /health, POST /ask, docs at /docs)
 make up                 # or: Qdrant + API in Docker
 ```
 
@@ -78,6 +78,35 @@ All are documented in [`.env.example`](.env.example). Every external service use
 | `EMBEDDING_MODEL`, `RERANKER_MODEL`, `RETRIEVAL_SETUP` | retrieval (defaults are sensible) |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` | tracing |
 
+## Answering
+
+`POST /ask {"question": "..."}` retrieves the top 6 chunks (`hybrid_rerank` by default), asks Gemini for a JSON answer, then checks it before returning:
+
+```json
+{
+  "answer": "Each Competitor may use a maximum of four drivers in Races (Art. B1.7.1).",
+  "refused": false,
+  "cited_article_ids": ["B1.7.1"],
+  "citations": [{"article_id": "B1.7.1", "title": "Changes Of Driver", "page": 11,
+                 "document_title": "2026 F1 Regulations - Section B [Sporting]",
+                 "applies_from": null,
+                 "quote": "each Competitor will be permitted to use a maximum of four (4) drivers in Races"}],
+  "usage": {"model": "gemini-2.5-flash", "input_tokens": 2100, "output_tokens": 80}
+}
+```
+
+*(Illustrative shape; values depend on the model.)*
+
+It refuses rather than guesses, at three points:
+
+| Check | When it refuses | `refusal_reason` |
+|---|---|---|
+| Retrieval gate | best cross-encoder score below `REFUSAL_MIN_SCORE` (-8); no LLM call | `no_relevant_text` |
+| Model judgement | the model reports the passages don't contain the answer | `not_supported` |
+| Quote verification | no citation quotes its passage verbatim (case, whitespace and typographic quotes ignored) | `unverified_citations` |
+
+Citations whose quote isn't in the cited passage are dropped even when others survive, so every returned snippet exists in the regulations. Passages from approved future changes are labelled in the prompt as not yet in force: answers give the current rule and may add "From 2027 this changes to …", with that citation's `applies_from` set.
+
 ## Evals
 
 _TBD (milestone 5)._
@@ -96,4 +125,6 @@ data/raw/       regulation PDFs (not committed)
 - **Text colour is lost in extraction.** The FIA marks changes in pink and non-binding comments in green; PitWall can't tell them apart from binding text. Struck-through text is kept, so an amended value can read "290km 305km" (old and new side by side).
 - Approved future changes (2027+) are indexed alongside current rules and labelled `applies_from`; they can take several of the top-5 slots for questions about those articles.
 - The cross-encoder adds roughly 1 s per query on CPU (30 candidates).
+- The retrieval-gate threshold (-8) is a first guess from a handful of questions; in-scope and out-of-scope scores overlap above it, so most refusals rely on the model and the quote check.
+- Quote verification proves a snippet exists in the cited article, not that it supports the answer; faithfulness is measured separately (LLM judge, milestone 5).
 - Figures and drawings are not parsed. Tables come through as flattened text.
