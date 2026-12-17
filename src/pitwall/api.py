@@ -32,13 +32,13 @@ class NotConfiguredError(RuntimeError):
 
 def build_answerer(settings: Settings) -> Answerer:
     from pitwall.answer.generator import GeminiGenerator
+    from pitwall.answer.service import make_answerer
     from pitwall.retrieval import RetrievalComponents
 
     if settings.gemini_api_key is None:
         raise NotConfiguredError("GEMINI_API_KEY is not set")
-    setup = settings.retrieval_setup
     try:
-        retriever = RetrievalComponents(settings).build(setup)
+        retriever = RetrievalComponents(settings).build(settings.retrieval_setup)
     except (FileNotFoundError, RuntimeError) as exc:
         raise NotConfiguredError(str(exc)) from exc
     generator = GeminiGenerator(
@@ -47,8 +47,7 @@ def build_answerer(settings: Settings) -> Answerer:
         settings.gemini_thinking_budget,
         settings.gemini_max_output_tokens,
     )
-    min_score = settings.refusal_min_score if setup.endswith("_rerank") else None
-    return Answerer(retriever, generator, k=settings.answer_k, min_score=min_score)
+    return make_answerer(retriever, generator, settings)
 
 
 @lru_cache

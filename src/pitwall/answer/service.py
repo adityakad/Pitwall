@@ -28,7 +28,11 @@ class Answerer:
         self.min_score = min_score
 
     def ask(self, question: str) -> AskResponse:
-        hits = self.retriever.search(question, k=self.k)
+        return self.answer(question, self.retriever.search(question, k=self.k))
+
+    def answer(self, question: str, hits: list[RetrievedChunk]) -> AskResponse:
+        """Answer from already-retrieved hits (lets evals score retrieval and answer together)."""
+        hits = hits[: self.k]
         base = {"question": question, "retrieval_setup": self.retriever.name}
         if not hits or (self.min_score is not None and hits[0].score < self.min_score):
             return AskResponse(
@@ -90,3 +94,10 @@ def verified_citations(llm_citations, hits: list[RetrievedChunk]) -> list[Citati
             )
         )
     return out
+
+
+def make_answerer(retriever: Retriever, generator: Generator, settings) -> Answerer:
+    """The score gate only makes sense for cross-encoder scores, which are comparable across
+    queries; BM25 and RRF scores are not."""
+    min_score = settings.refusal_min_score if retriever.name.endswith("_rerank") else None
+    return Answerer(retriever, generator, k=settings.answer_k, min_score=min_score)

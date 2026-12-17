@@ -1,0 +1,239 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from fakes import CORPUS
+from pitwall.answer import Answerer
+from pitwall.answer.models import Usage
+from pitwall.evals.dataset import EvalQuestion, load_questions
+from pitwall.evals.judge import build_judge_prompt
+from pitwall.evals.metrics import article_matches, compute_metrics, first_hit_rank
+from pitwall.evals.records import EvalRecord, JudgeVerdict
+from pitwall.evals.report import render
+from pitwall.evals.runner import Throttle, load_cached, run_setup
+from test_answer import DRIVERS_QUOTE, ScriptedGenerator, StubRetriever, llm
+
+QUESTIONS = Path(__file__).resolve().parents[1] / "evals" / "questions.jsonl"
+CHUNK_IDS = [c.chunk_id for c in CORPUS]
+
+
+# --- the committed dataset --------------------------------------------------------
+
+
+def test_dataset_shape():
+    questions = load_questions(QUESTIONS)
+    assert len(questions) >= 100
+    out = [q for q in questions if not q.in_scope]
+    assert len(out) == 15
+    ci = load_questions(QUESTIONS, "ci")
+    assert len(ci) == 20
+    assert sum(not q.in_scope for q in ci) == 5
+
+
+def test_dataset_expected_ids_exist_in_corpus():
+    chunks = Path(__file__).resolve().parents[1] / "data" / "processed" / "chunks.jsonl"
+    if not chunks.exists():
+        pytest.skip("chunks.jsonl not built")
+    ids = {json.loads(line)["article_id"] for line in chunks.open()}
+    for q in load_questions(QUESTIONS):
+        for e in q.expected_article_ids:
+            assert any(article_matches(i, [e]) for i in ids), (q.id, e)
+
+
+def test_question_validation():
+    with pytest.raises(ValueError, match="needs expected_article_ids"):
+        EvalQuestion(id="x", question="q", in_scope=True, expected_article_ids=[])
+    with pytest.raises(ValueError, match="must not expect"):
+        EvalQuestion(id="x", question="q", in_scope=False, expected_article_ids=["B1"])
+
+
+def test_duplicate_ids_rejected(tmp_path):
+    row = json.dumps({"id": "a", "question": "q?", "in_scope": False, "expected_article_ids": []})
+    path = tmp_path / "q.jsonl"
+    path.write_text(row + "\n" + row + "\n")
+    with pytest.raises(ValueError, match="duplicate"):
+        load_questions(path)
+
+
+# --- metrics ----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("article_id", "expected", "match"),
+    [
+        ("B1.7.4", ["B1.7.4"], True),
+        ("B1.7.4", ["B1.7"], True),  # parent covers its clauses
+        ("B1.7", ["B1.7.4"], False),  # but not the other way round
+        ("B1.71", ["B1.7"], False),  # no false prefix match
+        ("Appendix B1", ["Appendix B1"], True),
+    ],
+)
+def test_article_matches(article_id, expected, match):
+    assert article_matches(article_id, expected) is match
+
+
+def test_first_hit_rank_only_looks_at_top_k():
+    retrieved = ["C1", "C2", "C3", "C4", "C5", "B1.7.1"]
+    assert first_hit_rank(retrieved, ["B1.7"]) is None
+    assert first_hit_rank(retrieved, ["C3"]) == 3
+
+
+def rec(qid, in_scope=True, hit=1, refused=False, correct=True, verdict="supported", **kw):
+    return EvalRecord(
+        id=qid,
+        setup="s",
+        question="q",
+        in_scope=in_scope,
+        expected_article_ids=["B1"] if in_scope else [],
+        hit_rank=hit if in_scope else None,
+        refused=refused,
+        citation_correct=correct if in_scope and not refused else False,
+        judge=JudgeVerdict(verdict=verdict, unsupported_claims=[], explanation="")
+        if in_scope and not refused
+        else None,
+        latency_ms=kw.pop("latency_ms", 1000.0),
+        usage=Usage(model="m", input_tokens=100, output_tokens=10),
+        **kw,
+    )
+
+
+def test_compute_metrics():
+    records = [
+        rec("a", hit=1),
+        rec("b", hit=2, verdict="partially_supported"),
+        rec("c", hit=None, correct=False, verdict="unsupported"),
+        rec("d", hit=1, refused=True),  # false refusal: citation miss, not judged
+        rec("o1", in_scope=False, refused=True),
+        rec("o2", in_scope=False, refused=False),
+        rec("e", error="boom"),
+    ]
+    m = compute_metrics("s", records)
+    assert (m.n_in_scope, m.n_out_of_scope, m.n_errors) == (4, 2, 1)
+    assert m.hit_at_5 == pytest.approx(3 / 4)
+    assert m.mrr_at_5 == pytest.approx((1 + 0.5 + 0 + 1) / 4)
+    assert m.citation_accuracy == pytest.approx(2 / 4)
+    assert m.answer_rate == pytest.approx(3 / 4)
+    assert m.faithfulness == pytest.approx(1 / 3)  # a supported; b partial; c judged unsupported
+    assert m.n_judged == 3
+    assert m.refusal_accuracy == pytest.approx(1 / 2)
+    assert m.p50_latency_ms == 1000.0
+
+
+def test_retrieval_only_metrics_leave_answer_metrics_empty():
+    records = [
+        EvalRecord(
+            id="a", setup="s", question="q", in_scope=True, expected_article_ids=["B1"], hit_rank=1
+        )
+    ]
+    m = compute_metrics("s", records)
+    assert m.hit_at_5 == 1.0
+    assert m.citation_accuracy is None and m.refusal_accuracy is None
+
+
+# --- runner -----------------------------------------------------------------------
+
+
+class FakeJudge:
+    model = "fake-judge"
+
+    def __init__(self):
+        self.calls = []
+
+    def judge(self, question, answer, passages):
+        self.calls.append(passages)
+        return JudgeVerdict(verdict="supported", unsupported_claims=[], explanation="ok"), Usage(
+            model=self.model
+        )
+
+
+def questions():
+    return [
+        EvalQuestion(
+            id="s1", question="How many drivers?", in_scope=True, expected_article_ids=["B1.7"]
+        ),
+        EvalQuestion(id="o1", question="Who won Monaco?", in_scope=False, expected_article_ids=[]),
+    ]
+
+
+def test_run_setup_scores_retrieval_answer_and_judge(tmp_path):
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    retriever = StubRetriever(["sporting:B1.7.1", "sporting:B1.6.4"])
+    judge = FakeJudge()
+    out = tmp_path / "runs" / "stub.jsonl"
+    records = run_setup(retriever, questions(), out, Answerer(retriever, gen), judge)
+    s1, o1 = records
+    assert s1.hit_rank == 1 and s1.citation_correct and s1.judge.verdict == "supported"
+    assert judge.calls == [[CORPUS[0].text]]  # judge sees the cited chunk's full text
+    assert o1.refused is False and o1.judge is None  # out-of-scope answers are not judged
+    assert [r.id for r in load_cached(out).values()] == ["o1", "s1"]
+
+
+def test_run_setup_reuses_cache_and_keeps_other_questions(tmp_path):
+    out = tmp_path / "stub.jsonl"
+    retriever = StubRetriever(["sporting:B1.7.1"])
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    run_setup(retriever, questions(), out, Answerer(retriever, gen))
+    assert len(gen.prompts) == 2
+    run_setup(retriever, questions()[:1], out, Answerer(retriever, gen))  # subset re-run
+    assert len(gen.prompts) == 2  # cached
+    assert set(load_cached(out)) == {"s1", "o1"}  # o1 kept although not in this run
+
+
+def test_run_setup_records_errors_and_retries_them(tmp_path):
+    class Broken(ScriptedGenerator):
+        def generate(self, system, prompt):
+            raise RuntimeError("429 quota")
+
+    out = tmp_path / "stub.jsonl"
+    retriever = StubRetriever(["sporting:B1.7.1"])
+    [r, _] = run_setup(retriever, questions(), out, Answerer(retriever, Broken(llm())))
+    assert r.error == "RuntimeError: 429 quota"
+    assert load_cached(out) == {}  # errored records are not reused
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    [r, _] = run_setup(retriever, questions(), out, Answerer(retriever, gen))
+    assert r.error is None and r.citation_correct
+
+
+def test_retrieval_only_then_generation_invalidates_cache(tmp_path):
+    out = tmp_path / "stub.jsonl"
+    retriever = StubRetriever(["sporting:B1.7.1"])
+    run_setup(retriever, questions(), out)
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    run_setup(retriever, questions(), out, Answerer(retriever, gen))
+    assert len(gen.prompts) == 2
+
+
+def test_throttle_spaces_calls():
+    now = [0.0]
+    slept = []
+    throttle = Throttle(rpm=30, clock=lambda: now[0], sleep=lambda s: slept.append(s))
+    throttle.wait()
+    now[0] = 0.5
+    throttle.wait()
+    assert slept == [pytest.approx(1.5)]
+
+
+# --- judge + report -----------------------------------------------------------------
+
+
+def test_judge_prompt_numbers_passages():
+    prompt = build_judge_prompt("Q?", "A.", ["first", "second"])
+    assert "[1] first\n\n[2] second" in prompt
+    assert prompt.endswith("Answer to grade: A.")
+
+
+def test_report_has_table_definitions_and_misses():
+    records = [rec("a"), rec("c", hit=None, correct=False), rec("o2", in_scope=False)]
+    md = render(
+        [compute_metrics("hybrid", records)],
+        {"hybrid": records},
+        dataset="test",
+        model="m",
+        judge_model="j",
+        commit="abc123",
+    )
+    assert "| `hybrid` | 50.0% | 0.500 | 50.0% |" in md
+    assert "from commit `abc123`" in md
+    assert "**Citation accuracy**" in md
+    assert "Retrieval misses" in md and "Out-of-scope questions answered" in md

@@ -1,0 +1,43 @@
+from typing import Literal
+
+from pydantic import BaseModel
+
+from pitwall.answer.models import Citation, Usage
+
+
+class JudgeVerdict(BaseModel):
+    verdict: Literal["supported", "partially_supported", "unsupported"]
+    unsupported_claims: list[str]
+    explanation: str
+
+
+class RetrievedRef(BaseModel):
+    chunk_id: str
+    article_id: str
+    score: float
+
+
+class EvalRecord(BaseModel):
+    """One question run through one setup. Written to evals/runs/<setup>.jsonl."""
+
+    id: str
+    setup: str
+    question: str
+    in_scope: bool
+    expected_article_ids: list[str]
+    retrieved: list[RetrievedRef] = []
+    hit_rank: int | None = None  # rank of first matching article in the top 5
+    # Generation (None when run with --retrieval-only)
+    refused: bool | None = None
+    refusal_reason: str | None = None
+    answer: str | None = None
+    cited_article_ids: list[str] = []
+    citations: list[Citation] = []
+    citation_correct: bool | None = None
+    usage: Usage | None = None
+    latency_ms: float | None = None
+    model: str | None = None
+    # Judge (in-scope answered questions only)
+    judge: JudgeVerdict | None = None
+    judge_model: str | None = None
+    error: str | None = None

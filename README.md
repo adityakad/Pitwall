@@ -2,7 +2,7 @@
 
 Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get an answer that cites the exact article (e.g. *Sporting Regulations, Art. 33.4*), with the quoted text it relied on. If the regulations don't support an answer, PitWall says so instead of guessing.
 
-> **Status:** work in progress. Milestones 1–4 (scaffold, ingestion, retrieval, answering) done.
+> **Status:** work in progress. Milestones 1–4 done; milestone 5 (evals) in progress.
 
 | | |
 |---|---|
@@ -113,7 +113,33 @@ Citations whose quote isn't in the cited passage are dropped even when others su
 
 ## Evals
 
-_TBD (milestone 5)._
+[`evals/questions.jsonl`](evals/questions.jsonl) holds 100 questions: 85 answerable from the regulations, each with the article ids a correct answer should cite (plus a short reference answer for reviewers), and 15 out-of-scope questions that must be refused (race results, people, the Financial regulations, other series, general knowledge). 20 of them (`"ci": true`) form the CI subset.
+
+| Metric | What it measures |
+|---|---|
+| Hit@5, MRR@5 | is an expected article in the top 5 retrieved chunks, and how high |
+| Citation accuracy | answered *and* cites an expected article with a verified quote (refusal = miss) |
+| Faithfulness | LLM judge: every claim in the answer is backed by the cited passages |
+| Refusal accuracy | out-of-scope questions refused |
+
+```bash
+make eval-retrieval   # retrieval metrics for all 4 setups, no LLM calls (~1 min)
+make eval             # everything: answers + judge for all setups
+make eval-ci          # the 20-question subset on hybrid_rerank
+```
+
+Every question's retrieved chunks, answer, citations and judge verdict are saved to `evals/runs/<setup>.jsonl`; re-runs reuse finished records and retry errored ones, so a run interrupted by rate limits can resume. Results: [`evals/results.md`](evals/results.md).
+
+Retrieval, 85 in-scope questions:
+
+| Setup | Hit@5 | MRR@5 |
+|---|---|---|
+| `bm25` | 91.8% | 0.759 |
+| `vector` | 94.1% | 0.844 |
+| `hybrid` | 94.1% | 0.850 |
+| `hybrid_rerank` | **95.3%** | **0.864** |
+
+Answer-level metrics are pending: see [Known limits](#known-limits) on the Gemini free-tier quota.
 
 ## Project layout
 
@@ -125,6 +151,9 @@ data/raw/       regulation PDFs (not committed)
 ```
 
 ## Known limits
+
+- **Gemini free-tier quota.** `gemini-3.5-flash` allows 20 requests per day per project on the free tier. A full eval needs about 730 calls (4 setups x 100 answers + judge) and the CI subset about 35, so answer-level metrics need either a model with a larger free quota or a paid key.
+- **Eval questions were drafted from the regulation text** (by Claude, pending human review), so they share the articles' vocabulary and likely overstate retrieval quality. `s042` ("internal combustion engines … in a season") misses in every setup because the article says "Championship", not "season".
 
 - **Text colour is lost in extraction.** The FIA marks changes in pink and non-binding comments in green; PitWall can't tell them apart from binding text. Struck-through text is kept, so an amended value can read "290km 305km" (old and new side by side).
 - Approved future changes (2027+) are indexed alongside current rules and labelled `applies_from`; they can take several of the top-5 slots for questions about those articles.

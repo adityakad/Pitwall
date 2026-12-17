@@ -37,6 +37,7 @@ class Settings(BaseSettings):
     answer_k: int = 6  # passages given to the LLM
     # hybrid_rerank only: refuse without an LLM call if the best cross-encoder score is lower.
     refusal_min_score: float | None = -8.0
+    judge_model: str | None = None  # LLM judge for evals; defaults to GEMINI_MODEL
 
     # Tracing (milestone 7)
     langfuse_public_key: SecretStr | None = None

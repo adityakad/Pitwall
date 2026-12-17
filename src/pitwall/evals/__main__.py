@@ -1,0 +1,103 @@
+"""CLI: `python -m pitwall.evals run [--subset ci] [--setups ...] [--retrieval-only]`."""
+
+import argparse
+import subprocess
+import sys
+from pathlib import Path
+
+from pitwall.config import get_settings
+from pitwall.evals.dataset import load_questions
+from pitwall.evals.metrics import compute_metrics
+from pitwall.evals.report import render
+from pitwall.evals.runner import Throttle, run_setup
+from pitwall.retrieval import SETUPS, RetrievalComponents
+
+EVALS = Path("evals")
+
+
+def _commit() -> str | None:
+    try:
+        return subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], capture_output=True, text=True, check=True
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(prog="python -m pitwall.evals")
+    sub = parser.add_subparsers(dest="command", required=True)
+    run = sub.add_parser("run", help="run the eval suite and write evals/results.md")
+    run.add_argument("--subset", choices=["all", "ci"], default="all")
+    run.add_argument("--setups", default="all", help=f"comma list of {', '.join(SETUPS)}")
+    run.add_argument("--retrieval-only", action="store_true", help="no LLM calls")
+    run.add_argument("--no-judge", action="store_true", help="skip the faithfulness judge")
+    run.add_argument("--rpm", type=float, default=15, help="max LLM requests per minute")
+    run.add_argument("--questions", type=Path, default=EVALS / "questions.jsonl")
+    run.add_argument("--runs-dir", type=Path, default=EVALS / "runs")
+    run.add_argument("--out", type=Path, default=None, help="default: evals/results[-ci].md")
+    args = parser.parse_args()
+
+    settings = get_settings()
+    setups = list(SETUPS) if args.setups == "all" else args.setups.split(",")
+    questions = load_questions(args.questions, args.subset)
+    components = RetrievalComponents(settings)
+
+    answerer_for = judge = None
+    if not args.retrieval_only:
+        if settings.gemini_api_key is None:
+            sys.exit("GEMINI_API_KEY is not set (or pass --retrieval-only).")
+        from pitwall.answer.generator import GeminiGenerator
+        from pitwall.answer.service import make_answerer
+        from pitwall.evals.judge import GeminiJudge
+
+        key = settings.gemini_api_key.get_secret_value()
+        generator = GeminiGenerator(
+            key,
+            settings.gemini_model,
+            settings.gemini_thinking_budget,
+            settings.gemini_max_output_tokens,
+        )
+
+        def answerer_for(retriever):
+            return make_answerer(retriever, generator, settings)
+
+        if not args.no_judge:
+            judge = GeminiJudge(key, settings.judge_model or settings.gemini_model)
+
+    throttle = Throttle(args.rpm)
+    all_metrics, all_records = [], {}
+    for setup in setups:
+        retriever = components.build(setup)
+        records = run_setup(
+            retriever,
+            questions,
+            args.runs_dir / f"{setup}.jsonl",
+            answerer=answerer_for(retriever) if answerer_for else None,
+            judge=judge,
+            throttle=throttle,
+            k=settings.answer_k,
+            progress=lambda msg: print(msg, file=sys.stderr, flush=True),
+        )
+        all_metrics.append(compute_metrics(setup, records))
+        all_records[setup] = records
+
+    out = args.out or EVALS / ("results-ci.md" if args.subset == "ci" else "results.md")
+    dataset = f"`{args.questions}` ({args.subset}: {len(questions)} questions)"
+    out.write_text(
+        render(
+            all_metrics,
+            all_records,
+            dataset=dataset,
+            model=None if args.retrieval_only else settings.gemini_model,
+            judge_model=judge.model if judge else None,
+            commit=_commit(),
+        )
+    )
+    for m in all_metrics:
+        print(m.model_dump_json(exclude_none=True))
+    print(f"wrote {out}")
+
+
+if __name__ == "__main__":
+    main()

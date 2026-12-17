@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-integration check download ingest index search run up down logs docker-build clean
+.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-retrieval run up down logs docker-build clean
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -34,6 +34,15 @@ index: ## Embed chunks into Qdrant (embedded on disk unless QDRANT_URL is set)
 
 search: ## Compare retrieval setups: make search Q="your question"
 	uv run python -m pitwall.retrieval search "$(Q)"
+
+eval: ## Full eval (all setups, 100 questions, answers + judge) -> evals/results.md
+	uv run python -m pitwall.evals run
+
+eval-ci: ## 20-question CI subset, hybrid_rerank only -> evals/results-ci.md
+	uv run python -m pitwall.evals run --subset ci --setups hybrid_rerank
+
+eval-retrieval: ## Retrieval metrics only (no LLM calls, no API key needed)
+	uv run python -m pitwall.evals run --retrieval-only
 
 run: ## Run the API locally with reload on :8000
 	uv run uvicorn pitwall.api:app --reload --port 8000
