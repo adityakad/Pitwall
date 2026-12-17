@@ -40,4 +40,5 @@ class EvalRecord(BaseModel):
     # Judge (in-scope answered questions only)
     judge: JudgeVerdict | None = None
     judge_model: str | None = None
+    judge_version: str | None = None
     error: str | None = None

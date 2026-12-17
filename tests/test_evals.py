@@ -164,7 +164,7 @@ def test_run_setup_scores_retrieval_answer_and_judge(tmp_path):
     records = run_setup(retriever, questions(), out, Answerer(retriever, gen), judge)
     s1, o1 = records
     assert s1.hit_rank == 1 and s1.citation_correct and s1.judge.verdict == "supported"
-    assert judge.calls == [[CORPUS[0].text]]  # judge sees the cited chunk's full text
+    assert [[h.chunk.chunk_id for h in c] for c in judge.calls] == [["sporting:B1.7.1"]]
     assert o1.refused is False and o1.judge is None  # out-of-scope answers are not judged
     assert [r.id for r in load_cached(out).values()] == ["o1", "s1"]
 
@@ -217,10 +217,47 @@ def test_throttle_spaces_calls():
 # --- judge + report -----------------------------------------------------------------
 
 
-def test_judge_prompt_numbers_passages():
-    prompt = build_judge_prompt("Q?", "A.", ["first", "second"])
-    assert "[1] first\n\n[2] second" in prompt
+def test_judge_prompt_shows_passage_headers_including_future_status():
+    from pitwall.retrieval.base import RetrievedChunk
+
+    future = next(c for c in CORPUS if c.applies_from)
+    prompt = build_judge_prompt(
+        "Q?",
+        "A.",
+        [RetrievedChunk(chunk=CORPUS[0], score=1), RetrievedChunk(chunk=future, score=1)],
+    )
+    assert "[1] Article B1.7.1 (Changes Of Driver)" in prompt
+    assert "[2] Article B5.2.2" in prompt and "applies from 2027" in prompt
     assert prompt.endswith("Answer to grade: A.")
+
+
+def test_stale_judge_is_rerun_without_regenerating_answer(tmp_path, monkeypatch):
+    import pitwall.evals.runner as runner
+
+    out = tmp_path / "stub.jsonl"
+    retriever = StubRetriever(["sporting:B1.7.1"])
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    judge = FakeJudge()
+    run_setup(retriever, questions(), out, Answerer(retriever, gen), judge)
+    monkeypatch.setattr(runner, "JUDGE_VERSION", "next")
+    [s1, _] = run_setup(retriever, questions(), out, Answerer(retriever, gen), judge)
+    assert len(gen.prompts) == 2  # answers reused
+    assert len(judge.calls) == 2  # s1 judged again
+    assert s1.judge_version == "next"
+
+
+def test_label_change_rescores_without_new_calls(tmp_path):
+    out = tmp_path / "stub.jsonl"
+    retriever = StubRetriever(["sporting:B1.7.1"])
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    qs = questions()
+    qs[0].expected_article_ids = ["C9"]
+    [s1, _] = run_setup(retriever, qs, out, Answerer(retriever, gen))
+    assert (s1.hit_rank, s1.citation_correct) == (None, False)
+    qs[0].expected_article_ids = ["B1.7.1"]
+    [s1, _] = run_setup(retriever, qs, out, Answerer(retriever, gen))
+    assert (s1.hit_rank, s1.citation_correct) == (1, True)
+    assert len(gen.prompts) == 2
 
 
 def test_report_has_table_definitions_and_misses():
@@ -237,3 +274,23 @@ def test_report_has_table_definitions_and_misses():
     assert "from commit `abc123`" in md
     assert "**Citation accuracy**" in md
     assert "Retrieval misses" in md and "Out-of-scope questions answered" in md
+
+
+def test_daily_quota_stops_the_run_and_keeps_progress(tmp_path):
+    from pitwall.evals.runner import QuotaExhaustedError
+
+    class Quota(ScriptedGenerator):
+        def generate(self, system, prompt):
+            if len(self.prompts) >= 1:
+                raise RuntimeError(
+                    "429 RESOURCE_EXHAUSTED quotaId GenerateRequestsPerDayPerProjectPerModel"
+                )
+            return super().generate(system, prompt)
+
+    out = tmp_path / "stub.jsonl"
+    retriever = StubRetriever(["sporting:B1.7.1"])
+    gen = Quota(llm(citations=[(1, DRIVERS_QUOTE)]))
+    with pytest.raises(QuotaExhaustedError) as info:
+        run_setup(retriever, questions(), out, Answerer(retriever, gen))
+    assert [r.id for r in info.value.records] == ["s1"]
+    assert set(load_cached(out)) == {"s1"}  # finished work saved for the next run

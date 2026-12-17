@@ -3,7 +3,12 @@
 from typing import Protocol
 
 from pitwall.answer.models import Usage
+from pitwall.answer.prompt import format_passages
 from pitwall.evals.records import JudgeVerdict
+from pitwall.retrieval.base import RetrievedChunk
+
+# Bump when the judge prompt or its inputs change, so cached verdicts are redone.
+JUDGE_VERSION = "2"
 
 SYSTEM = """\
 You grade answers about the FIA Formula 1 regulations for FAITHFULNESS to the cited passages.
@@ -25,12 +30,13 @@ class Judge(Protocol):
     model: str
 
     def judge(
-        self, question: str, answer: str, passages: list[str]
+        self, question: str, answer: str, passages: list[RetrievedChunk]
     ) -> tuple[JudgeVerdict, Usage]: ...
 
 
-def build_judge_prompt(question: str, answer: str, passages: list[str]) -> str:
-    body = "\n\n".join(f"[{n}] {p}" for n, p in enumerate(passages, start=1))
+def build_judge_prompt(question: str, answer: str, passages: list[RetrievedChunk]) -> str:
+    """Same passage headers the answer model saw (article, page, current vs future change)."""
+    body = format_passages(passages)
     return f"Cited passages:\n\n{body}\n\nQuestion: {question}\n\nAnswer to grade: {answer}"
 
 
@@ -41,5 +47,7 @@ class GeminiJudge:
         self.model = model
         self._call = GeminiJSON(api_key, model, max_output_tokens=max_output_tokens)
 
-    def judge(self, question: str, answer: str, passages: list[str]) -> tuple[JudgeVerdict, Usage]:
+    def judge(
+        self, question: str, answer: str, passages: list[RetrievedChunk]
+    ) -> tuple[JudgeVerdict, Usage]:
         return self._call(SYSTEM, build_judge_prompt(question, answer, passages), JudgeVerdict)

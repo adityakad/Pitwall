@@ -6,10 +6,23 @@ from pathlib import Path
 
 from pitwall.answer.service import Answerer
 from pitwall.evals.dataset import EvalQuestion
-from pitwall.evals.judge import Judge
+from pitwall.evals.judge import JUDGE_VERSION, Judge
 from pitwall.evals.metrics import article_matches, first_hit_rank
 from pitwall.evals.records import EvalRecord, RetrievedRef
 from pitwall.retrieval.base import Retriever
+
+
+class QuotaExhaustedError(RuntimeError):
+    """A daily quota is used up: further calls today will fail, so stop and keep progress."""
+
+    def __init__(self, message: str, records: list) -> None:
+        super().__init__(message)
+        self.records = records
+
+
+def is_daily_quota_error(exc: Exception) -> bool:
+    text = str(exc)
+    return "RESOURCE_EXHAUSTED" in text and "PerDay" in text
 
 
 class Throttle:
@@ -36,15 +49,37 @@ def load_cached(path: Path) -> dict[str, EvalRecord]:
     return {r.id: r for r in records if r.error is None}
 
 
-def _cache_valid(
-    rec: EvalRecord, q: EvalQuestion, generate: bool, judge: Judge | None, model: str | None
-) -> bool:
-    if rec.question != q.question or rec.expected_article_ids != q.expected_article_ids:
+def _answer_reusable(rec: EvalRecord, q: EvalQuestion, generate: bool, model: str | None) -> bool:
+    """Same question (and same answer model, if generating): retrieval and answer still hold.
+    Label changes (expected ids) don't invalidate anything: scores are recomputed."""
+    if rec.question != q.question:
         return False
-    if generate and (rec.refused is None or rec.model != model):
+    return not generate or (rec.refused is not None and rec.model == model)
+
+
+def _judge_stale(rec: EvalRecord, q: EvalQuestion, judge: Judge | None) -> bool:
+    if judge is None or not q.in_scope or rec.refused is not False:
         return False
-    needs_judge = generate and judge is not None and q.in_scope and rec.refused is False
-    return not (needs_judge and (rec.judge is None or rec.judge_model != judge.model))
+    return rec.judge is None or rec.judge_model != judge.model or rec.judge_version != JUDGE_VERSION
+
+
+def _score(rec: EvalRecord, q: EvalQuestion) -> EvalRecord:
+    """(Re)compute the label-dependent fields from what was retrieved and cited."""
+    rec.expected_article_ids = q.expected_article_ids
+    rec.hit_rank = first_hit_rank([r.article_id for r in rec.retrieved], q.expected_article_ids)
+    if rec.refused is not None:
+        rec.citation_correct = not rec.refused and any(
+            article_matches(a, q.expected_article_ids) for a in rec.cited_article_ids
+        )
+    return rec
+
+
+def _run_judge(rec: EvalRecord, hits: list, judge: Judge, throttle: "Throttle") -> None:
+    by_id = {h.chunk.chunk_id: h for h in hits}
+    cited = [by_id[c] for c in dict.fromkeys(c.chunk_id for c in rec.citations)]
+    throttle.wait()
+    rec.judge, _ = judge.judge(rec.question, rec.answer or "", cited)
+    rec.judge_model, rec.judge_version = judge.model, JUDGE_VERSION
 
 
 def run_setup(
@@ -73,29 +108,42 @@ def run_setup(
 
     for n, q in enumerate(questions, start=1):
         rec = cached.get(q.id)
-        if rec and _cache_valid(rec, q, answerer is not None, judge, model):
-            records.append(rec)
+        reuse = rec is not None and _answer_reusable(rec, q, answerer is not None, model)
+        if reuse and not _judge_stale(rec, q, judge):
+            records.append(_score(rec, q))
             continue
-        rec = EvalRecord(
-            id=q.id,
-            setup=retriever.name,
-            question=q.question,
-            in_scope=q.in_scope,
-            expected_article_ids=q.expected_article_ids,
-        )
+        if not reuse:
+            rec = EvalRecord(
+                id=q.id,
+                setup=retriever.name,
+                question=q.question,
+                in_scope=q.in_scope,
+                expected_article_ids=q.expected_article_ids,
+            )
         try:
             start = time.perf_counter()
             hits = retriever.search(q.question, k=max(k, 5))
             retrieval_ms = (time.perf_counter() - start) * 1000
+            if reuse:  # only the judge is stale: keep the answer, re-judge it
+                if {c.chunk_id for c in rec.citations} <= {h.chunk.chunk_id for h in hits}:
+                    _run_judge(rec, hits, judge, throttle)
+                    records.append(_score(rec, q))
+                    flush()
+                    progress(f"[{retriever.name}] {n}/{len(questions)} {q.id} re-judged")
+                    continue
+                rec = EvalRecord(  # retrieval changed since: start this question over
+                    id=q.id,
+                    setup=retriever.name,
+                    question=q.question,
+                    in_scope=q.in_scope,
+                    expected_article_ids=q.expected_article_ids,
+                )
             rec.retrieved = [
                 RetrievedRef(
                     chunk_id=h.chunk.chunk_id, article_id=h.chunk.article_id, score=h.score
                 )
                 for h in hits
             ]
-            rec.hit_rank = first_hit_rank(
-                [h.chunk.article_id for h in hits], q.expected_article_ids
-            )
             if answerer is not None:
                 throttle.wait()
                 start = time.perf_counter()
@@ -105,16 +153,13 @@ def run_setup(
                 rec.refused, rec.refusal_reason = resp.refused, resp.refusal_reason
                 rec.answer, rec.usage = resp.answer, resp.usage
                 rec.citations, rec.cited_article_ids = resp.citations, resp.cited_article_ids
-                rec.citation_correct = not resp.refused and any(
-                    article_matches(a, q.expected_article_ids) for a in resp.cited_article_ids
-                )
                 if judge is not None and q.in_scope and not resp.refused:
-                    texts = {h.chunk.chunk_id: h.chunk.text for h in hits}
-                    passages = list(dict.fromkeys(texts[c.chunk_id] for c in resp.citations))
-                    throttle.wait()
-                    rec.judge, _ = judge.judge(q.question, resp.answer, passages)
-                    rec.judge_model = judge.model
+                    _run_judge(rec, hits, judge, throttle)
+            _score(rec, q)
         except Exception as exc:  # keep going; the record is retried on the next run
+            if is_daily_quota_error(exc):
+                flush()
+                raise QuotaExhaustedError(str(exc)[:300], records) from exc
             rec.error = f"{type(exc).__name__}: {exc}"[:500]
         records.append(rec)
         flush()

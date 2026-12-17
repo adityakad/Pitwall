@@ -9,7 +9,7 @@ from pitwall.config import get_settings
 from pitwall.evals.dataset import load_questions
 from pitwall.evals.metrics import compute_metrics
 from pitwall.evals.report import render
-from pitwall.evals.runner import Throttle, run_setup
+from pitwall.evals.runner import QuotaExhaustedError, Throttle, load_cached, run_setup
 from pitwall.retrieval import SETUPS, RetrievalComponents
 
 EVALS = Path("evals")
@@ -63,22 +63,34 @@ def main() -> None:
             return make_answerer(retriever, generator, settings)
 
         if not args.no_judge:
-            judge = GeminiJudge(key, settings.judge_model or settings.gemini_model)
+            judge = GeminiJudge(key, settings.judge_model)
 
     throttle = Throttle(args.rpm)
     all_metrics, all_records = [], {}
+    stopped = None
     for setup in setups:
         retriever = components.build(setup)
-        records = run_setup(
-            retriever,
-            questions,
-            args.runs_dir / f"{setup}.jsonl",
-            answerer=answerer_for(retriever) if answerer_for else None,
-            judge=judge,
-            throttle=throttle,
-            k=settings.answer_k,
-            progress=lambda msg: print(msg, file=sys.stderr, flush=True),
-        )
+        if stopped:
+            records = list(load_cached(args.runs_dir / f"{setup}.jsonl").values())
+            records = [r for r in records if r.id in {q.id for q in questions}]
+            all_metrics.append(compute_metrics(setup, records))
+            all_records[setup] = records
+            continue
+        try:
+            records = run_setup(
+                retriever,
+                questions,
+                args.runs_dir / f"{setup}.jsonl",
+                answerer=answerer_for(retriever) if answerer_for else None,
+                judge=judge,
+                throttle=throttle,
+                k=settings.answer_k,
+                progress=lambda msg: print(msg, file=sys.stderr, flush=True),
+            )
+        except QuotaExhaustedError as exc:
+            stopped = exc
+            print(f"stopping: {exc}", file=sys.stderr)
+            records = exc.records
         all_metrics.append(compute_metrics(setup, records))
         all_records[setup] = records
 
@@ -97,6 +109,8 @@ def main() -> None:
     for m in all_metrics:
         print(m.model_dump_json(exclude_none=True))
     print(f"wrote {out}")
+    if stopped:
+        sys.exit("daily LLM quota reached; finished records are saved, re-run later to resume")
 
 
 if __name__ == "__main__":
