@@ -1,5 +1,6 @@
 """Run questions through a retrieval setup (and optionally the answerer and judge)."""
 
+import re
 import time
 from collections.abc import Callable
 from pathlib import Path
@@ -23,6 +24,17 @@ class QuotaExhaustedError(RuntimeError):
 def is_daily_quota_error(exc: Exception) -> bool:
     text = str(exc)
     return "RESOURCE_EXHAUSTED" in text and "PerDay" in text
+
+
+def quota_summary(exc: Exception) -> str:
+    """Name the exhausted quota and model, which the long 429 body buries."""
+    text = str(exc)
+    quota = re.search(r"quotaId'?\"?:\s*'?\"?([\w-]+)", text)
+    model = re.search(r"'model'?\"?:\s*'?\"?([\w.-]+)", text)
+    parts = [f"quota {quota.group(1)}" if quota else "quota unknown"]
+    if model:
+        parts.append(f"model {model.group(1)}")
+    return "daily quota exhausted: " + ", ".join(parts)
 
 
 class Throttle:
@@ -159,7 +171,7 @@ def run_setup(
         except Exception as exc:  # keep going; the record is retried on the next run
             if is_daily_quota_error(exc):
                 flush()
-                raise QuotaExhaustedError(str(exc)[:300], records) from exc
+                raise QuotaExhaustedError(quota_summary(exc), records) from exc
             rec.error = f"{type(exc).__name__}: {exc}"[:500]
         records.append(rec)
         flush()

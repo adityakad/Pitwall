@@ -2,12 +2,12 @@
 
 Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get an answer that cites the exact article (e.g. *Sporting Regulations, Art. 33.4*), with the quoted text it relied on. If the regulations don't support an answer, PitWall says so instead of guessing.
 
-> **Status:** work in progress. Milestones 1–4 done; milestone 5 (evals) in progress.
+> **Status:** work in progress. Milestones 1–5 done (scaffold, ingestion, retrieval, `/ask`, evals); CI, tracing and the front end are next.
 
 | | |
 |---|---|
 | Live demo | _TBD (milestone 8)_ |
-| Eval results | _TBD (milestone 5), see `evals/results.md`_ |
+| Eval results | [`evals/results.md`](evals/results.md): 95% hit@5, 92% citation accuracy, 96% faithfulness, 100% refusal accuracy (`hybrid_rerank`) |
 
 ## Architecture
 
@@ -130,16 +130,18 @@ make eval-ci          # the 20-question subset on hybrid_rerank
 
 Every question's retrieved chunks, answer, citations and judge verdict are saved to `evals/runs/<setup>.jsonl`; re-runs reuse finished records and retry errored ones, so a run interrupted by rate limits can resume. Results: [`evals/results.md`](evals/results.md).
 
-Retrieval, 85 in-scope questions:
+Full run, 85 in-scope + 15 out-of-scope questions per setup (answers: `gemini-3.5-flash-lite`, judge: `gemini-3.1-flash-lite`):
 
-| Setup | Hit@5 | MRR@5 |
-|---|---|---|
-| `bm25` | 91.8% | 0.759 |
-| `vector` | 94.1% | 0.844 |
-| `hybrid` | 94.1% | 0.850 |
-| `hybrid_rerank` | **95.3%** | **0.864** |
+| Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Refusal acc. |
+|---|---|---|---|---|---|---|
+| `bm25` | 91.8% | 0.762 | 90.6% | 90.6% | 98.7% | 100% |
+| `vector` | 94.1% | 0.844 | **94.1%** | **96.5%** | 96.3% | 100% |
+| `hybrid` | 94.1% | 0.852 | 92.9% | 92.9% | 94.9% | 100% |
+| `hybrid_rerank` | **95.3%** | **0.864** | 91.8% | 94.1% | 96.2% | 100% |
 
-Answer-level metrics are pending: see [Known limits](#known-limits) on the Gemini free-tier quota.
+Reranking gives the best retrieval, but that doesn't carry through to citation accuracy: the setups differ by a few questions out of 85, which is within noise for this dataset. `hybrid_rerank` stays the default because its ranking is best and its score is the only one the retrieval-gate refusal can use. [`evals/results.md`](evals/results.md) lists every miss, per setup, with what was retrieved and cited.
+
+The judge is a different model from the answerer, so it never grades its own output. It sees the same passage headers as the answerer (including "approved future change, applies from 2027"); without them it marked correct "From 2027 …" sentences as unsupported.
 
 ## Project layout
 
@@ -152,13 +154,16 @@ data/raw/       regulation PDFs (not committed)
 
 ## Known limits
 
-- **Gemini free-tier quota.** `gemini-3.5-flash` allows 20 requests per day per project on the free tier. A full eval needs about 730 calls (4 setups x 100 answers + judge) and the CI subset about 35, so answer-level metrics need either a model with a larger free quota or a paid key.
-- **Eval questions were drafted from the regulation text** (by Claude, pending human review), so they share the articles' vocabulary and likely overstate retrieval quality. `s042` ("internal combustion engines … in a season") misses in every setup because the article says "Championship", not "season".
+- **Gemini free-tier quota.** PitWall uses the free tier only. `gemini-3.5-flash` allows just 20 requests per day, so answers use `gemini-3.5-flash-lite` and the judge `gemini-3.1-flash-lite`; each model has its own daily quota. A full eval is about 740 calls (4 setups x 100 answers, plus judgements) and ran out of one day's quota a dozen questions short of the end. The runner stops on a daily-quota error, keeps finished records and resumes on the next run. The 20-question CI subset needs about 35 calls.
+- **Lite models.** The flash-lite models answer well on these lookups, but harder multi-article questions may do better on a larger model; `GEMINI_MODEL` switches it.
+- **One judge, no human calibration yet.** Faithfulness is a single LLM judge's verdict, with no human-labelled agreement check; "partially supported" counts as a fail.
+- **p50 latency in the eval is mostly Gemini network time** and varies with load between runs (the setups ran at different times), so compare setups on quality, not latency.
+- **Eval questions were drafted from the regulation text** (by Claude, pending human review), so they share the articles' vocabulary and likely overstate retrieval quality. One label was widened after checking the text: `s035` also accepts B5.13.2, which states the same ten-car-length rule as B5.15.2. `s042` ("internal combustion engines … in a season") misses in every setup because the article says "Championship", not "season".
 
 - **Text colour is lost in extraction.** The FIA marks changes in pink and non-binding comments in green; PitWall can't tell them apart from binding text. Struck-through text is kept, so an amended value can read "290km 305km" (old and new side by side).
 - Approved future changes (2027+) are indexed alongside current rules and labelled `applies_from`; they can take several of the top-5 slots for questions about those articles.
 - The cross-encoder adds roughly 1 s per query on CPU (30 candidates).
 - The retrieval-gate threshold (-8) is a first guess from a handful of questions; in-scope and out-of-scope scores overlap above it, so most refusals rely on the model and the quote check.
-- `output_tokens` includes the model's thinking tokens (often 1-3k per answer), which dominates latency; `GEMINI_THINKING_BUDGET` can cap it.
-- Quote verification proves a snippet exists in the cited article, not that it supports the answer; faithfulness is measured separately (LLM judge, milestone 5).
+- `output_tokens` includes any thinking tokens. The larger flash model often used 1-3k per answer; flash-lite averages about 130. `GEMINI_THINKING_BUDGET` caps it.
+- Quote verification proves a snippet exists in the cited article, not that it supports the answer; faithfulness is measured separately by the LLM judge.
 - Figures and drawings are not parsed. Tables come through as flattened text.

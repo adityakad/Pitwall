@@ -294,3 +294,17 @@ def test_daily_quota_stops_the_run_and_keeps_progress(tmp_path):
         run_setup(retriever, questions(), out, Answerer(retriever, gen))
     assert [r.id for r in info.value.records] == ["s1"]
     assert set(load_cached(out)) == {"s1"}  # finished work saved for the next run
+
+
+def test_quota_summary_names_quota_and_model():
+    from pitwall.evals.runner import quota_summary
+
+    exc = Exception(
+        "429 RESOURCE_EXHAUSTED. {'error': {'details': [{'violations': [{'quotaId': "
+        "'GenerateRequestsPerDayPerProjectPerModel-FreeTier', 'quotaDimensions': "
+        "{'model': 'gemini-3.5-flash-lite'}}]}]}}"
+    )
+    assert quota_summary(exc) == (
+        "daily quota exhausted: quota GenerateRequestsPerDayPerProjectPerModel-FreeTier, "
+        "model gemini-3.5-flash-lite"
+    )
