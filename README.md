@@ -1,8 +1,10 @@
 # PitWall
 
+[![CI](https://github.com/adityakad/pitwall/actions/workflows/ci.yml/badge.svg)](https://github.com/adityakad/pitwall/actions/workflows/ci.yml) [![Eval](https://github.com/adityakad/pitwall/actions/workflows/eval.yml/badge.svg)](https://github.com/adityakad/pitwall/actions/workflows/eval.yml)
+
 Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get an answer that cites the exact article (e.g. *Sporting Regulations, Art. 33.4*), with the quoted text it relied on. If the regulations don't support an answer, PitWall says so instead of guessing.
 
-> **Status:** work in progress. Milestones 1–5 done (scaffold, ingestion, retrieval, `/ask`, evals); CI, tracing and the front end are next.
+> **Status:** work in progress. Milestones 1–6 done (scaffold, ingestion, retrieval, `/ask`, evals, CI); tracing and the front end are next.
 
 | | |
 |---|---|
@@ -143,6 +145,19 @@ Reranking gives the best retrieval, but that doesn't carry through to citation a
 
 The judge is a different model from the answerer, so it never grades its own output. It sees the same passage headers as the answerer (including "approved future change, applies from 2027"); without them it marked correct "From 2027 …" sentences as unsupported.
 
+## CI
+
+Two GitHub Actions workflows:
+
+| Workflow | Runs on | What it does |
+|---|---|---|
+| [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | `uv sync --locked`, `make lint` (ruff), `make test` (unit tests, no network), and a Docker image build |
+| [`eval.yml`](.github/workflows/eval.yml) | pushes that change `src/`, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 20-question subset on `hybrid_rerank` with fresh Gemini calls, and fails if a metric is below [`evals/thresholds.json`](evals/thresholds.json) |
+
+The gate is citation accuracy of at least 0.80 on the subset's 15 in-scope questions (it scores 0.867), with no errored questions. One question is worth 0.067, so the gate allows three misses: tight enough to catch a regression, loose enough that a single changed answer doesn't fail a build. The subset's results table goes into the job summary, and the per-question records are uploaded as an artifact.
+
+The eval job needs a `GEMINI_API_KEY` repository secret (Settings → Secrets and variables → Actions) and spends about 35 free-tier calls per run, which is why it doesn't run on README or test-only changes. Locally: `make eval-ci`.
+
 ## Project layout
 
 ```
@@ -154,7 +169,7 @@ data/raw/       regulation PDFs (not committed)
 
 ## Known limits
 
-- **Gemini free-tier quota.** PitWall uses the free tier only. `gemini-3.5-flash` allows just 20 requests per day, so answers use `gemini-3.5-flash-lite` and the judge `gemini-3.1-flash-lite`; each model has its own daily quota. A full eval is about 740 calls (4 setups x 100 answers, plus judgements) and ran out of one day's quota a dozen questions short of the end. The runner stops on a daily-quota error, keeps finished records and resumes on the next run. The 20-question CI subset needs about 35 calls.
+- **Gemini free-tier quota.** PitWall uses the free tier only. `gemini-3.5-flash` allows just 20 requests per day, so answers use `gemini-3.5-flash-lite` and the judge `gemini-3.1-flash-lite`; each model has its own daily quota. A full eval is about 740 calls (4 setups x 100 answers, plus judgements) and ran out of one day's quota a dozen questions short of the end. The runner stops on a daily-quota error, keeps finished records and resumes on the next run. The 20-question CI subset needs about 35 calls, so many eval runs in one day can still exhaust it and fail the Eval workflow; re-run it the next day.
 - **Lite models.** The flash-lite models answer well on these lookups, but harder multi-article questions may do better on a larger model; `GEMINI_MODEL` switches it.
 - **One judge, no human calibration yet.** Faithfulness is a single LLM judge's verdict, with no human-labelled agreement check; "partially supported" counts as a fail.
 - **p50 latency in the eval is mostly Gemini network time** and varies with load between runs (the setups ran at different times), so compare setups on quality, not latency.

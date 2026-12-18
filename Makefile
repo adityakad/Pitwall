@@ -38,8 +38,8 @@ search: ## Compare retrieval setups: make search Q="your question"
 eval: ## Full eval (all setups, 100 questions, answers + judge) -> evals/results.md
 	uv run python -m pitwall.evals run
 
-eval-ci: ## 20-question CI subset, hybrid_rerank only -> evals/results-ci.md
-	uv run python -m pitwall.evals run --subset ci --setups hybrid_rerank
+eval-ci: ## 20-question CI subset on hybrid_rerank; fails below evals/thresholds.json
+	uv run python -m pitwall.evals run --subset ci --setups hybrid_rerank --check evals/thresholds.json $(EVAL_ARGS)
 
 eval-retrieval: ## Retrieval metrics only (no LLM calls, no API key needed)
 	uv run python -m pitwall.evals run --retrieval-only

@@ -1,0 +1,84 @@
+name: Eval
+
+# Runs the 20-question eval subset against Gemini and fails if citation accuracy drops below
+# evals/thresholds.json. It spends free-tier quota (~35 calls), so it only runs when something
+# that can change the answers changes, or when started by hand from the Actions tab.
+on:
+  push:
+    paths:
+      - "src/**"
+      - "evals/questions.jsonl"
+      - "evals/thresholds.json"
+      - "data/sources.json"
+      - "pyproject.toml"
+      - "uv.lock"
+      - "Makefile"
+      - ".github/workflows/eval.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval-ci:
+    name: Eval subset (hybrid_rerank)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked
+
+      - name: Check the Gemini secret is set
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::Add a GEMINI_API_KEY repository secret (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - name: Cache regulation PDFs
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: regulations-${{ hashFiles('data/sources.json') }}
+      - name: Cache embedding and reranker models
+        uses: actions/cache@v4
+        with:
+          path: .cache/fastembed
+          key: fastembed-${{ hashFiles('src/pitwall/config.py') }}
+
+      - name: Download regulations (sha256-checked)
+        run: make download
+      - name: Chunk
+        run: make ingest
+      - name: Build the vector index
+        run: make index
+
+      - name: Run eval subset and check thresholds
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        # A fresh runs dir, so no answer is reused from the committed full-run records.
+        run: make eval-ci EVAL_ARGS="--runs-dir $RUNNER_TEMP/eval-runs --rpm 12"
+
+      - name: Add results to the job summary
+        if: always()
+        run: |
+          if [ -f evals/results-ci.md ]; then cat evals/results-ci.md >> "$GITHUB_STEP_SUMMARY"; fi
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-ci-results
+          path: |
+            evals/results-ci.md
+            ${{ runner.temp }}/eval-runs/
+          if-no-files-found: ignore

@@ -28,3 +28,6 @@ data/qdrant/
 .idea/
 .vscode/
 .DS_Store
+
+# Eval outputs that are not committed (CI subset reports)
+evals/results-ci.md

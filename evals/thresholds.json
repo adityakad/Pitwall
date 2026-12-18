@@ -1,0 +1,8 @@
+{
+  "_comment": "CI gate for `make eval-ci` (20-question subset: 15 in-scope, 5 out-of-scope). One in-scope question is worth 0.067, so 0.80 allows 3 citation misses out of 15. The subset scored 0.867 when this was set (2026-12-18, gemini-3.5-flash-lite).",
+  "setup": "hybrid_rerank",
+  "min": {
+    "citation_accuracy": 0.8
+  },
+  "max_errors": 0
+}

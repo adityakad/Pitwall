@@ -1,4 +1,4 @@
-"""CLI: `python -m pitwall.evals run [--subset ci] [--setups ...] [--retrieval-only]`."""
+"""CLI: `python -m pitwall.evals run [--subset ci] [--setups ...] [--retrieval-only] [--check]`."""
 
 import argparse
 import subprocess
@@ -10,6 +10,7 @@ from pitwall.evals.dataset import load_questions
 from pitwall.evals.metrics import compute_metrics
 from pitwall.evals.report import render
 from pitwall.evals.runner import QuotaExhaustedError, Throttle, load_cached, run_setup
+from pitwall.evals.thresholds import check, load_thresholds
 from pitwall.retrieval import SETUPS, RetrievalComponents
 
 EVALS = Path("evals")
@@ -36,7 +37,15 @@ def main() -> None:
     run.add_argument("--questions", type=Path, default=EVALS / "questions.jsonl")
     run.add_argument("--runs-dir", type=Path, default=EVALS / "runs")
     run.add_argument("--out", type=Path, default=None, help="default: evals/results[-ci].md")
+    run.add_argument(
+        "--check",
+        type=Path,
+        default=None,
+        metavar="THRESHOLDS",
+        help="exit non-zero if metrics fall below the floors in this file (e.g. thresholds.json)",
+    )
     args = parser.parse_args()
+    thresholds = load_thresholds(args.check) if args.check else None  # fail fast on a bad file
 
     settings = get_settings()
     setups = list(SETUPS) if args.setups == "all" else args.setups.split(",")
@@ -111,6 +120,13 @@ def main() -> None:
     print(f"wrote {out}")
     if stopped:
         sys.exit("daily LLM quota reached; finished records are saved, re-run later to resume")
+    if thresholds:
+        failures = check(thresholds, all_metrics)
+        for line in failures:
+            print(f"FAIL {line}", file=sys.stderr)
+        if failures:
+            sys.exit(f"eval gate failed ({args.check})")
+        print(f"eval gate passed ({args.check})")
 
 
 if __name__ == "__main__":

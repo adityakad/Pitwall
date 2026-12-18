@@ -308,3 +308,47 @@ def test_quota_summary_names_quota_and_model():
         "daily quota exhausted: quota GenerateRequestsPerDayPerProjectPerModel-FreeTier, "
         "model gemini-3.5-flash-lite"
     )
+
+
+def _metrics(**kw):
+    from pitwall.evals.metrics import SetupMetrics
+
+    base = dict(setup="hybrid_rerank", n_in_scope=15, n_out_of_scope=5, hit_at_5=1.0, mrr_at_5=1.0)
+    return SetupMetrics(**{**base, **kw})
+
+
+def test_thresholds_gate(tmp_path):
+    from pitwall.evals.thresholds import check, load_thresholds
+
+    path = tmp_path / "t.json"
+    path.write_text(
+        '{"_comment": "x", "setup": "hybrid_rerank", "min": {"citation_accuracy": 0.8}}'
+    )
+    t = load_thresholds(path)
+    assert check(t, [_metrics(citation_accuracy=0.8)]) == []  # floor is inclusive
+    assert check(t, [_metrics(citation_accuracy=0.73)]) == [
+        "citation_accuracy 0.730 is below the floor 0.800"
+    ]
+    assert check(t, [_metrics()]) == ["citation_accuracy was not measured (floor 0.800)"]
+    assert check(t, [_metrics(citation_accuracy=0.9, n_errors=1)]) == [
+        "1 questions errored (max 0)"
+    ]
+    assert check(t, [_metrics(setup="bm25", citation_accuracy=1.0)]) == [
+        "setup 'hybrid_rerank' was not run"
+    ]
+
+
+def test_thresholds_reject_unknown_metric(tmp_path):
+    from pitwall.evals.thresholds import load_thresholds
+
+    path = tmp_path / "t.json"
+    path.write_text('{"setup": "hybrid_rerank", "min": {"citation_acc": 0.8}}')
+    with pytest.raises(ValueError, match="unknown metrics"):
+        load_thresholds(path)
+
+
+def test_repo_thresholds_file_is_valid():
+    from pitwall.evals.thresholds import load_thresholds
+
+    t = load_thresholds(Path("evals/thresholds.json"))
+    assert "citation_accuracy" in t.min
