@@ -1,6 +1,6 @@
 # PitWall
 
-[![CI](https://github.com/adityakad/pitwall/actions/workflows/ci.yml/badge.svg)](https://github.com/adityakad/pitwall/actions/workflows/ci.yml) [![Eval](https://github.com/adityakad/pitwall/actions/workflows/eval.yml/badge.svg)](https://github.com/adityakad/pitwall/actions/workflows/eval.yml)
+[![CI](https://github.com/adityakad/Pitwall/actions/workflows/ci.yml/badge.svg)](https://github.com/adityakad/Pitwall/actions/workflows/ci.yml) [![Eval](https://github.com/adityakad/Pitwall/actions/workflows/eval.yml/badge.svg)](https://github.com/adityakad/Pitwall/actions/workflows/eval.yml)
 
 Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get an answer that cites the exact article (e.g. *Sporting Regulations, Art. 33.4*), with the quoted text it relied on. If the regulations don't support an answer, PitWall says so instead of guessing.
 
