@@ -29,7 +29,7 @@ claim backed by the cited passages (partially supported counts as a fail).
 - **p50 latency**: median retrieval + generation time per question, measured from the eval \
 machine (CPU retrieval, Gemini over the network).
 
-**Caveat**: the questions were drafted from the regulation text by Claude and are being \
+**Caveat**: the questions were drafted from the regulation text by Claude and then \
 reviewed by a person (`reviewed` field in `questions.jsonl`). Questions written while reading an \
 article tend to share its vocabulary, so these scores are likely optimistic for real users.
 """

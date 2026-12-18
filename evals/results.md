@@ -1,6 +1,6 @@
 # Eval results
 
-Generated 2026-12-17 13:47 UTC from commit `eeb4fc4`.
+Generated 2026-12-18 11:46 UTC from commit `1a4ea3a`.
 Dataset: `evals/questions.jsonl` (all: 100 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `gemini-3.1-flash-lite`.
 Re-run with `make eval` (all questions) or `make eval-ci` (20-question CI subset).
 
@@ -23,7 +23,7 @@ Re-run with `make eval` (all questions) or `make eval-ci` (20-question CI subset
 - **Refusal accuracy**: share of out-of-scope questions refused.
 - **p50 latency**: median retrieval + generation time per question, measured from the eval machine (CPU retrieval, Gemini over the network).
 
-**Caveat**: the questions were drafted from the regulation text by Claude and are being reviewed by a person (`reviewed` field in `questions.jsonl`). Questions written while reading an article tend to share its vocabulary, so these scores are likely optimistic for real users.
+**Caveat**: the questions were drafted from the regulation text by Claude and then reviewed by a person (`reviewed` field in `questions.jsonl`). Questions written while reading an article tend to share its vocabulary, so these scores are likely optimistic for real users.
 
 ## Misses
 
