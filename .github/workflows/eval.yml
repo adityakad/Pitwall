@@ -69,10 +69,13 @@ jobs:
         # A fresh runs dir, so no answer is reused from the committed full-run records.
         run: make eval-ci EVAL_ARGS="--runs-dir $RUNNER_TEMP/eval-runs --rpm 12"
 
-      - name: Add results to the job summary
+      - name: Show results (job summary and log)
         if: always()
         run: |
-          if [ -f evals/results-ci.md ]; then cat evals/results-ci.md >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ -f evals/results-ci.md ]; then
+            cat evals/results-ci.md >> "$GITHUB_STEP_SUMMARY"
+            cat evals/results-ci.md
+          fi
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v4
