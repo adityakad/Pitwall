@@ -4,7 +4,7 @@
 
 Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get an answer that cites the exact article (e.g. *Sporting Regulations, Art. 33.4*), with the quoted text it relied on. If the regulations don't support an answer, PitWall says so instead of guessing.
 
-> **Status:** work in progress. Milestones 1–6 done (scaffold, ingestion, retrieval, `/ask`, evals, CI); tracing and the front end are next.
+> **Status:** work in progress. Milestones 1–7 done (scaffold, ingestion, retrieval, `/ask`, evals, CI, tracing); the front end and deployment are next.
 
 | | |
 |---|---|
@@ -78,7 +78,9 @@ All are documented in [`.env.example`](.env.example). Every external service use
 | `GEMINI_API_KEY` | answer generation, LLM judge |
 | `QDRANT_URL`, `QDRANT_API_KEY` | Qdrant server / Cloud (unset = embedded on disk) |
 | `EMBEDDING_MODEL`, `RERANKER_MODEL`, `RETRIEVAL_SETUP` | retrieval (defaults are sensible) |
-| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` | tracing |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `LANGFUSE_ENVIRONMENT` | tracing (unset = timings and logs only) |
+| `MODEL_PRICES` | override the per-token prices used for the cost estimate |
+| `LOG_LEVEL` | API log level (`INFO` logs one line per request) |
 
 ## Answering
 
@@ -158,6 +160,35 @@ The gate is citation accuracy of at least 0.80 on the subset's 15 in-scope quest
 
 The eval job needs a `GEMINI_API_KEY` repository secret (Settings → Secrets and variables → Actions) and spends about 35 free-tier calls per run, which is why it doesn't run on README or test-only changes. Locally: `make eval-ci`.
 
+## Observability
+
+Every `/ask` request is one Langfuse trace when `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set (a free [Langfuse Cloud](https://cloud.langfuse.com) Hobby project works):
+
+```
+ask                         question in; answer, refusal reason, cited ids out
+├── retrieval   (retriever) top-k article ids and scores
+│   ├── hybrid  (retriever) 30 fused candidates
+│   │   ├── bm25    (retriever)
+│   │   └── vector  (retriever)
+│   └── rerank              cross-encoder scores
+├── generation  (generation) model, prompt, JSON answer, input/output tokens, cost
+└── verify                  citations proposed vs. quote-verified
+```
+
+Langfuse shows each span's latency; the generation span carries token counts and a cost estimate, so Langfuse's cost dashboards work without configuring model prices there. Spans are opened through [`src/pitwall/tracing.py`](src/pitwall/tracing.py), a thin wrapper over the Langfuse SDK. It uses a context variable, so the retrievers add spans without a tracer being passed through them. Tracing can never fail a request: a Langfuse error is logged and the request carries on untraced. Without keys the same spans still time themselves.
+
+Each response includes `usage.cost_usd`, `latency_ms`, per-stage `timings_ms` and the `trace_id`. The API also logs one JSON line per request, without the question text:
+
+```json
+{"event": "ask", "setup": "hybrid_rerank", "refused": false, "refusal_reason": null, "latency_ms": 2369.6,
+ "timings_ms": {"bm25": 3.1, "vector": 33.6, "hybrid": 37.2, "rerank": 870.7, "retrieval": 908.2, "generation": 1459.9, "verify": 0.9},
+ "model": "gemini-3.5-flash-lite", "input_tokens": 1828, "output_tokens": 303, "cost_usd": 0.0013059, "trace_id": "3451d2cd31edd2264cfb61a2e4af819a"}
+```
+
+**Cost** is estimated from Gemini's paid-tier list prices per 1M tokens ([`src/pitwall/pricing.py`](src/pitwall/pricing.py); thinking tokens count as output). The free tier PitWall runs on is billed $0, so the figure shows what the same traffic would cost on a paid key: about **$0.0013 per answer**, or $0.81 per 1,000 eval questions (refusals made before the LLM call cost nothing). A model without a known price gets `null`, not a guess.
+
+The unit tests run the real Langfuse SDK with spans exported to memory, and check the span tree, observation types, token usage and cost (`tests/test_tracing.py`).
+
 ## Project layout
 
 ```
@@ -181,4 +212,6 @@ data/raw/       regulation PDFs (not committed)
 - The retrieval-gate threshold (-8) is a first guess from a handful of questions; in-scope and out-of-scope scores overlap above it, so most refusals rely on the model and the quote check.
 - `output_tokens` includes any thinking tokens. The larger flash model often used 1-3k per answer; flash-lite averages about 130. `GEMINI_THINKING_BUDGET` caps it.
 - Quote verification proves a snippet exists in the cited article, not that it supports the answer; faithfulness is measured separately by the LLM judge.
+- **Cost figures are estimates.** The `gemini-3.5-flash-lite` price comes from third-party listings (Google's pricing page wasn't reachable when it was added), and prices change: check them against [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) and override with `MODEL_PRICES`.
+- With tracing on, questions and answers are stored in the Langfuse project; the request log never includes the question text.
 - Figures and drawings are not parsed. Tables come through as flattened text.

@@ -21,7 +21,11 @@ class Citation(BaseModel):
 class Usage(BaseModel):
     model: str
     input_tokens: int = 0
-    output_tokens: int = 0
+    output_tokens: int = Field(default=0, description="Includes thinking tokens.")
+    cost_usd: float | None = Field(
+        default=None,
+        description="Estimated at paid-tier list prices (the free tier is billed $0).",
+    )
 
 
 class AskResponse(BaseModel):
@@ -36,6 +40,12 @@ class AskResponse(BaseModel):
     cited_article_ids: list[str] = Field(default_factory=list)
     retrieval_setup: str
     usage: Usage | None = None
+    latency_ms: float | None = None
+    timings_ms: dict[str, float] = Field(
+        default_factory=dict,
+        description="Time per stage, e.g. retrieval, bm25, vector, rerank, generation, verify.",
+    )
+    trace_id: str | None = Field(default=None, description="Langfuse trace id, when tracing.")
 
 
 # --- what the LLM must return (JSON schema enforced by the API) -------------------

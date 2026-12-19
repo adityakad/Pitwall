@@ -45,6 +45,11 @@ class Settings(BaseSettings):
     langfuse_public_key: SecretStr | None = None
     langfuse_secret_key: SecretStr | None = None
     langfuse_host: str = "https://cloud.langfuse.com"
+    langfuse_environment: str = "development"  # e.g. production on Render
+
+    # Cost estimate (USD per 1M tokens, input and output), merged over pitwall.pricing's
+    # table. JSON in the env var: MODEL_PRICES='{"gemini-3.5-flash-lite": [0.30, 2.50]}'.
+    model_prices: dict[str, tuple[float, float]] = {}
 
     @property
     def raw_dir(self) -> Path:

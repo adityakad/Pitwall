@@ -27,6 +27,14 @@ class Retriever(Protocol):
     def search(self, query: str, k: int = 5) -> list[RetrievedChunk]: ...
 
 
+def summarize(hits: list[RetrievedChunk], n: int = 10) -> list[dict]:
+    """Compact view of a ranking for traces: ids and scores, not the text."""
+    return [
+        {"article_id": h.chunk.article_id, "chunk_id": h.chunk.chunk_id, "score": round(h.score, 4)}
+        for h in hits[:n]
+    ]
+
+
 def index_text(chunk: Chunk) -> str:
     """Text that BM25, the embedder and the reranker see: headings give context to short clauses."""
     head = " > ".join(chunk.heading_path)

@@ -5,6 +5,7 @@ from statistics import median
 from pydantic import BaseModel
 
 from pitwall.evals.records import EvalRecord
+from pitwall.pricing import estimate_cost
 
 
 def article_matches(article_id: str, expected: list[str]) -> bool:
@@ -33,11 +34,22 @@ class SetupMetrics(BaseModel):
     p50_latency_ms: float | None = None
     avg_input_tokens: float | None = None
     avg_output_tokens: float | None = None
+    avg_cost_usd: float | None = None  # answer call only, at paid-tier prices
     n_errors: int = 0
 
 
 def _mean(values: list[float]) -> float | None:
     return sum(values) / len(values) if values else None
+
+
+def _cost(record: EvalRecord) -> float:
+    """Answer-call cost; 0 for a refusal made before any LLM call. Recomputed from tokens so
+    records saved before costs were logged are priced the same way."""
+    if record.usage is None:
+        return 0.0
+    u = record.usage
+    cost = estimate_cost(u.model, u.input_tokens, u.output_tokens)
+    return cost.total if cost else 0.0
 
 
 def compute_metrics(setup: str, records: list[EvalRecord]) -> SetupMetrics:
@@ -63,5 +75,6 @@ def compute_metrics(setup: str, records: list[EvalRecord]) -> SetupMetrics:
         p50_latency_ms=median([r.latency_ms for r in generated]) if generated else None,
         avg_input_tokens=_mean([r.usage.input_tokens for r in with_usage]),
         avg_output_tokens=_mean([r.usage.output_tokens for r in with_usage]),
+        avg_cost_usd=_mean([_cost(r) for r in generated]) if with_usage else None,
         n_errors=len(records) - len(ok),
     )

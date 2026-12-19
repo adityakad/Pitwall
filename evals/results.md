@@ -1,15 +1,15 @@
 # Eval results
 
-Generated 2026-12-18 11:46 UTC from commit `1a4ea3a`.
+Generated 2026-12-19 18:19 UTC from commit `2f8d408`.
 Dataset: `evals/questions.jsonl` (all: 100 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `gemini-3.1-flash-lite`.
 Re-run with `make eval` (all questions) or `make eval-ci` (20-question CI subset).
 
-| Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Refusal acc. | p50 latency | Avg tokens in / out |
-|---|---|---|---|---|---|---|---|---|
-| `hybrid_rerank` | 95.3% | 0.864 | 91.8% | 94.1% | 96.2% | 100.0% | 2.2 s | 1736 / 128 |
-| `hybrid` | 94.1% | 0.852 | 92.9% | 92.9% | 94.9% | 100.0% | 5.4 s | 1748 / 126 |
-| `vector` | 94.1% | 0.844 | 94.1% | 96.5% | 96.3% | 100.0% | 3.7 s | 1699 / 128 |
-| `bm25` | 91.8% | 0.762 | 90.6% | 90.6% | 98.7% | 100.0% | 5.5 s | 1647 / 127 |
+| Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Refusal acc. | p50 latency | Avg tokens in / out | Est. cost / 1k questions |
+|---|---|---|---|---|---|---|---|---|---|
+| `hybrid_rerank` | 95.3% | 0.864 | 91.8% | 94.1% | 96.2% | 100.0% | 2.2 s | 1736 / 128 | $0.81 |
+| `hybrid` | 94.1% | 0.852 | 92.9% | 92.9% | 94.9% | 100.0% | 5.4 s | 1748 / 126 | $0.84 |
+| `vector` | 94.1% | 0.844 | 94.1% | 96.5% | 96.3% | 100.0% | 3.7 s | 1699 / 128 | $0.83 |
+| `bm25` | 91.8% | 0.762 | 90.6% | 90.6% | 98.7% | 100.0% | 5.5 s | 1647 / 127 | $0.79 |
 
 85 in-scope and 15 out-of-scope questions per setup.
 
@@ -22,6 +22,7 @@ Re-run with `make eval` (all questions) or `make eval-ci` (20-question CI subset
 - **Faithfulness**: share of answered in-scope questions the LLM judge rates "supported": every claim backed by the cited passages (partially supported counts as a fail).
 - **Refusal accuracy**: share of out-of-scope questions refused.
 - **p50 latency**: median retrieval + generation time per question, measured from the eval machine (CPU retrieval, Gemini over the network).
+- **Est. cost / 1k questions**: answer-model tokens priced at paid-tier list prices (`src/pitwall/pricing.py`), excluding the judge. The free tier these runs used is billed $0.
 
 **Caveat**: the questions were drafted from the regulation text by Claude and then reviewed by a person (`reviewed` field in `questions.jsonl`). Questions written while reading an article tend to share its vocabulary, so these scores are likely optimistic for real users.
 

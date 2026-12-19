@@ -28,6 +28,8 @@ claim backed by the cited passages (partially supported counts as a fail).
 - **Refusal accuracy**: share of out-of-scope questions refused.
 - **p50 latency**: median retrieval + generation time per question, measured from the eval \
 machine (CPU retrieval, Gemini over the network).
+- **Est. cost / 1k questions**: answer-model tokens priced at paid-tier list prices \
+(`src/pitwall/pricing.py`), excluding the judge. The free tier these runs used is billed $0.
 
 **Caveat**: the questions were drafted from the regulation text by Claude and then \
 reviewed by a person (`reviewed` field in `questions.jsonl`). Questions written while reading an \
@@ -53,8 +55,8 @@ def render(
         "Re-run with `make eval` (all questions) or `make eval-ci` (20-question CI subset).",
         "",
         "| Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Refusal acc. "
-        "| p50 latency | Avg tokens in / out |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| p50 latency | Avg tokens in / out | Est. cost / 1k questions |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for m in metrics:
         tokens = (
@@ -63,10 +65,11 @@ def render(
             else "n/a"
         )
         lat = f"{m.p50_latency_ms / 1000:.1f} s" if m.p50_latency_ms is not None else "n/a"
+        cost = f"${m.avg_cost_usd * 1000:.2f}" if m.avg_cost_usd is not None else "n/a"
         lines.append(
             f"| `{m.setup}` | {_pct(m.hit_at_5)} | {_num(m.mrr_at_5, '{:.3f}')} "
             f"| {_pct(m.citation_accuracy)} | {_pct(m.answer_rate)} "
-            f"| {_pct(m.faithfulness)} | {_pct(m.refusal_accuracy)} | {lat} | {tokens} |"
+            f"| {_pct(m.faithfulness)} | {_pct(m.refusal_accuracy)} | {lat} | {tokens} | {cost} |"
         )
     if model is None:
         lines += ["", "_Answer metrics not run (`--retrieval-only`): no LLM calls were made._"]

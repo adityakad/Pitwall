@@ -17,6 +17,7 @@ dependencies = [
     "rank-bm25>=0.2.2",
     "py-rust-stemmers>=0.1.8",
     "google-genai>=3.10.0",
+    "langfuse>=5.3.0",
 ]
 
 [dependency-groups]

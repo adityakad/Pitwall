@@ -93,7 +93,7 @@ def rec(qid, in_scope=True, hit=1, refused=False, correct=True, verdict="support
         if in_scope and not refused
         else None,
         latency_ms=kw.pop("latency_ms", 1000.0),
-        usage=Usage(model="m", input_tokens=100, output_tokens=10),
+        usage=kw.pop("usage", Usage(model="m", input_tokens=100, output_tokens=10)),
         **kw,
     )
 
@@ -352,3 +352,9 @@ def test_repo_thresholds_file_is_valid():
 
     t = load_thresholds(Path("evals/thresholds.json"))
     assert "citation_accuracy" in t.min
+
+
+def test_avg_cost_prices_answer_tokens_and_counts_gate_refusals_as_free():
+    priced = Usage(model="gemini-3.5-flash-lite", input_tokens=1_000_000, output_tokens=0)
+    records = [rec("a", usage=priced), rec("b", usage=None, refused=True)]
+    assert compute_metrics("s", records).avg_cost_usd == pytest.approx(0.30 / 2)

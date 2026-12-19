@@ -2,8 +2,9 @@
 
 from collections.abc import Sequence
 
-from pitwall.retrieval.base import RetrievedChunk, Retriever, index_text
+from pitwall.retrieval.base import RetrievedChunk, Retriever, index_text, summarize
 from pitwall.retrieval.models import Reranker
+from pitwall.tracing import span
 
 RRF_K = 60  # standard constant from Cormack et al. (2009)
 
@@ -37,7 +38,12 @@ class HybridRetriever:
         self.candidates = candidates
 
     def search(self, query: str, k: int = 5) -> list[RetrievedChunk]:
-        rankings = [r.search(query, k=max(k, self.candidates)) for r in self.retrievers]
+        rankings = []
+        for retriever in self.retrievers:
+            with span(retriever.name, as_type="retriever", input={"query": query}) as obs:
+                ranking = retriever.search(query, k=max(k, self.candidates))
+                obs.update(output=summarize(ranking), metadata={"n": len(ranking)})
+            rankings.append(ranking)
         return reciprocal_rank_fusion(rankings)[:k]
 
 
@@ -51,11 +57,16 @@ class RerankRetriever:
         self.name = f"{base.name}_rerank"
 
     def search(self, query: str, k: int = 5) -> list[RetrievedChunk]:
-        hits = self.base.search(query, k=max(k, self.candidates))
+        with span(self.base.name, as_type="retriever", input={"query": query}) as obs:
+            hits = self.base.search(query, k=max(k, self.candidates))
+            obs.update(output=summarize(hits), metadata={"n": len(hits)})
         if not hits:
             return []
-        scores = self.reranker.score(query, [index_text(h.chunk) for h in hits])
-        for hit, score in zip(hits, scores, strict=True):
-            hit.scores["rerank"] = score
-            hit.score = score
-        return sorted(hits, key=lambda h: h.score, reverse=True)[:k]
+        with span("rerank", input={"query": query, "candidates": len(hits)}) as obs:
+            scores = self.reranker.score(query, [index_text(h.chunk) for h in hits])
+            for hit, score in zip(hits, scores, strict=True):
+                hit.scores["rerank"] = score
+                hit.score = score
+            ranked = sorted(hits, key=lambda h: h.score, reverse=True)[:k]
+            obs.update(output=summarize(ranked))
+        return ranked
