@@ -113,7 +113,9 @@ It refuses rather than guesses, at three points:
 | Model judgement | the model reports the passages don't contain the answer | `not_supported` |
 | Quote verification | no citation quotes its passage verbatim (case, whitespace and typographic quotes ignored) | `unverified_citations` |
 
-Citations whose quote isn't in the cited passage are dropped even when others survive, so every returned snippet exists in the regulations. Passages from approved future changes are labelled in the prompt as not yet in force: answers give the current rule and may add "From 2027 this changes to …", with that citation's `applies_from` set.
+Citations whose quote isn't in the cited passage are dropped even when others survive, so every returned snippet exists in the regulations.
+
+One exception, a repair rather than a pass: models sometimes miscopy a long quote by a single word (seen live: "must use at / at least" where the PDF wraps "must use at / least"), which used to refuse a correctly grounded answer about one time in five on that question. If a quote of 8+ words differs from a window of its passage by at most one word per 20, and no changed word contains a digit, the citation is kept with the **passage's own text** swapped in. A changed number is never repaired, because in regulations the number is the rule. Repairs are counted in the `verify` span. Passages from approved future changes are labelled in the prompt as not yet in force: answers give the current rule and may add "From 2027 this changes to …", with that citation's `applies_from` set.
 
 ## Evals
 

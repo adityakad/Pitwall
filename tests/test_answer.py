@@ -5,7 +5,7 @@ from pitwall.answer import Answerer
 from pitwall.answer.generator import Generation
 from pitwall.answer.models import LLMAnswer, LLMCitation, Usage
 from pitwall.answer.prompt import build_prompt
-from pitwall.answer.verify import normalise, quote_in_text
+from pitwall.answer.verify import normalise, quote_in_text, repair_quote
 from pitwall.retrieval.base import RetrievedChunk
 
 BY_ID = {c.chunk_id: c for c in CORPUS}
@@ -171,3 +171,70 @@ def test_prompt_numbers_passages_with_source_details():
     assert prompt.startswith("Passages:\n\n[1] Article B1.7.1 (Changes Of Driver) | 2026 F1")
     assert "[2] Article C2.3.3 (Wheelbase)" in prompt
     assert prompt.endswith("Question: What is the wheelbase?")
+
+
+# --- near-miss quote repair --------------------------------------------------------
+
+TYRES = (
+    "Unless they have used intermediate or wet-weather tyres during the Race, each driver "
+    "must use at\nleast two (2) different specifications of dry-weather tyres during the Race, "
+    "at least one (1) of which must be a mandatory dry-weather Race tyre specification."
+)
+
+
+def test_repair_fixes_word_repeated_at_a_line_break():
+    # Seen live from Gemini on eval question s038.
+    quote = (
+        "Unless they have used intermediate or wet-weather tyres during the Race, each driver "
+        "must use at\nat least two (2) different specifications of dry-weather"
+    )
+    assert not quote_in_text(quote, TYRES)
+    fixed = repair_quote(quote, TYRES)
+    assert fixed == TYRES[: TYRES.index("dry-weather") + len("dry-weather")]
+    assert fixed in TYRES  # always the passage's own text
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        # dropped word
+        "each driver must use at least two (2) different specifications of tyres during the Race",
+        # typo
+        "each driver must use at least two (2) diferent specifications of dry-weather tyres",
+    ],
+)
+def test_repair_accepts_one_word_slips(quote):
+    fixed = repair_quote(quote, TYRES)
+    assert fixed is not None and fixed in TYRES
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        # a changed number is a different rule, never repaired
+        "each driver must use at least three (3) different specifications of dry-weather tyres",
+        # too short to judge
+        "must use at at least",
+        # two slips in a short quote
+        "each driver may use at most two (2) different specifications of dry-weather tyres",
+        # unrelated text
+        "the pit lane exit will be opened forty minutes before the formation lap starts",
+        # ellipses must match exactly
+        "each driver must use at at least two ... specifications of dry-weather tyres",
+    ],
+)
+def test_repair_rejects(quote):
+    assert repair_quote(quote, TYRES) is None
+
+
+def test_answerer_keeps_a_repaired_citation_with_the_exact_text():
+    slip = DRIVERS_QUOTE.replace("maximum of", "maximum of of")
+    assert not quote_in_text(slip, BY_ID["sporting:B1.7.1"].text)
+    answerer = Answerer(
+        StubRetriever(["sporting:B1.7.1"]), ScriptedGenerator(llm(citations=[(1, slip)]))
+    )
+    resp = answerer.ask("How many drivers can a team use?")
+    assert not resp.refused
+    [cite] = resp.citations
+    assert normalise(cite.quote) == normalise(DRIVERS_QUOTE) + "."  # passage text, as written
+    assert cite.quote in BY_ID["sporting:B1.7.1"].text

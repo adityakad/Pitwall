@@ -7,7 +7,7 @@ from collections.abc import Mapping
 from pitwall.answer.generator import Generation, Generator
 from pitwall.answer.models import AskResponse, Citation
 from pitwall.answer.prompt import SYSTEM, build_prompt
-from pitwall.answer.verify import quote_in_text
+from pitwall.answer.verify import quote_in_text, repair_quote
 from pitwall.pricing import estimate_cost
 from pitwall.retrieval.base import RetrievedChunk, Retriever, summarize
 from pitwall.tracing import Tracer, span
@@ -90,7 +90,9 @@ class Answerer:
 
         with span("verify", input={"proposed": len(llm.citations)}) as obs:
             citations = verified_citations(llm.citations, hits)
-            obs.update(output={"verified": len(citations)})
+            proposed = {c.quote.strip() for c in llm.citations}
+            repaired = sum(c.quote not in proposed for c in citations)
+            obs.update(output={"verified": len(citations), "repaired": repaired})
         if not citations:
             return AskResponse(
                 **base,
@@ -148,15 +150,22 @@ def log_request(response: AskResponse) -> None:
 
 
 def verified_citations(llm_citations, hits: list[RetrievedChunk]) -> list[Citation]:
-    """Keep citations that point at a real passage and quote it verbatim; drop duplicates."""
+    """Keep citations that point at a real passage and quote it verbatim (or near-verbatim, then
+    repaired to the passage's exact words); drop duplicates."""
     out: list[Citation] = []
     seen: set[tuple[str, str]] = set()
     for cite in llm_citations:
         if not 1 <= cite.source <= len(hits):
             continue
         chunk = hits[cite.source - 1].chunk
-        key = (chunk.chunk_id, cite.quote)
-        if key in seen or not quote_in_text(cite.quote, chunk.text):
+        if quote_in_text(cite.quote, chunk.text):
+            quote = cite.quote.strip()
+        elif repaired := repair_quote(cite.quote, chunk.text):
+            quote = repaired  # near-miss copy: use the passage's own words
+        else:
+            continue
+        key = (chunk.chunk_id, quote)
+        if key in seen:
             continue
         seen.add(key)
         out.append(
@@ -168,7 +177,7 @@ def verified_citations(llm_citations, hits: list[RetrievedChunk]) -> list[Citati
                 title=chunk.title,
                 page=chunk.page_start,
                 applies_from=chunk.applies_from,
-                quote=cite.quote.strip(),
+                quote=quote,
             )
         )
     return out
