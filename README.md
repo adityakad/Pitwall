@@ -4,12 +4,14 @@
 
 Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get an answer that cites the exact article (e.g. *Sporting Regulations, Art. 33.4*), with the quoted text it relied on. If the regulations don't support an answer, PitWall says so instead of guessing.
 
-> **Status:** work in progress. Milestones 1–7 done (scaffold, ingestion, retrieval, `/ask`, evals, CI, tracing); the front end and deployment are next.
+> **Status:** milestones 1–8 done (scaffold, ingestion, retrieval, `/ask`, evals, CI, tracing, web page and Render deploy config); the architecture diagram and README polish are next.
 
 | | |
 |---|---|
-| Live demo | _TBD (milestone 8)_ |
-| Eval results | [`evals/results.md`](evals/results.md): 95% hit@5, 92% citation accuracy, 96% faithfulness, 100% refusal accuracy (`hybrid_rerank`) |
+| Live demo | _not deployed yet: [`render.yaml`](render.yaml) is ready, see [Deploy](#deploy)_ |
+| Eval results | [`evals/results.md`](evals/results.md): 94% hit@5, 93% citation accuracy, 95% faithfulness, 100% refusal accuracy (`hybrid`, the deployed setup) |
+
+![PitWall answering a question about tyre rules, citing Art. B6.3.6 with the quoted text](docs/screenshot.png)
 
 ## Architecture
 
@@ -19,7 +21,7 @@ Planned pipeline: PDF → article-level chunks → hybrid retrieval (BM25 + embe
 
 ## Run locally
 
-Requirements: [uv](https://docs.astral.sh/uv/), Docker (for Qdrant), Python 3.12 (uv installs it if needed).
+Requirements: [uv](https://docs.astral.sh/uv/) and Python 3.12 (uv installs it if needed). Docker is optional.
 
 ```bash
 cp .env.example .env    # fill in keys; see below
@@ -29,8 +31,8 @@ make download           # fetch the pinned FIA PDFs into data/raw/
 make ingest             # parse them into data/processed/chunks.jsonl
 make index              # embed chunks into Qdrant (~1 min on CPU)
 make search Q="How many drivers can a team use?"   # compare retrieval setups
-make run                # API on http://localhost:8000  (GET /health, POST /ask, docs at /docs)
-make up                 # or: Qdrant + API in Docker
+make run                # web page and API on http://localhost:8000  (POST /ask, GET /health, docs at /docs)
+make up                 # or: the same in Docker, index built into the image
 ```
 
 The regulation PDFs are not committed. `make download` fetches the exact issues pinned in [`data/sources.json`](data/sources.json) from fia.com and checks their sha256.
@@ -65,9 +67,11 @@ Four setups share one interface, `Retriever.search(query, k) -> list[RetrievedCh
 | `hybrid` | top 30 from each, merged with reciprocal rank fusion (k=60): rank-based, so no score normalisation |
 | `hybrid_rerank` | hybrid top 30 re-scored by the `ms-marco-MiniLM-L-6-v2` cross-encoder |
 
+`hybrid` is the default and the deployed setup. On the full eval it matched `hybrid_rerank` on answer quality, it answers in about half the time (no ~0.9 s rerank), and it peaks near 400 MB of RAM against `hybrid_rerank`'s ~560 MB, which matters on a 512 MB free host.
+
 Each result keeps every stage's score (`{"bm25": …, "vector": …, "rrf": …, "rerank": …}`) for tracing. BM25, the embedder and the reranker all see the chunk with its heading path and title prepended, so a short clause like "B1.7.1 …" still carries "Changes Of Driver".
 
-Models run locally through [fastembed](https://github.com/qdrant/fastembed) (ONNX, CPU, no torch; ~150 MB in total) and download from Hugging Face on first use. Qdrant runs embedded on disk by default (`data/qdrant`), so nothing else needs to be running; set `QDRANT_URL` to use the Docker service (`make up`) or Qdrant Cloud. Unit tests use a fake embedder and reranker with in-memory Qdrant; `make test-integration` runs the real models.
+Models run locally through [fastembed](https://github.com/qdrant/fastembed) (ONNX, CPU, no torch; ~150 MB in total) and download from Hugging Face on first use. Qdrant runs embedded on disk by default (`data/qdrant`), so nothing else needs to be running; set `QDRANT_URL` to use a Qdrant server (`docker compose --profile qdrant up -d qdrant`) or Qdrant Cloud. Unit tests use a fake embedder and reranker with in-memory Qdrant; `make test-integration` runs the real models.
 
 ### Environment variables
 
@@ -80,11 +84,12 @@ All are documented in [`.env.example`](.env.example). Every external service use
 | `EMBEDDING_MODEL`, `RERANKER_MODEL`, `RETRIEVAL_SETUP` | retrieval (defaults are sensible) |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `LANGFUSE_ENVIRONMENT` | tracing (unset = timings and logs only) |
 | `MODEL_PRICES` | override the per-token prices used for the cost estimate |
+| `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY`, `DAILY_REQUEST_CAP`, `ANSWER_CACHE_SIZE` | public demo limits (defaults 5, 50, 300, 256) |
 | `LOG_LEVEL` | API log level (`INFO` logs one line per request) |
 
 ## Answering
 
-`POST /ask {"question": "..."}` retrieves the top 6 chunks (`hybrid_rerank` by default), asks Gemini for a JSON answer, then checks it before returning:
+`POST /ask {"question": "..."}` retrieves the top 6 chunks (`hybrid` by default), asks Gemini for a JSON answer, then checks it before returning:
 
 Real response (`gemini-3.5-flash`, `hybrid_rerank`), abridged:
 
@@ -145,7 +150,7 @@ Full run, 85 in-scope + 15 out-of-scope questions per setup (answers: `gemini-3.
 | `hybrid` | 94.1% | 0.852 | 92.9% | 92.9% | 94.9% | 100% |
 | `hybrid_rerank` | **95.3%** | **0.864** | 91.8% | 94.1% | 96.2% | 100% |
 
-Reranking gives the best retrieval, but that doesn't carry through to citation accuracy: the setups differ by a few questions out of 85, which is within noise for this dataset. `hybrid_rerank` stays the default because its ranking is best and its score is the only one the retrieval-gate refusal can use. [`evals/results.md`](evals/results.md) lists every miss, per setup, with what was retrieved and cited.
+Reranking gives the best retrieval, but that doesn't carry through to citation accuracy: the setups differ by a few questions out of 85, which is within noise for this dataset. So the deployed default is `hybrid`, which also uses less memory and time (see [Retrieval](#retrieval)). What it gives up is the retrieval-gate refusal, which needs cross-encoder scores; refusal accuracy stayed at 100% without it, because the model and the quote check catch out-of-scope questions. [`evals/results.md`](evals/results.md) lists every miss, per setup, with what was retrieved and cited.
 
 The judge is a different model from the answerer, so it never grades its own output. It sees the same passage headers as the answerer (including "approved future change, applies from 2027"); without them it marked correct "From 2027 …" sentences as unsupported.
 
@@ -155,12 +160,37 @@ Two GitHub Actions workflows:
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | `uv sync --locked`, `make lint` (ruff), `make test` (unit tests, no network), and a Docker image build |
-| [`eval.yml`](.github/workflows/eval.yml) | pushes that change `src/`, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 20-question subset on `hybrid_rerank` with fresh Gemini calls, and fails if a metric is below [`evals/thresholds.json`](evals/thresholds.json) |
+| [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | `uv sync --locked`, `make lint` (ruff), `make test` (unit tests, no network), then builds the Docker image and starts it under a 512 MB memory limit to check `/health` and the page |
+| [`eval.yml`](.github/workflows/eval.yml) | pushes that change `src/`, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 20-question subset on `hybrid` (the deployed setup) with fresh Gemini calls, and fails if a metric is below [`evals/thresholds.json`](evals/thresholds.json) |
 
 The gate is citation accuracy of at least 0.80 on the subset's 15 in-scope questions (it scores 0.867), with no errored questions. One question is worth 0.067, so the gate allows three misses: tight enough to catch a regression, loose enough that a single changed answer doesn't fail a build. The subset's results table goes into the job summary, and the per-question records are uploaded as an artifact.
 
 The eval job needs a `GEMINI_API_KEY` repository secret (Settings → Secrets and variables → Actions) and spends about 35 free-tier calls per run, which is why it doesn't run on README or test-only changes. Locally: `make eval-ci`.
+
+## Web page
+
+`GET /` serves a single page (plain HTML, CSS and JavaScript in [`src/pitwall/static/`](src/pitwall/static/), no build step, nothing loaded from a CDN). It shows the answer, each cited article with its title, page and quoted text, a badge on approved changes not yet in force, and the model, tokens, cost estimate and latency. Every value from the API is inserted as text, never as HTML. It works on phones, follows the system dark mode, and refusals show why PitWall didn't answer.
+
+## Deploy
+
+[`render.yaml`](render.yaml) deploys PitWall to Render's free plan as a Docker web service:
+
+1. In the Render dashboard, choose **New → Blueprint** and pick this repository.
+2. Enter `GEMINI_API_KEY` when asked (and the Langfuse keys, or leave them empty to turn tracing off).
+3. Render builds the image and switches traffic once `GET /health` returns 200.
+
+The free plan has no persistent disk, so the Docker build downloads the pinned PDFs (sha256-checked), chunks them, builds the embedded Qdrant index and keeps the embedding model in the image (1.2 GB, about 2 minutes to build); the PDFs themselves are not kept. At startup the app loads the index and model before taking traffic, so `/health` means ready, and it returns 503 with the reason if the Gemini key or the index is missing, which fails the deploy rather than serving errors.
+
+Measured locally in the built image with a 512 MB limit: ready 4 s after start, memory peaks at about 395 MB while answering (`hybrid_rerank` would peak near 560 MB and be killed), shutdown takes 1 s and flushes buffered traces.
+
+A public demo shares one free Gemini quota, so `/ask` has guards (in memory, per instance):
+
+| Guard | Default | Response |
+|---|---|---|
+| Answer cache | 256 questions, case and whitespace ignored | repeat questions cost nothing (`"cached": true`) |
+| Per client | 5 a minute, 50 a day | 429 with a message |
+| Whole service | 300 a day | 429 with a message |
+| Gemini quota used up anyway | | 503 with a message |
 
 ## Observability
 
@@ -202,6 +232,8 @@ data/raw/       regulation PDFs (not committed)
 
 ## Known limits
 
+- **Free hosting sleeps.** Render's free plan stops the service after 15 idle minutes, so the first question after that waits for a cold start (the page says so after a few seconds). It also isn't deployed yet, so the Render numbers above are from local tests of the same image, not from Render.
+- **The demo's limits are best-effort.** They live in memory, reset on restart and assume one instance, and client IPs come from proxy headers, which can be spoofed; the daily cap is what actually protects the quota.
 - **Gemini free-tier quota.** PitWall uses the free tier only. `gemini-3.5-flash` allows just 20 requests per day, so answers use `gemini-3.5-flash-lite` and the judge `gemini-3.1-flash-lite`; each model has its own daily quota. A full eval is about 740 calls (4 setups x 100 answers, plus judgements) and ran out of one day's quota a dozen questions short of the end. The runner stops on a daily-quota error, keeps finished records and resumes on the next run. The 20-question CI subset needs about 35 calls, so many eval runs in one day can still exhaust it and fail the Eval workflow; re-run it the next day.
 - **Lite models.** The flash-lite models answer well on these lookups, but harder multi-article questions may do better on a larger model; `GEMINI_MODEL` switches it.
 - **One judge, no human calibration yet.** Faithfulness is a single LLM judge's verdict, with no human-labelled agreement check; "partially supported" counts as a fail.

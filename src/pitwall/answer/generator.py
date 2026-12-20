@@ -7,6 +7,11 @@ from pydantic import BaseModel
 from pitwall.answer.models import LLMAnswer, Usage
 
 
+def is_quota_error(exc: Exception) -> bool:
+    """Gemini rate limit or quota exhaustion (HTTP 429 RESOURCE_EXHAUSTED), after retries."""
+    return "RESOURCE_EXHAUSTED" in str(exc) or getattr(exc, "code", None) == 429
+
+
 class Generation(BaseModel):
     answer: LLMAnswer
     usage: Usage

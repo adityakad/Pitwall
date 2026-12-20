@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM python:3.12-slim AS base
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -18,15 +18,30 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --frozen --no-dev
 
-RUN useradd --create-home --uid 1000 pitwall && chown -R pitwall /app
+# Run as a non-root user. The code and venv stay root-owned (read-only); only data/ and the
+# model cache are writable.
+RUN useradd --create-home --uid 1000 pitwall && mkdir -p data .cache && chown pitwall data .cache
 USER pitwall
+ENV PATH="/app/.venv/bin:$PATH"
 
-ENV PATH="/app/.venv/bin:$PATH" \
-    PORT=8000
+# Build the regulation index into the image: Render's free plan has no persistent disk.
+# Downloads the pinned PDFs (sha256-checked), chunks them, embeds them into embedded Qdrant
+# and keeps the embedding model; the PDFs themselves are not kept.
+COPY --chown=pitwall data/sources.json data/sources.json
+ARG HF_HUB_DISABLE_XET=
+RUN python -m pitwall.ingest download \
+ && python -m pitwall.ingest build \
+ && python -m pitwall.retrieval index \
+ && rm -f data/raw/*.pdf
+
+# uvicorn takes the client IP from X-Forwarded-For (Render's proxy), for per-client limits.
+ENV PORT=8000 \
+    FORWARDED_ALLOW_IPS="*"
 EXPOSE 8000
 
-HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=3 \
   CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/health', timeout=2)"
 
 # Render sets $PORT; default to 8000 locally.
-CMD ["sh", "-c", "uvicorn pitwall.api:app --host 0.0.0.0 --port ${PORT}"]
+# exec: uvicorn gets SIGTERM directly, so it shuts down cleanly and flushes traces.
+CMD ["sh", "-c", "exec uvicorn pitwall.api:app --host 0.0.0.0 --port ${PORT}"]

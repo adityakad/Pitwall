@@ -26,7 +26,9 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     reranker_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
     model_cache_dir: Path | None = Path(".cache/fastembed")
-    retrieval_setup: str = "hybrid_rerank"
+    # hybrid is the deployed default: it matched hybrid_rerank on the full eval and fits in
+    # 512 MB of RAM (Render's free plan); hybrid_rerank peaks near 560 MB.
+    retrieval_setup: str = "hybrid"
     retrieval_candidates: int = 30  # per first-stage retriever, before fusion / rerank
 
     # Generation (milestone 4)
@@ -46,6 +48,13 @@ class Settings(BaseSettings):
     langfuse_secret_key: SecretStr | None = None
     langfuse_host: str = "https://cloud.langfuse.com"
     langfuse_environment: str = "development"  # e.g. production on Render
+
+    # Public demo limits (milestone 8), in memory per process. The daily cap keeps the
+    # deployed app under the free Gemini quota; cached answers don't count.
+    rate_limit_per_minute: int = 5  # per client
+    rate_limit_per_day: int = 50  # per client
+    daily_request_cap: int = 300  # all clients together
+    answer_cache_size: int = 256
 
     # Cost estimate (USD per 1M tokens, input and output), merged over pitwall.pricing's
     # table. JSON in the env var: MODEL_PRICES='{"gemini-3.5-flash-lite": [0.30, 2.50]}'.

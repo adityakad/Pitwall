@@ -30,9 +30,26 @@ jobs:
         run: make test
 
   docker:
-    name: Docker image builds
+    name: Docker image builds and starts
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
-      - run: docker build -t pitwall:ci .
+      - name: Build (downloads the regulations and builds the index)
+        run: docker build -t pitwall:ci .
+      - name: Start under Render's free-plan memory limit and check /health and the page
+        # A placeholder key: the app starts and reports ready without calling Gemini.
+        run: |
+          docker run -d --name pitwall --memory 512m -p 8000:8000 \
+            -e GEMINI_API_KEY=placeholder-not-used pitwall:ci
+          for i in $(seq 60); do
+            if curl -fsS localhost:8000/health; then break; fi
+            sleep 2
+          done
+          echo
+          curl -fsS localhost:8000/health | grep -q '"status":"ok"'
+          curl -fsS localhost:8000/ | grep -q 'id="ask-form"'
+          docker stats --no-stream pitwall
+      - name: Container logs
+        if: always()
+        run: docker logs pitwall || true

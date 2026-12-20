@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PitWall: cited answers from the 2026 F1 regulations</title>
+  <meta name="description" content="Ask a question about the 2026 FIA Formula 1 Sporting and Technical Regulations and get an answer that cites the exact article.">
+  <link rel="stylesheet" href="/static/style.css">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2314161a'/%3E%3Cpath d='M9 23V9h8a5 5 0 0 1 0 10h-4' stroke='%23e8463a' stroke-width='3.5' fill='none'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="masthead">
+    <div class="wrap">
+      <p class="brand"><span class="brand-mark" aria-hidden="true"></span>PitWall</p>
+      <h1>Ask the 2026 F1 rulebook</h1>
+      <p class="lede">Answers come only from the FIA Formula 1 Sporting and Technical Regulations, and every answer cites the article it relies on, with the exact text quoted. If the regulations don't cover the question, PitWall says so instead of guessing.</p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <form id="ask-form" class="ask" novalidate>
+      <label for="question" class="label">Your question</label>
+      <div class="ask-row">
+        <textarea id="question" name="question" rows="2" minlength="3" maxlength="1000" required
+          placeholder="e.g. What is the speed limit in the pit lane?"></textarea>
+        <button id="ask-button" type="submit">Ask</button>
+      </div>
+      <p class="hint">Press Enter to ask, Shift+Enter for a new line.</p>
+    </form>
+
+    <section aria-labelledby="examples-title" class="examples">
+      <h2 id="examples-title" class="label">Try one</h2>
+      <ul id="examples" class="chips">
+        <li><button type="button" class="chip">What is the speed limit in the pit lane?</button></li>
+        <li><button type="button" class="chip">Do drivers have to use two different dry tyre specifications in the race?</button></li>
+        <li><button type="button" class="chip">What is the race distance for a normal Grand Prix?</button></li>
+        <li><button type="button" class="chip">What is the minimum mass of the car?</button></li>
+        <li><button type="button" class="chip">Is traction control allowed?</button></li>
+        <li><button type="button" class="chip chip-out">Who won the 2023 Monaco Grand Prix?<span class="chip-note">not in the rules</span></button></li>
+      </ul>
+    </section>
+
+    <section id="result" class="result" aria-live="polite" aria-busy="false"></section>
+  </main>
+
+  <footer class="wrap footer">
+    <p>Built on the 2026 FIA Formula 1 Regulations, Section B (Sporting, Issue 9) and Section C (Technical, Issue 21). PitWall is an independent project, not affiliated with the FIA or Formula 1. Answers can be wrong: check the cited article before relying on one.</p>
+    <p class="links">
+      <a href="https://github.com/adityakad/Pitwall">Source code</a>
+      <a href="https://github.com/adityakad/Pitwall/blob/claude/epic-feynman-mnqh4z/evals/results.md">Eval results</a>
+      <a href="/docs">API docs</a>
+    </p>
+  </footer>
+
+  <template id="citation-template">
+    <li class="citation">
+      <div class="citation-head">
+        <span class="article"></span>
+        <span class="citation-title"></span>
+        <span class="future" hidden></span>
+      </div>
+      <blockquote class="quote"></blockquote>
+      <p class="source"></p>
+    </li>
+  </template>
+
+  <script src="/static/app.js" defer></script>
+</body>
+</html>

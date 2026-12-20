@@ -1,0 +1,31 @@
+# Render Blueprint: https://render.com/docs/blueprint-spec
+# Free web service. The Docker build downloads the pinned regulation PDFs and builds the search
+# index into the image (the free plan has no persistent disk). Secrets are entered in the
+# Render dashboard when the Blueprint is created (sync: false), never committed.
+services:
+  - type: web
+    name: pitwall
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health  # 503 until the index, models and Gemini key are loaded
+    envVars:
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: LANGFUSE_PUBLIC_KEY  # optional: leave empty to turn tracing off
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+      - key: LANGFUSE_HOST
+        value: https://cloud.langfuse.com
+      - key: LANGFUSE_ENVIRONMENT
+        value: production
+      # hybrid fits the free plan's 512 MB (peaks near 400 MB); hybrid_rerank needs ~560 MB.
+      - key: RETRIEVAL_SETUP
+        value: hybrid
+      - key: LOG_LEVEL
+        value: INFO
+      # Keep a public demo inside the free Gemini quota (see .env.example).
+      - key: DAILY_REQUEST_CAP
+        value: "300"
