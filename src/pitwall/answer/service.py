@@ -2,12 +2,14 @@
 
 import json
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping, Sequence
 
+from pitwall.answer.condense import Condenser, fallback_question
 from pitwall.answer.generator import Generation, Generator
-from pitwall.answer.models import AskResponse, Citation
+from pitwall.answer.models import AskResponse, Citation, Turn, Usage
 from pitwall.answer.prompt import SYSTEM, build_prompt
 from pitwall.answer.verify import quote_in_text, repair_quote
+from pitwall.library import entry_id
 from pitwall.pricing import estimate_cost
 from pitwall.retrieval.base import RetrievedChunk, Retriever, summarize
 from pitwall.tracing import Tracer, span
@@ -19,6 +21,13 @@ REFUSAL_NO_TEXT = (
 )
 REFUSAL_UNSUPPORTED = "The regulation passages I found don't answer this, so I won't guess."
 
+# Progress callback: (event, data). Used by the streaming endpoint; a no-op otherwise.
+Events = Callable[[str, dict], None]
+
+
+def _ignore(event: str, data: dict) -> None:
+    pass
+
 
 class Answerer:
     def __init__(
@@ -29,38 +38,57 @@ class Answerer:
         min_score: float | None = None,
         tracer: Tracer | None = None,
         prices: Mapping[str, tuple[float, float]] | None = None,
+        condenser: Condenser | None = None,
     ) -> None:
         """`min_score`: refuse without calling the LLM if the best retrieval score is lower.
         Only meaningful for setups whose scores are comparable across queries (rerank).
-        `prices`: per-1M-token overrides for the cost estimate (see pitwall.pricing)."""
+        `prices`: per-1M-token overrides for the cost estimate (see pitwall.pricing).
+        `condenser`: rewrites follow-ups into standalone questions (else a simple fallback)."""
         self.retriever = retriever
         self.generator = generator
         self.k = k
         self.min_score = min_score
         self.tracer = tracer or Tracer()
         self.prices = prices
+        self.condenser = condenser
 
-    def ask(self, question: str) -> AskResponse:
-        """One traced request: retrieval -> generation -> verification, then a log line."""
+    def ask(
+        self, question: str, history: Sequence[Turn] = (), on_event: Events | None = None
+    ) -> AskResponse:
+        """One traced request: [condense follow-up] -> retrieval -> generation -> verification,
+        then a log line. `on_event` receives progress events as each stage starts."""
+        emit = on_event or _ignore
         setup = self.retriever.name
         with self.tracer.trace(
             "ask",
-            input={"question": question},
+            input={"question": question, "history_turns": len(history)},
             metadata={"retrieval_setup": setup, "k": self.k},
-            tags=[setup],
+            tags=[setup, "follow-up"] if history else [setup],
         ) as req:
-            with span("retrieval", as_type="retriever", input={"query": question}) as obs:
-                hits = self.retriever.search(question, k=self.k)
+            query, condense_usage = question, None
+            if history:
+                emit("stage", {"stage": "condensing"})
+                query, condense_usage = self._condense(list(history), question)
+                emit("rewritten", {"question": query})
+            emit("stage", {"stage": "retrieving"})
+            with span("retrieval", as_type="retriever", input={"query": query}) as obs:
+                hits = self.retriever.search(query, k=self.k)
                 obs.update(output=summarize(hits), metadata={"setup": setup})
-            response = self.answer(question, hits)
+            emit("sources", {"passages": [passage_summary(h) for h in hits[: self.k]]})
+            response = self.answer(query, hits, on_event=emit)
+            response.question = question
+            if history:
+                response.standalone_question = query
+                response.condense_usage = condense_usage
             req.update(
                 output={
                     "answer": response.answer,
                     "refused": response.refused,
                     "refusal_reason": response.refusal_reason,
                     "cited_article_ids": response.cited_article_ids,
+                    "standalone_question": response.standalone_question,
                 },
-                metadata={"cost_usd": response.usage.cost_usd if response.usage else 0.0},
+                metadata={"cost_usd": total_cost(response)},
             )
         response.latency_ms = req.timings_ms["ask"]
         response.timings_ms = {k: round(v, 1) for k, v in req.timings_ms.items() if k != "ask"}
@@ -68,8 +96,36 @@ class Answerer:
         log_request(response)
         return response
 
-    def answer(self, question: str, hits: list[RetrievedChunk]) -> AskResponse:
+    def _condense(self, history: list[Turn], question: str) -> tuple[str, Usage | None]:
+        if self.condenser is None:
+            return fallback_question(history, question), None
+        with span(
+            "condense",
+            as_type="generation",
+            model=self.condenser.model,
+            input={"turns": len(history), "question": question},
+        ) as obs:
+            try:
+                query, usage = self.condenser.condense(history, question)
+            except Exception as exc:  # a failed rewrite shouldn't fail the request
+                logger.warning("condense failed (%s); using fallback", type(exc).__name__)
+                query = fallback_question(history, question)
+                obs.update(output={"question": query, "fallback": True})
+                return query, None
+            cost = estimate_cost(usage.model, usage.input_tokens, usage.output_tokens, self.prices)
+            usage.cost_usd = cost.total if cost else None
+            obs.update(
+                output={"question": query},
+                usage_details={"input": usage.input_tokens, "output": usage.output_tokens},
+                cost_details=cost.model_dump() if cost else None,
+            )
+        return query, usage
+
+    def answer(
+        self, question: str, hits: list[RetrievedChunk], on_event: Events | None = None
+    ) -> AskResponse:
         """Answer from already-retrieved hits (lets evals score retrieval and answer together)."""
+        emit = on_event or _ignore
         hits = hits[: self.k]
         base = {"question": question, "retrieval_setup": self.retriever.name}
         if not hits or (self.min_score is not None and hits[0].score < self.min_score):
@@ -77,6 +133,7 @@ class Answerer:
                 **base, answer=REFUSAL_NO_TEXT, refused=True, refusal_reason="no_relevant_text"
             )
 
+        emit("stage", {"stage": "generating"})
         generation = self._generate(build_prompt(question, hits))
         llm = generation.answer
         if not llm.supported:
@@ -88,6 +145,7 @@ class Answerer:
                 usage=generation.usage,
             )
 
+        emit("stage", {"stage": "verifying"})
         with span("verify", input={"proposed": len(llm.citations)}) as obs:
             citations = verified_citations(llm.citations, hits)
             proposed = {c.quote.strip() for c in llm.citations}
@@ -142,11 +200,35 @@ def log_request(response: AskResponse) -> None:
                 "model": usage.model if usage else None,
                 "input_tokens": usage.input_tokens if usage else 0,
                 "output_tokens": usage.output_tokens if usage else 0,
-                "cost_usd": usage.cost_usd if usage else 0.0,
+                "cost_usd": total_cost(response),
+                "follow_up": response.standalone_question is not None,
                 "trace_id": response.trace_id,
             }
         )
     )
+
+
+def total_cost(response: AskResponse) -> float | None:
+    """Answer plus follow-up rewrite; None if the answer's model has no known price."""
+    extra = (response.condense_usage.cost_usd if response.condense_usage else 0.0) or 0.0
+    if response.usage is None:  # refused before the LLM call
+        return extra
+    if response.usage.cost_usd is None:
+        return None
+    return round(response.usage.cost_usd + extra, 8)
+
+
+def passage_summary(hit: RetrievedChunk) -> dict:
+    """What the client can show while the answer is generated: which articles were found."""
+    c = hit.chunk
+    return {
+        "entry_id": entry_id(c),
+        "article_id": c.article_id,
+        "title": c.title,
+        "document": c.document,
+        "page": c.page_start,
+        "applies_from": c.applies_from,
+    }
 
 
 def verified_citations(llm_citations, hits: list[RetrievedChunk]) -> list[Citation]:
@@ -172,6 +254,7 @@ def verified_citations(llm_citations, hits: list[RetrievedChunk]) -> list[Citati
             Citation(
                 article_id=chunk.article_id,
                 chunk_id=chunk.chunk_id,
+                entry_id=entry_id(chunk),
                 document=chunk.document,
                 document_title=chunk.document_title,
                 title=chunk.title,
@@ -184,7 +267,11 @@ def verified_citations(llm_citations, hits: list[RetrievedChunk]) -> list[Citati
 
 
 def make_answerer(
-    retriever: Retriever, generator: Generator, settings, tracer: Tracer | None = None
+    retriever: Retriever,
+    generator: Generator,
+    settings,
+    tracer: Tracer | None = None,
+    condenser: Condenser | None = None,
 ) -> Answerer:
     """The score gate only makes sense for cross-encoder scores, which are comparable across
     queries; BM25 and RRF scores are not."""
@@ -196,4 +283,5 @@ def make_answerer(
         min_score=min_score,
         tracer=tracer,
         prices=settings.model_prices,
+        condenser=condenser,
     )

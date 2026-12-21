@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     # LLM judge for evals: a different model, so it has its own free quota and does not
     # grade its own answers.
     judge_model: str = "gemini-3.1-flash-lite"
+    # Rewrites follow-up questions into standalone ones before retrieval. A different model
+    # from the answerer, so follow-ups draw on a separate free quota.
+    condense_model: str = "gemini-3.1-flash-lite"
 
     # Tracing (milestone 7)
     langfuse_public_key: SecretStr | None = None
@@ -56,9 +59,19 @@ class Settings(BaseSettings):
     daily_request_cap: int = 300  # all clients together
     answer_cache_size: int = 256
 
+    # Browsers on these origins may call the API (the web app on Vercel). Comma-separated,
+    # e.g. "https://pitwall.vercel.app,http://localhost:3000". The regex also allows preview
+    # deploys, e.g. "https://pitwall-[a-z0-9-]+\.vercel\.app".
+    cors_origins: str = ""
+    cors_origin_regex: str | None = None
+
     # Cost estimate (USD per 1M tokens, input and output), merged over pitwall.pricing's
     # table. JSON in the env var: MODEL_PRICES='{"gemini-3.5-flash-lite": [0.30, 2.50]}'.
     model_prices: dict[str, tuple[float, float]] = {}
+
+    @property
+    def cors_origin_list(self) -> list[str]:
+        return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
 
     @property
     def raw_dir(self) -> Path:
@@ -71,6 +84,10 @@ class Settings(BaseSettings):
     @property
     def chunks_path(self) -> Path:
         return self.processed_dir / "chunks.jsonl"
+
+    @property
+    def sources_path(self) -> Path:
+        return self.data_dir / "sources.json"
 
 
 @lru_cache

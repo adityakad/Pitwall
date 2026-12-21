@@ -1,26 +1,37 @@
-"""HTTP API: GET / (web page), GET /health, POST /ask."""
+"""HTTP API.
 
+- `GET /` (simple web page), `GET /health`
+- `POST /ask` (one JSON answer) and `POST /ask/stream` (progress events, then the answer)
+- `GET /regulations...`: documents, contents, entries and search for the regulations browser
+"""
+
+import asyncio
+import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from pitwall import __version__
-from pitwall.answer import Answerer, AskRequest, AskResponse
+from pitwall.answer import Answerer, AskRequest, AskResponse, Turn
 from pitwall.answer.generator import is_quota_error
 from pitwall.config import Settings, get_settings
+from pitwall.library import Contents, Document, Entry, EntrySummary, Library, entry_id
 from pitwall.limits import AnswerCache, RateLimiter
 from pitwall.tracing import Tracer, make_tracer
 
 logger = logging.getLogger("pitwall.api")
 STATIC_DIR = Path(__file__).parent / "static"
+# Regulation text only changes with a new deploy: let browsers and the CDN cache it.
+BROWSE_CACHE = "public, max-age=3600"
 
 LIMIT_MESSAGES = {
     "client_minute": "You're asking quickly: please wait a minute and try again.",
@@ -30,6 +41,7 @@ LIMIT_MESSAGES = {
         "PitWall locally with your own key."
     ),
 }
+QUOTA_MESSAGE = "The free Gemini quota is used up for now. Please try again later."
 
 
 class Health(BaseModel):
@@ -37,6 +49,12 @@ class Health(BaseModel):
     version: str
     retrieval_setup: str | None = None
     detail: str | None = None
+
+
+class SearchHit(BaseModel):
+    entry: EntrySummary
+    snippet: str
+    exact: bool = False
 
 
 class NotConfiguredError(RuntimeError):
@@ -60,6 +78,7 @@ def get_cache() -> AnswerCache:
 
 
 def build_answerer(settings: Settings, tracer: Tracer | None = None) -> Answerer:
+    from pitwall.answer.condense import GeminiCondenser
     from pitwall.answer.generator import GeminiGenerator
     from pitwall.answer.service import make_answerer
     from pitwall.retrieval import RetrievalComponents
@@ -70,13 +89,15 @@ def build_answerer(settings: Settings, tracer: Tracer | None = None) -> Answerer
         retriever = RetrievalComponents(settings).build(settings.retrieval_setup)
     except (FileNotFoundError, RuntimeError) as exc:
         raise NotConfiguredError(str(exc)) from exc
+    key = settings.gemini_api_key.get_secret_value()
     generator = GeminiGenerator(
-        settings.gemini_api_key.get_secret_value(),
+        key,
         settings.gemini_model,
         settings.gemini_thinking_budget,
         settings.gemini_max_output_tokens,
     )
-    return make_answerer(retriever, generator, settings, tracer)
+    condenser = GeminiCondenser(key, settings.condense_model)
+    return make_answerer(retriever, generator, settings, tracer, condenser)
 
 
 @lru_cache
@@ -91,6 +112,19 @@ def get_answerer() -> Answerer:
         raise HTTPException(status_code=503, detail=f"Service not configured: {exc}") from exc
 
 
+@lru_cache
+def _library() -> Library:
+    settings = get_settings()
+    return Library.load(settings.chunks_path, settings.sources_path)
+
+
+def get_library() -> Library:
+    try:
+        return _library()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=f"Regulations not loaded: {exc}") from exc
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     logging.basicConfig(
@@ -101,8 +135,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     try:  # load the index and models now, so the first visitor doesn't wait for them
         answerer = _answerer()
         answerer.retriever.search("warm-up", k=1)
-        logger.info("ready: %s", answerer.retriever.name)
-    except NotConfiguredError as exc:
+        logger.info("ready: %s, %d regulation entries", answerer.retriever.name, len(_library()))
+    except (NotConfiguredError, FileNotFoundError) as exc:
         logger.error("not ready: %s", exc)
     yield
     get_tracer().shutdown()  # flush buffered spans before the process exits
@@ -115,6 +149,24 @@ app = FastAPI(
     description="Cited answers from the 2026 FIA F1 Sporting and Technical Regulations.",
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
+
+
+def add_cors(target: FastAPI, settings: Settings) -> None:
+    """Let the web app (another origin, e.g. Vercel) call the API from the browser. Browsers
+    call the API directly rather than through the web app's server, so the rate limits see
+    each visitor's own address."""
+    if settings.cors_origin_list or settings.cors_origin_regex:
+        target.add_middleware(
+            CORSMiddleware,
+            allow_origins=settings.cors_origin_list,
+            allow_origin_regex=settings.cors_origin_regex,
+            allow_methods=["GET", "POST"],
+            allow_headers=["Content-Type"],
+            max_age=600,
+        )
+
+
+add_cors(app, get_settings())
 
 
 @app.get("/", include_in_schema=False)
@@ -133,29 +185,184 @@ def health():
     return Health(status="ok", version=__version__, retrieval_setup=answerer.retriever.name)
 
 
+# --- answering ------------------------------------------------------------------------
+
+
+def _admit(question: str, history: Sequence[Turn], http: Request) -> AskResponse | None:
+    """A cached answer, or None once the request is within limits (raises 429 otherwise).
+    Follow-ups depend on the conversation, so only standalone questions use the cache."""
+    if not history and (hit := get_cache().get(question)) is not None:
+        return hit
+    client = http.client.host if http.client else "unknown"
+    if (reason := get_limiter().check(client)) is not None:
+        raise HTTPException(status_code=429, detail=LIMIT_MESSAGES[reason])
+    return None
+
+
+def _failure(exc: Exception) -> tuple[int, str]:
+    """LLM/API failure -> status and a message that doesn't leak internals."""
+    if is_quota_error(exc):
+        logger.warning("gemini quota exhausted")
+        return 503, QUOTA_MESSAGE
+    logger.error("answer generation failed", exc_info=exc)
+    return 502, "Answer generation failed"
+
+
+def _answer(
+    answerer: Answerer, question: str, history: Sequence[Turn], on_event=None
+) -> AskResponse:
+    response = answerer.ask(question, history, on_event=on_event)
+    if not history:
+        get_cache().put(response)
+    return response
+
+
 @app.post("/ask", response_model=AskResponse)
 def ask(
     request: AskRequest,
     http: Request,
     answerer: Annotated[Answerer, Depends(get_answerer)],
 ) -> AskResponse:
+    """Answer one question. Pass earlier turns in `history` to ask a follow-up."""
     question = request.question.strip()
-    cache = get_cache()
-    if (hit := cache.get(question)) is not None:
-        return hit
-    client = http.client.host if http.client else "unknown"
-    if (reason := get_limiter().check(client)) is not None:
-        raise HTTPException(status_code=429, detail=LIMIT_MESSAGES[reason])
+    if (cached := _admit(question, request.history, http)) is not None:
+        return cached
     try:
-        response = answerer.ask(question)
-    except Exception as exc:  # LLM/API failure: log it, don't leak internals to the client
-        if is_quota_error(exc):
-            logger.warning("gemini quota exhausted")
-            raise HTTPException(
-                status_code=503,
-                detail="The free Gemini quota is used up for now. Please try again later.",
-            ) from exc
-        logger.exception("answer generation failed")
-        raise HTTPException(status_code=502, detail="Answer generation failed") from exc
-    cache.put(response)
-    return response
+        return _answer(answerer, question, request.history)
+    except Exception as exc:
+        status, detail = _failure(exc)
+        raise HTTPException(status_code=status, detail=detail) from exc
+
+
+def sse(event: str, data: dict) -> str:
+    return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+@app.post(
+    "/ask/stream",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+async def ask_stream(
+    request: AskRequest,
+    http: Request,
+    answerer: Annotated[Answerer, Depends(get_answerer)],
+) -> StreamingResponse:
+    """Server-sent events as each stage starts, then the answer:
+
+    - `stage` `{"stage": "condensing" | "retrieving" | "generating" | "verifying"}`
+    - `rewritten` `{"question": ...}`: the follow-up as a standalone question
+    - `sources` `{"passages": [...]}`: the articles retrieved, before the answer is written
+    - `answer`: the same body as `POST /ask`; or `error` `{"status": ..., "detail": ...}`
+
+    The answer text arrives whole, after its quotes are verified: streaming it token by token
+    would show citations that might then be dropped. Limits give a 429 before the stream.
+    """
+    question = request.question.strip()
+    cached = _admit(question, request.history, http)
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue[tuple[str, dict] | None] = asyncio.Queue()
+
+    def emit(event: str, data: dict) -> None:
+        loop.call_soon_threadsafe(queue.put_nowait, (event, data))
+
+    def run() -> None:
+        try:
+            response = _answer(answerer, question, request.history, on_event=emit)
+            emit("answer", response.model_dump(mode="json"))
+        except Exception as exc:
+            status, detail = _failure(exc)
+            emit("error", {"status": status, "detail": detail})
+        finally:
+            loop.call_soon_threadsafe(queue.put_nowait, None)
+
+    async def events() -> AsyncIterator[str]:
+        if cached is not None:
+            yield sse("answer", cached.model_dump(mode="json"))
+            return
+        worker = loop.run_in_executor(None, run)
+        while (item := await queue.get()) is not None:
+            yield sse(*item)
+        await worker
+
+    return StreamingResponse(
+        events(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
+# --- regulations browser --------------------------------------------------------------
+
+
+@app.get("/regulations", response_model=list[Document])
+def regulations(
+    response: Response, library: Annotated[Library, Depends(get_library)]
+) -> list[Document]:
+    """The indexed regulation documents."""
+    response.headers["Cache-Control"] = BROWSE_CACHE
+    return library.documents()
+
+
+def snippet(text: str, chars: int = 220) -> str:
+    flat = " ".join(text.split())
+    return flat if len(flat) <= chars else flat[:chars].rsplit(" ", 1)[0] + " …"
+
+
+@app.get("/regulations/search", response_model=list[SearchHit])
+def search(
+    q: Annotated[str, Query(min_length=2, max_length=200)],
+    library: Annotated[Library, Depends(get_library)],
+    answerer: Annotated[Answerer, Depends(get_answerer)],
+    limit: Annotated[int, Query(ge=1, le=30)] = 10,
+) -> list[SearchHit]:
+    """Find articles: an exact article id ("B1.7.1") first, then the same hybrid retrieval the
+    answers use. No LLM call, so it doesn't count against the question limits."""
+    hits: list[SearchHit] = []
+    seen: set[str] = set()
+    for found in library.find_article(q):
+        entry = library.entry(found.id)
+        text = entry.text if entry else ""
+        hits.append(SearchHit(entry=found, snippet=snippet(text), exact=True))
+        seen.add(found.id)
+    for hit in answerer.retriever.search(q, k=limit):
+        eid = entry_id(hit.chunk)
+        if eid in seen or (entry := library.entry(eid)) is None:
+            continue
+        seen.add(eid)
+        summary = EntrySummary.model_validate(entry.model_dump())
+        hits.append(SearchHit(entry=summary, snippet=snippet(hit.chunk.text)))
+    return hits[:limit]
+
+
+@app.get(
+    "/regulations/{document}/contents",
+    response_model=Contents,
+    responses={404: {"description": "Unknown document"}},
+)
+def contents(
+    document: str, response: Response, library: Annotated[Library, Depends(get_library)]
+) -> Contents:
+    """Table of contents: chapters, sections and their entries, in reading order."""
+    toc = library.contents(document)
+    if toc is None:
+        raise HTTPException(status_code=404, detail=f"No document {document!r}")
+    response.headers["Cache-Control"] = BROWSE_CACHE
+    return toc
+
+
+@app.get(
+    "/regulations/entries/{entry:path}",
+    response_model=Entry,
+    responses={404: {"description": "Unknown entry"}},
+)
+def regulation_entry(
+    entry: str, response: Response, library: Annotated[Library, Depends(get_library)]
+) -> Entry:
+    """One article (or definition, or appendix) in full, with its other versions (current rule,
+    approved future change) and its neighbours. Ids look like `sporting:B1.7.1`."""
+    found = library.entry(entry)
+    if found is None:
+        raise HTTPException(status_code=404, detail=f"No entry {entry!r}")
+    response.headers["Cache-Control"] = BROWSE_CACHE
+    return found

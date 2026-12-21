@@ -1,13 +1,31 @@
-from pydantic import BaseModel, Field
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+
+class Turn(BaseModel):
+    """One earlier message in a conversation, as the client shows it."""
+
+    role: Literal["user", "assistant"]
+    content: str = Field(max_length=4000)
 
 
 class AskRequest(BaseModel):
     question: str = Field(min_length=3, max_length=1000)
+    history: list[Turn] = Field(
+        default_factory=list,
+        max_length=20,
+        description="Earlier turns, oldest first. Follow-ups ('and from 2027?') are rewritten "
+        "into a standalone question before retrieval.",
+    )
 
 
 class Citation(BaseModel):
     article_id: str = Field(description="e.g. 'B1.7.4' or 'Appendix C1'.")
     chunk_id: str
+    entry_id: str = Field(
+        default="", description="Id for the regulations browser, e.g. 'sporting:B1.6.2'."
+    )
     document: str
     document_title: str
     title: str | None
@@ -16,6 +34,12 @@ class Citation(BaseModel):
         default=None, description="Set when the quote is an approved change for a future year."
     )
     quote: str = Field(description="Verbatim snippet from the article supporting the answer.")
+
+    @model_validator(mode="after")
+    def _entry_from_chunk(self) -> "Citation":
+        if not self.entry_id:  # records saved before entry ids existed
+            self.entry_id = self.chunk_id.split("#", 1)[0]
+        return self
 
 
 class Usage(BaseModel):
@@ -44,6 +68,13 @@ class AskResponse(BaseModel):
     timings_ms: dict[str, float] = Field(
         default_factory=dict,
         description="Time per stage, e.g. retrieval, bm25, vector, rerank, generation, verify.",
+    )
+    standalone_question: str | None = Field(
+        default=None,
+        description="The follow-up rewritten as a standalone question, when history was given.",
+    )
+    condense_usage: Usage | None = Field(
+        default=None, description="Tokens and cost of rewriting the follow-up."
     )
     trace_id: str | None = Field(default=None, description="Langfuse trace id, when tracing.")
     cached: bool = Field(default=False, description="Served from the answer cache (no LLM call).")

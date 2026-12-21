@@ -142,6 +142,22 @@ Citations whose quote isn't in the cited passage are dropped even when others su
 
 **Quote repair.** Models sometimes miscopy a long quote by a single word (seen live: "must use at / at least" where the PDF wraps "must use at / least"). That refused a correctly grounded answer in 4 of the 12 attempts observed on that question. If a quote of 8+ words differs from a window of its passage by at most one word per 20, and no changed word contains a digit, the citation is kept with the **passage's own text** swapped in. A changed number is never repaired, because in regulations the number is the rule. Repairs are counted in the `verify` span.
 
+### API
+
+| Endpoint | What it returns |
+|---|---|
+| `POST /ask` | one answer as JSON (above). Add `history` (earlier turns) to ask a follow-up |
+| `POST /ask/stream` | the same, as server-sent events: each stage as it starts, the retrieved articles, then the answer |
+| `GET /regulations` | the indexed documents, with links to the official PDFs |
+| `GET /regulations/{document}/contents` | chapters, sections and articles in reading order |
+| `GET /regulations/entries/{id}` | one article in full (parts joined), its other versions (current rule, 2027 change) and its neighbours |
+| `GET /regulations/search?q=` | an exact article id first ("B1.7.1", "Art. C3.10"), then hybrid retrieval; no LLM call |
+| `GET /health` | ready or not, and why |
+
+**Follow-ups.** Retrieval sees one query, so a follow-up like "and what if they use more than that?" is first rewritten into a standalone question by a second, smaller model call (`CONDENSE_MODEL`; a different model, so it draws on its own free quota). The rewrite only resolves references. The answer still comes from the retrieved passages and is still quote-checked. The response carries `standalone_question`, and the rewrite has its own trace span and cost. If the rewrite fails, the previous question is prefixed instead, so the request still goes through. Follow-ups are never served from the cache, because their meaning depends on the conversation.
+
+**Streaming.** The stream reports progress (`condensing`, `retrieving`, the articles found, `generating`, `verifying`). The answer text itself arrives whole, after its quotes are verified, because streaming tokens would show citations that might then be dropped. Rate limits give a 429 before the stream starts.
+
 ## Evals
 
 [`evals/questions.jsonl`](evals/questions.jsonl) holds 100 questions, drafted from the regulation text and reviewed by a person:
@@ -190,6 +206,7 @@ Every `/ask` request is one Langfuse trace when `LANGFUSE_PUBLIC_KEY` and `LANGF
 
 ```
 ask                         question in; answer, refusal reason, cited ids out
+├── condense    (generation) follow-ups only: standalone question, tokens, cost
 ├── retrieval   (retriever) top-k article ids and scores
 │   ├── hybrid  (retriever) 30 fused candidates
 │   │   ├── bm25    (retriever)
@@ -291,13 +308,14 @@ All variables are read from the environment (or `.env`) and documented in [`.env
 | Variable | Needed for |
 |---|---|
 | `GEMINI_API_KEY` | answer generation and the LLM judge (**required**) |
-| `GEMINI_MODEL`, `JUDGE_MODEL`, `GEMINI_MAX_OUTPUT_TOKENS`, `GEMINI_THINKING_BUDGET` | model choice (defaults `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`) |
+| `GEMINI_MODEL`, `JUDGE_MODEL`, `CONDENSE_MODEL`, `GEMINI_MAX_OUTPUT_TOKENS`, `GEMINI_THINKING_BUDGET` | model choice (defaults `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite` for the judge and follow-up rewrites) |
 | `RETRIEVAL_SETUP`, `RETRIEVAL_CANDIDATES`, `ANSWER_K`, `REFUSAL_MIN_SCORE` | retrieval (defaults `hybrid`, 30, 6, -8) |
 | `EMBEDDING_MODEL`, `RERANKER_MODEL`, `MODEL_CACHE_DIR` | local models |
 | `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_PATH`, `QDRANT_COLLECTION` | Qdrant server / Cloud (unset = embedded on disk) |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `LANGFUSE_ENVIRONMENT` | tracing (unset = timings and logs only) |
 | `MODEL_PRICES` | override the per-token prices used for the cost estimate (JSON) |
 | `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY`, `DAILY_REQUEST_CAP`, `ANSWER_CACHE_SIZE` | public demo limits (defaults 5, 50, 300, 256) |
+| `CORS_ORIGINS`, `CORS_ORIGIN_REGEX` | browser origins allowed to call the API (the web app) |
 | `LOG_LEVEL`, `DATA_DIR` | logging (`INFO` logs one line per request) and data location |
 
 ## Project layout
@@ -306,10 +324,11 @@ All variables are read from the environment (or `.env`) and documented in [`.env
 src/pitwall/
   ingest/          download (sha256-pinned), PDF text extraction, article chunker
   retrieval/       BM25, vector (Qdrant), hybrid fusion + rerank, factory
-  answer/          prompt, Gemini generator, quote verification/repair, Answerer
+  answer/          prompt, Gemini generator, follow-up rewrite, quote verification/repair
   evals/           dataset, runner, metrics, LLM judge, report, threshold check
   static/          the web page (HTML, CSS, JS)
-  api.py           FastAPI app: /, /ask, /health
+  api.py           FastAPI app: /ask, /ask/stream, /regulations, /health
+  library.py       regulations browser: documents, contents, entries, article lookup
   config.py        settings from env vars (pydantic-settings)
   limits.py        rate limiter and answer cache for the demo
   tracing.py       Langfuse wrapper

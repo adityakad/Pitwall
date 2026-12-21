@@ -29,3 +29,6 @@ services:
       # Keep a public demo inside the free Gemini quota (see .env.example).
       - key: DAILY_REQUEST_CAP
         value: "300"
+      # The web app's address (Vercel), so browsers there may call this API. Comma-separated.
+      - key: CORS_ORIGINS
+        sync: false

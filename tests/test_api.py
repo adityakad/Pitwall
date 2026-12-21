@@ -1,11 +1,15 @@
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
 from pitwall import __version__, api
 from pitwall.answer import Answerer
 from pitwall.config import Settings
+from pitwall.library import Library
 from pitwall.limits import RateLimiter
 from test_answer import DRIVERS_QUOTE, ScriptedGenerator, StubRetriever, llm
+from test_followups import FakeCondenser
 
 client = TestClient(api.app)
 
@@ -139,3 +143,183 @@ def test_gemini_quota_error_is_503_with_a_message(with_answerer):
     response = client.post("/ask", json={"question": "How many drivers?"})
     assert response.status_code == 503
     assert "quota" in response.json()["detail"]
+
+
+# --- follow-ups and streaming -------------------------------------------------------
+
+HISTORY = [
+    {"role": "user", "content": "How many drivers can a team use?"},
+    {"role": "assistant", "content": "Four (Art. B1.7.1)."},
+]
+
+
+def parse_sse(text: str) -> list[tuple[str, dict]]:
+    events = []
+    for block in text.strip().split("\n\n"):
+        fields = dict(line.split(": ", 1) for line in block.splitlines())
+        events.append((fields["event"], json.loads(fields["data"])))
+    return events
+
+
+def test_follow_up_returns_standalone_question_and_skips_cache(with_answerer):
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    with_answerer(Answerer(StubRetriever(["sporting:B1.7.1"]), gen, condenser=FakeCondenser()))
+    for _ in range(2):
+        body = client.post("/ask", json={"question": "and in 2027?", "history": HISTORY}).json()
+        assert body["cached"] is False
+    assert len(gen.prompts) == 2  # follow-ups depend on the conversation: never cached
+    assert body["question"] == "and in 2027?"
+    assert body["standalone_question"] == "How many drivers can a team use in 2027?"
+
+
+def test_history_is_validated(with_answerer):
+    with_answerer(Answerer(StubRetriever([]), ScriptedGenerator(llm())))
+    bad_role = {"question": "and then?", "history": [{"role": "system", "content": "x"}]}
+    assert client.post("/ask", json=bad_role).status_code == 422
+    too_long = {"question": "and then?", "history": [HISTORY[0]] * 21}
+    assert client.post("/ask", json=too_long).status_code == 422
+
+
+def test_stream_sends_progress_then_the_answer(with_answerer):
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    with_answerer(Answerer(StubRetriever(["sporting:B1.7.1"]), gen, condenser=FakeCondenser()))
+    response = client.post("/ask/stream", json={"question": "and in 2027?", "history": HISTORY})
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    events = parse_sse(response.text)
+    names = [d["stage"] if e == "stage" else e for e, d in events]
+    assert names == [
+        "condensing",
+        "rewritten",
+        "retrieving",
+        "sources",
+        "generating",
+        "verifying",
+        "answer",
+    ]
+    answer = events[-1][1]
+    assert answer["cited_article_ids"] == ["B1.7.1"]
+    assert answer["citations"][0]["entry_id"] == "sporting:B1.7.1"
+    assert events[3][1]["passages"][0]["article_id"] == "B1.7.1"
+
+
+def test_stream_serves_cached_answer_as_one_event(with_answerer):
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    with_answerer(Answerer(StubRetriever(["sporting:B1.7.1"]), gen))
+    question = {"question": "How many drivers can a team use?"}
+    client.post("/ask", json=question)
+    events = parse_sse(client.post("/ask/stream", json=question).text)
+    assert [e for e, _ in events] == ["answer"]
+    assert events[0][1]["cached"] is True
+    assert len(gen.prompts) == 1
+
+
+def test_stream_failure_is_an_error_event(with_answerer):
+    class OutOfQuota(ScriptedGenerator):
+        def generate(self, system, prompt):
+            raise RuntimeError("429 RESOURCE_EXHAUSTED")
+
+    with_answerer(Answerer(StubRetriever(["sporting:B1.7.1"]), OutOfQuota(llm())))
+    events = parse_sse(client.post("/ask/stream", json={"question": "How many drivers?"}).text)
+    assert events[-1] == ("error", {"status": 503, "detail": api.QUOTA_MESSAGE})
+
+
+def test_stream_rate_limit_is_429_before_streaming(with_answerer, monkeypatch):
+    limiter = RateLimiter(per_minute=1, per_day=100, daily_cap=100)
+    monkeypatch.setattr(api, "get_limiter", lambda: limiter)
+    with_answerer(Answerer(StubRetriever(["sporting:B1.7.1"]), ScriptedGenerator(llm())))
+    assert client.post("/ask/stream", json={"question": "Question 1?"}).status_code == 200
+    response = client.post("/ask/stream", json={"question": "Question 2?"})
+    assert response.status_code == 429
+    assert "wait a minute" in response.json()["detail"]
+
+
+# --- regulations browser ---------------------------------------------------------------
+
+
+@pytest.fixture
+def with_library():
+    from test_library import CHUNKS, URL
+
+    api.app.dependency_overrides[api.get_library] = lambda: Library(CHUNKS, {"sporting": URL})
+    yield
+    api.app.dependency_overrides.pop(api.get_library, None)
+
+
+def test_regulations_lists_documents_with_cache_header(with_library):
+    response = client.get("/regulations")
+    assert response.status_code == 200
+    assert response.json()[0]["key"] == "sporting"
+    assert response.headers["cache-control"] == api.BROWSE_CACHE
+
+
+def test_contents_and_unknown_document(with_library):
+    toc = client.get("/regulations/sporting/contents").json()
+    assert toc["chapters"][0]["heading"] == "ARTICLE B1: ORGANISATION"
+    assert client.get("/regulations/financial/contents").status_code == 404
+
+
+def test_entry_by_id_including_ids_with_spaces_and_colons(with_library):
+    entry = client.get("/regulations/entries/sporting:B5.2.2").json()
+    assert entry["versions"][0]["id"] == "sporting:B5.2.2@2027"
+    definition = client.get("/regulations/entries/sporting:Appendix%20B1:current-car")
+    assert definition.json()["title"] == "Current Car"
+    assert client.get("/regulations/entries/sporting:Z9").status_code == 404
+
+
+def test_search_puts_exact_article_first_then_retrieval(with_library, with_answerer):
+    retriever = StubRetriever(["sporting:B5.2.2", "sporting:B1.7.1", "sporting:B1.6.4"])
+    with_answerer(Answerer(retriever, ScriptedGenerator(llm())))
+    hits = client.get("/regulations/search", params={"q": "B5.2.2"}).json()
+    # exact matches (current rule, 2027 change); B5.2.2 again from retrieval is not repeated;
+    # B1.7.1 and B1.6.4 are not in this small library, so they are skipped
+    assert [(h["entry"]["id"], h["exact"]) for h in hits] == [
+        ("sporting:B5.2.2", True),
+        ("sporting:B5.2.2@2027", True),
+    ]
+    assert hits[0]["snippet"].startswith("B5.2.2 The Pit Lane exit")
+
+
+def test_search_validates_query(with_library, with_answerer):
+    with_answerer(Answerer(StubRetriever([]), ScriptedGenerator(llm())))
+    assert client.get("/regulations/search", params={"q": "x"}).status_code == 422
+    assert client.get("/regulations/search").status_code == 422
+
+
+# --- CORS ------------------------------------------------------------------------------
+
+
+def test_cors_origins_parse():
+    s = Settings(_env_file=None, cors_origins=" https://a.vercel.app/, http://localhost:3000 ,")
+    assert s.cors_origin_list == ["https://a.vercel.app", "http://localhost:3000"]
+    assert Settings(_env_file=None).cors_origin_list == []
+
+
+def test_cors_allows_listed_origins_and_preview_regex():
+    from fastapi import FastAPI
+
+    demo = FastAPI()
+    demo.get("/ping")(lambda: {"ok": True})
+    api.add_cors(
+        demo,
+        Settings(
+            _env_file=None,
+            cors_origins="https://pitwall.vercel.app",
+            cors_origin_regex=r"https://pitwall-[a-z0-9-]+\.vercel\.app",
+        ),
+    )
+    c = TestClient(demo)
+    for origin in ("https://pitwall.vercel.app", "https://pitwall-git-main-x.vercel.app"):
+        r = c.get("/ping", headers={"Origin": origin})
+        assert r.headers["access-control-allow-origin"] == origin
+    r = c.get("/ping", headers={"Origin": "https://evil.example"})
+    assert "access-control-allow-origin" not in r.headers
+    preflight = c.options(
+        "/ping",
+        headers={
+            "Origin": "https://pitwall.vercel.app",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        },
+    )
+    assert preflight.status_code == 200
