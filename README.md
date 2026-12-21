@@ -2,40 +2,64 @@
 
 [![CI](https://github.com/adityakad/Pitwall/actions/workflows/ci.yml/badge.svg)](https://github.com/adityakad/Pitwall/actions/workflows/ci.yml) [![Eval](https://github.com/adityakad/Pitwall/actions/workflows/eval.yml/badge.svg)](https://github.com/adityakad/Pitwall/actions/workflows/eval.yml)
 
-Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get an answer that cites the exact article (e.g. *Sporting Regulations, Art. 33.4*), with the quoted text it relied on. If the regulations don't support an answer, PitWall says so instead of guessing.
-
-> **Status:** milestones 1–8 done (scaffold, ingestion, retrieval, `/ask`, evals, CI, tracing, web page and Render deploy config); the architecture diagram and README polish are next.
+Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get an answer that cites the exact article (e.g. *Sporting Regulations, Art. B6.3.6*), with the quoted text it relied on. If the regulations don't support an answer, PitWall says so instead of guessing.
 
 | | |
 |---|---|
 | Live demo | **[pitwall-r64n.onrender.com](https://pitwall-r64n.onrender.com)** (free plan: the first question after 15 idle minutes waits for a cold start) |
-| Eval results | [`evals/results.md`](evals/results.md): 94% hit@5, 93% citation accuracy, 95% faithfulness, 100% refusal accuracy (`hybrid`, the deployed setup) |
+| API docs | [pitwall-r64n.onrender.com/docs](https://pitwall-r64n.onrender.com/docs) (`POST /ask`, `GET /health`) |
+| Eval results | [`evals/results.md`](evals/results.md): 94% hit@5, 93% citation accuracy, 95% faithfulness, 100% refusal accuracy on the deployed setup |
 
 ![PitWall answering a question about tyre rules, citing Art. B6.3.6 with the quoted text](docs/screenshot.png)
 
+**What to look at**
+
+- **Every citation is checked against the source.** The model must quote the passage it cites; quotes that aren't in that passage are dropped, and an answer with no verified quote becomes a refusal ([`answer/verify.py`](src/pitwall/answer/verify.py)).
+- **A 100-question eval set** with expected articles and 15 questions that must be refused, scored on retrieval, citations, faithfulness (LLM judge) and refusals, for four retrieval setups ([Evals](#evals)).
+- **CI runs the evals.** Every relevant push answers a 20-question subset with live Gemini calls and fails below a threshold in [`evals/thresholds.json`](evals/thresholds.json) ([CI](#ci)).
+- **Tracing and cost per request.** Each request is a Langfuse trace with per-stage spans, token counts and an estimated cost ([Observability](#observability)).
+- **Decisions backed by numbers.** The deployed setup is `hybrid`, not the reranker, because the evals showed no quality gain and the reranker doesn't fit in 512 MB ([Retrieval](#retrieval)).
+
+## Contents
+
+[Architecture](#architecture) · [How an answer is made](#how-an-answer-is-made) · [Evals](#evals) · [Observability](#observability) · [Run locally](#run-locally) · [CI](#ci) · [Deploy](#deploy) · [Configuration](#configuration) · [Project layout](#project-layout) · [Known limits](#known-limits)
+
 ## Architecture
 
-_Mermaid diagram arrives in milestone 9._
+```mermaid
+flowchart TD
+  subgraph build["Build time: make download ingest index, or the Docker build"]
+    direction LR
+    pdf["FIA regulation PDFs<br/>pinned, sha256-checked"] --> chunker["Chunker<br/>one chunk per article"]
+    chunker --> chunks[("chunks.jsonl<br/>1,421 chunks")]
+    chunks --> embedder["bge-small<br/>embeddings"]
+    embedder --> qdrant[("Qdrant<br/>embedded")]
+  end
 
-Planned pipeline: PDF → article-level chunks → hybrid retrieval (BM25 + embeddings in Qdrant) → cross-encoder rerank → Gemini answer with citations → refusal check. Every request is traced in Langfuse.
-
-## Run locally
-
-Requirements: [uv](https://docs.astral.sh/uv/) and Python 3.12 (uv installs it if needed). Docker is optional.
-
-```bash
-cp .env.example .env    # fill in keys; see below
-make install            # creates .venv, installs deps
-make check              # lint + tests
-make download           # fetch the pinned FIA PDFs into data/raw/
-make ingest             # parse them into data/processed/chunks.jsonl
-make index              # embed chunks into Qdrant (~1 min on CPU)
-make search Q="How many drivers can a team use?"   # compare retrieval setups
-make run                # web page and API on http://localhost:8000  (POST /ask, GET /health, docs at /docs)
-make up                 # or: the same in Docker, index built into the image
+  question(["POST /ask"]) --> guard{"Cached, or<br/>over a limit?"}
+  guard -- "new question" --> retrieve["Hybrid retrieval<br/>BM25 + vector search,<br/>reciprocal rank fusion: top 6"]
+  build -. "BM25 index, vectors" .-> retrieve
+  retrieve --> gemini["Gemini<br/>JSON answer with<br/>a quote per citation"]
+  gemini --> verify{"Is each quote<br/>in its passage?"}
+  verify -- "yes (one-word slips<br/>repaired to the real text)" --> answer(["Answer + cited articles"])
+  verify -- "no quote verified" --> refuse(["Refusal"])
+  gemini -- "model: not in<br/>these passages" --> refuse
+  guard -- "cached" --> answer
+  gemini -. "spans, tokens,<br/>cost, latency" .-> langfuse["Langfuse"]
 ```
 
-The regulation PDFs are not committed. `make download` fetches the exact issues pinned in [`data/sources.json`](data/sources.json) from fia.com and checks their sha256.
+Everything except Gemini and Langfuse runs inside one process: Qdrant is embedded on disk and the embedding model runs on CPU through ONNX, so the Docker image needs no other service. The evals and CI drive the same `Answerer` the API uses.
+
+| Stage | Code | Notes |
+|---|---|---|
+| Download and parse PDFs | [`ingest/`](src/pitwall/ingest/) | article-level chunks with id, heading path, pages |
+| Retrieval | [`retrieval/`](src/pitwall/retrieval/) | `bm25`, `vector`, `hybrid`, `hybrid_rerank` behind one interface |
+| Answer and refusals | [`answer/`](src/pitwall/answer/) | prompt, Gemini call, quote verification and repair |
+| HTTP API and page | [`api.py`](src/pitwall/api.py), [`static/`](src/pitwall/static/) | FastAPI; cache and rate limits in [`limits.py`](src/pitwall/limits.py) |
+| Tracing and cost | [`tracing.py`](src/pitwall/tracing.py), [`pricing.py`](src/pitwall/pricing.py) | Langfuse spans; never fails a request |
+| Evals | [`evals/`](src/pitwall/evals/) | runner, metrics, LLM judge, report, CI threshold check |
+
+## How an answer is made
 
 ### Source documents
 
@@ -44,7 +68,9 @@ The regulation PDFs are not committed. `make download` fetches the exact issues 
 | 2026 F1 Regulations, Section B [Sporting] | Issue 09 | 01/10/2026 |
 | 2026 F1 Regulations, Section C [Technical] | Issue 21 | 19/10/2026 |
 
-## Ingestion
+The PDFs are not committed. `make download` fetches the exact issues pinned in [`data/sources.json`](data/sources.json) from fia.com and checks their sha256.
+
+### Ingestion
 
 `pitwall.ingest` turns each PDF into article-level chunks:
 
@@ -56,7 +82,7 @@ The regulation PDFs are not committed. `make download` fetches the exact issues 
 
 A test checks that every sub-article listed in each document's table of contents ends up in a chunk.
 
-## Retrieval
+### Retrieval
 
 Four setups share one interface, `Retriever.search(query, k) -> list[RetrievedChunk]`, so the API and evals switch between them with one setting (`RETRIEVAL_SETUP`):
 
@@ -67,92 +93,155 @@ Four setups share one interface, `Retriever.search(query, k) -> list[RetrievedCh
 | `hybrid` | top 30 from each, merged with reciprocal rank fusion (k=60): rank-based, so no score normalisation |
 | `hybrid_rerank` | hybrid top 30 re-scored by the `ms-marco-MiniLM-L-6-v2` cross-encoder |
 
-`hybrid` is the default and the deployed setup. On the full eval it matched `hybrid_rerank` on answer quality, it answers in about half the time (no ~0.9 s rerank), and it peaks near 400 MB of RAM against `hybrid_rerank`'s ~560 MB, which matters on a 512 MB free host.
+`hybrid` is the default and the deployed setup. On the full eval it matched `hybrid_rerank` on answer quality, it skips the ~0.9 s rerank, and it peaks near 400 MB of RAM against `hybrid_rerank`'s ~560 MB, which matters on a 512 MB free host.
 
 Each result keeps every stage's score (`{"bm25": …, "vector": …, "rrf": …, "rerank": …}`) for tracing. BM25, the embedder and the reranker all see the chunk with its heading path and title prepended, so a short clause like "B1.7.1 …" still carries "Changes Of Driver".
 
-Models run locally through [fastembed](https://github.com/qdrant/fastembed) (ONNX, CPU, no torch; ~150 MB in total) and download from Hugging Face on first use. Qdrant runs embedded on disk by default (`data/qdrant`), so nothing else needs to be running; set `QDRANT_URL` to use a Qdrant server (`docker compose --profile qdrant up -d qdrant`) or Qdrant Cloud. Unit tests use a fake embedder and reranker with in-memory Qdrant; `make test-integration` runs the real models.
+Models run locally through [fastembed](https://github.com/qdrant/fastembed) (ONNX, CPU, no torch; ~150 MB in total) and download from Hugging Face on first use. Qdrant runs embedded on disk by default (`data/qdrant`); set `QDRANT_URL` to use a Qdrant server (`docker compose --profile qdrant up -d qdrant`) or Qdrant Cloud. Unit tests use a fake embedder and reranker with in-memory Qdrant; `make test-integration` runs the real models.
 
-### Environment variables
+### Answering and refusals
 
-All are documented in [`.env.example`](.env.example). Every external service used has a free tier.
+`POST /ask {"question": "..."}` retrieves the top 6 chunks, asks Gemini (temperature 0, structured JSON output) for an answer with a verbatim quote per citation, then checks it before returning.
 
-| Variable | Needed for |
-|---|---|
-| `GEMINI_API_KEY` | answer generation, LLM judge |
-| `QDRANT_URL`, `QDRANT_API_KEY` | Qdrant server / Cloud (unset = embedded on disk) |
-| `EMBEDDING_MODEL`, `RERANKER_MODEL`, `RETRIEVAL_SETUP` | retrieval (defaults are sensible) |
-| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `LANGFUSE_ENVIRONMENT` | tracing (unset = timings and logs only) |
-| `MODEL_PRICES` | override the per-token prices used for the cost estimate |
-| `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY`, `DAILY_REQUEST_CAP`, `ANSWER_CACHE_SIZE` | public demo limits (defaults 5, 50, 300, 256) |
-| `LOG_LEVEL` | API log level (`INFO` logs one line per request) |
-
-## Answering
-
-`POST /ask {"question": "..."}` retrieves the top 6 chunks (`hybrid` by default), asks Gemini for a JSON answer, then checks it before returning:
-
-Real response (`gemini-3.5-flash`, `hybrid_rerank`), abridged:
+Real response from the live demo (`hybrid`, `gemini-3.5-flash-lite`), abridged:
 
 ```json
 {
   "question": "When is the pit lane exit opened before the race for reconnaissance laps?",
-  "answer": "For each Race, the pit lane exit is opened forty (40) minutes before the scheduled start of the formation lap and remains open for ten (10) minutes (Art. B5.2.2). From 2027 this changes to allow the FIA, at its sole discretion, to define the maximum number of reconnaissance laps each driver is permitted to cover (Art. B5.2.2, from 2027).",
+  "answer": "For each Race, the Pit Lane exit will be opened forty minutes before the scheduled start of the formation lap and shall remain open for ten minutes (Art. B5.2.2). From 2027 this changes to allow each driver to complete a minimum of one reconnaissance lap, and the FIA may define a maximum number of reconnaissance laps (Art. B5.2.2, from 2027).",
   "refused": false,
+  "refusal_reason": null,
   "cited_article_ids": ["B5.2.2"],
   "citations": [
     {"article_id": "B5.2.2", "title": "Reconnaissance Lap(s)", "page": 35, "applies_from": null,
-     "quote": "For each Race, the Pit Lane exit will be opened forty (40) minutes before the scheduled start of the formation lap"},
+     "quote": "For each Race, the Pit Lane exit will be opened forty (40) minutes before the scheduled start of"},
+    {"article_id": "B5.2.2", "title": "Reconnaissance Lap(s)", "page": 35, "applies_from": null,
+     "quote": "the formation lap and shall remain open for ten (10) minutes."},
     {"article_id": "B5.2.2", "title": "Reconnaissance Lap(s)", "page": 96, "applies_from": 2027,
-     "quote": "At the sole discretion of the FIA, the maximum number of reconnaissance lap(s) each driver is permitted to cover"}
+     "quote": "i. Each driver may complete a minimum of one (1) reconnaissance lap."}
   ],
-  "retrieval_setup": "hybrid_rerank",
-  "usage": {"model": "gemini-3.5-flash", "input_tokens": 2086, "output_tokens": 2827}
+  "retrieval_setup": "hybrid",
+  "usage": {"model": "gemini-3.5-flash-lite", "input_tokens": 1825, "output_tokens": 227, "cost_usd": 0.001115},
+  "latency_ms": 3743.5,
+  "timings_ms": {"bm25": 12.0, "vector": 98.0, "retrieval": 110.2, "generation": 3632.4, "verify": 0.8},
+  "cached": false
 }
 ```
 
-It refuses rather than guesses, at three points:
+Passages from approved future changes are labelled in the prompt as not yet in force, so answers give the current rule and may add "From 2027 this changes to …", with that citation's `applies_from` set.
+
+PitWall refuses rather than guesses, at three points:
 
 | Check | When it refuses | `refusal_reason` |
 |---|---|---|
-| Retrieval gate | best cross-encoder score below `REFUSAL_MIN_SCORE` (-8); no LLM call | `no_relevant_text` |
+| Retrieval gate (`hybrid_rerank` only) | best cross-encoder score below `REFUSAL_MIN_SCORE` (-8); no LLM call | `no_relevant_text` |
 | Model judgement | the model reports the passages don't contain the answer | `not_supported` |
 | Quote verification | no citation quotes its passage verbatim (case, whitespace and typographic quotes ignored) | `unverified_citations` |
 
 Citations whose quote isn't in the cited passage are dropped even when others survive, so every returned snippet exists in the regulations.
 
-One exception, a repair rather than a pass: models sometimes miscopy a long quote by a single word (seen live: "must use at / at least" where the PDF wraps "must use at / least"), which refused a correctly grounded answer in 4 of the 12 attempts observed on that question. If a quote of 8+ words differs from a window of its passage by at most one word per 20, and no changed word contains a digit, the citation is kept with the **passage's own text** swapped in. A changed number is never repaired, because in regulations the number is the rule. Repairs are counted in the `verify` span. Passages from approved future changes are labelled in the prompt as not yet in force: answers give the current rule and may add "From 2027 this changes to …", with that citation's `applies_from` set.
+**Quote repair.** Models sometimes miscopy a long quote by a single word (seen live: "must use at / at least" where the PDF wraps "must use at / least"). That refused a correctly grounded answer in 4 of the 12 attempts observed on that question. If a quote of 8+ words differs from a window of its passage by at most one word per 20, and no changed word contains a digit, the citation is kept with the **passage's own text** swapped in. A changed number is never repaired, because in regulations the number is the rule. Repairs are counted in the `verify` span.
 
 ## Evals
 
-[`evals/questions.jsonl`](evals/questions.jsonl) holds 100 questions: 85 answerable from the regulations, each with the article ids a correct answer should cite (plus a short reference answer for reviewers), and 15 out-of-scope questions that must be refused (race results, people, the Financial regulations, other series, general knowledge). 20 of them (`"ci": true`) form the CI subset.
+[`evals/questions.jsonl`](evals/questions.jsonl) holds 100 questions, drafted from the regulation text and reviewed by a person:
+
+- 85 answerable from the regulations, each with the article ids a correct answer should cite and a short reference answer for reviewers;
+- 15 out of scope that must be refused: race results, people, the Financial regulations, other series, general knowledge.
+
+20 of them (`"ci": true`, 15 in scope and 5 out) form the CI subset.
 
 | Metric | What it measures |
 |---|---|
 | Hit@5, MRR@5 | is an expected article in the top 5 retrieved chunks, and how high |
 | Citation accuracy | answered *and* cites an expected article with a verified quote (refusal = miss) |
+| Answer rate | in-scope questions answered rather than refused |
 | Faithfulness | LLM judge: every claim in the answer is backed by the cited passages |
 | Refusal accuracy | out-of-scope questions refused |
 
 ```bash
 make eval-retrieval   # retrieval metrics for all 4 setups, no LLM calls (~1 min)
-make eval             # everything: answers + judge for all setups
-make eval-ci          # the 20-question subset on hybrid_rerank
+make eval             # everything: answers + judge for all setups (~740 Gemini calls)
+make eval-ci          # the 20-question subset on hybrid, checked against evals/thresholds.json
 ```
 
-Every question's retrieved chunks, answer, citations and judge verdict are saved to `evals/runs/<setup>.jsonl`; re-runs reuse finished records and retry errored ones, so a run interrupted by rate limits can resume. Results: [`evals/results.md`](evals/results.md).
+Every question's retrieved chunks, answer, citations and judge verdict are saved to `evals/runs/<setup>.jsonl`. Re-runs reuse finished records and retry errored ones, so a run interrupted by a quota limit resumes where it stopped.
+
+### Results
 
 Full run, 85 in-scope + 15 out-of-scope questions per setup (answers: `gemini-3.5-flash-lite`, judge: `gemini-3.1-flash-lite`):
 
-| Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Refusal acc. |
-|---|---|---|---|---|---|---|
-| `bm25` | 91.8% | 0.762 | 90.6% | 90.6% | 98.7% | 100% |
-| `vector` | 94.1% | 0.844 | **94.1%** | **96.5%** | 96.3% | 100% |
-| `hybrid` | 94.1% | 0.852 | 92.9% | 92.9% | 94.9% | 100% |
-| `hybrid_rerank` | **95.3%** | **0.864** | 91.8% | 94.1% | 96.2% | 100% |
+| Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Refusal acc. | Est. cost / 1k questions |
+|---|---|---|---|---|---|---|---|
+| `bm25` | 91.8% | 0.762 | 90.6% | 90.6% | **98.7%** | 100% | $0.79 |
+| `vector` | 94.1% | 0.844 | **94.1%** | **96.5%** | 96.3% | 100% | $0.83 |
+| `hybrid` (deployed) | 94.1% | 0.852 | 92.9% | 92.9% | 94.9% | 100% | $0.84 |
+| `hybrid_rerank` | **95.3%** | **0.864** | 91.8% | 94.1% | 96.2% | 100% | $0.81 |
 
-Reranking gives the best retrieval, but that doesn't carry through to citation accuracy: the setups differ by a few questions out of 85, which is within noise for this dataset. So the deployed default is `hybrid`, which also uses less memory and time (see [Retrieval](#retrieval)). What it gives up is the retrieval-gate refusal, which needs cross-encoder scores; refusal accuracy stayed at 100% without it, because the model and the quote check catch out-of-scope questions. [`evals/results.md`](evals/results.md) lists every miss, per setup, with what was retrieved and cited.
+These answers were generated on 2026-12-17, before quote repair was added ([`e0c2bb2`](https://github.com/adityakad/Pitwall/commit/e0c2bb2)). Repair can only turn a refusal into an answer with an exact quote, so citation accuracy and answer rate now are the same or higher. The CI gate re-runs the 20-question subset on `hybrid` with fresh calls on every relevant push. It scores 0.867 citation accuracy, the same as in this run. [`evals/results.md`](evals/results.md) lists every miss, per setup, with what was retrieved and cited.
 
-The judge is a different model from the answerer, so it never grades its own output. It sees the same passage headers as the answerer (including "approved future change, applies from 2027"); without them it marked correct "From 2027 …" sentences as unsupported.
+**What the numbers say.** Reranking gives the best retrieval, but that doesn't carry through to citation accuracy. The setups differ by a few questions out of 85, which is within noise for this dataset. So the deployed default is `hybrid`, which also uses less memory and time. What it gives up is the retrieval-gate refusal, which needs cross-encoder scores. Refusal accuracy stayed at 100% without it, because the model and the quote check catch out-of-scope questions.
+
+The judge is a different model from the answerer, so it never grades its own output. It sees the same passage headers as the answerer (including "approved future change, applies from 2027"). Without them it marked correct "From 2027 …" sentences as unsupported.
+
+## Observability
+
+Every `/ask` request is one Langfuse trace when `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set (a free [Langfuse Cloud](https://cloud.langfuse.com) Hobby project works):
+
+```
+ask                         question in; answer, refusal reason, cited ids out
+├── retrieval   (retriever) top-k article ids and scores
+│   ├── hybrid  (retriever) 30 fused candidates
+│   │   ├── bm25    (retriever)
+│   │   └── vector  (retriever)
+│   └── rerank              cross-encoder scores (hybrid_rerank only)
+├── generation  (generation) model, prompt, JSON answer, input/output tokens, cost
+└── verify                  citations proposed vs. quote-verified, and repaired
+```
+
+Langfuse shows each span's latency. The generation span carries token counts and a cost estimate, so Langfuse's cost dashboards work without configuring model prices there. Spans are opened through [`tracing.py`](src/pitwall/tracing.py), a thin wrapper over the Langfuse SDK. It uses a context variable, so the retrievers add spans without a tracer being passed through them. Tracing can never fail a request: a Langfuse error is logged and the request carries on untraced. Without keys the same spans still time themselves.
+
+Each response includes `usage.cost_usd`, `latency_ms`, per-stage `timings_ms` and the `trace_id`. The API also logs one JSON line per request, without the question text. This one is from a local `hybrid_rerank` run:
+
+```json
+{"event": "ask", "setup": "hybrid_rerank", "refused": false, "refusal_reason": null, "latency_ms": 2369.6,
+ "timings_ms": {"bm25": 3.1, "vector": 33.6, "hybrid": 37.2, "rerank": 870.7, "retrieval": 908.2, "generation": 1459.9, "verify": 0.9},
+ "model": "gemini-3.5-flash-lite", "input_tokens": 1828, "output_tokens": 303, "cost_usd": 0.0013059, "trace_id": "3451d2cd31edd2264cfb61a2e4af819a"}
+```
+
+**Cost** is estimated from Gemini's paid-tier list prices per 1M tokens ([`pricing.py`](src/pitwall/pricing.py); thinking tokens count as output). The free tier PitWall runs on is billed $0, so the figure shows what the same traffic would cost on a paid key: about **$0.001 per answer**, or about $0.80 per 1,000 eval questions. Refusals made before the LLM call cost nothing. A model without a known price gets `null`, not a guess.
+
+The unit tests run the real Langfuse SDK with spans exported to memory, and check the span tree, observation types, token usage and cost (`tests/test_tracing.py`).
+
+## Run locally
+
+Requirements: [uv](https://docs.astral.sh/uv/) and Python 3.12 (uv installs it if needed). Docker is optional. Only `GEMINI_API_KEY` is needed to answer questions; a free key from [Google AI Studio](https://aistudio.google.com/apikey) works.
+
+```bash
+cp .env.example .env    # set GEMINI_API_KEY; everything else has a default
+make install            # creates .venv, installs deps
+make check              # lint + unit tests (no network, no key needed)
+make download           # fetch the pinned FIA PDFs into data/raw/
+make ingest             # parse them into data/processed/chunks.jsonl
+make index              # embed chunks into Qdrant (~1 min on CPU)
+make run                # web page and API on http://localhost:8000 (docs at /docs)
+```
+
+Or with Docker, which builds the index into the image:
+
+```bash
+make up                 # http://localhost:8000; make down to stop
+```
+
+Ask from the command line:
+
+```bash
+curl -s localhost:8000/ask -H 'content-type: application/json' \
+  -d '{"question": "How many power units may a driver use in a season?"}'
+make search Q="How many drivers can a team use?"   # compare the 4 retrieval setups, no LLM call
+```
+
+`make help` lists every target.
 
 ## CI
 
@@ -161,15 +250,11 @@ Two GitHub Actions workflows:
 | Workflow | Runs on | What it does |
 |---|---|---|
 | [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | `uv sync --locked`, `make lint` (ruff), `make test` (unit tests, no network), then builds the Docker image and starts it under a 512 MB memory limit to check `/health` and the page |
-| [`eval.yml`](.github/workflows/eval.yml) | pushes that change `src/`, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 20-question subset on `hybrid` (the deployed setup) with fresh Gemini calls, and fails if a metric is below [`evals/thresholds.json`](evals/thresholds.json) |
+| [`eval.yml`](.github/workflows/eval.yml) | pushes that change `src/`, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 20-question subset on `hybrid` with fresh Gemini calls, and fails if a metric is below [`evals/thresholds.json`](evals/thresholds.json) |
 
-The gate is citation accuracy of at least 0.80 on the subset's 15 in-scope questions (it scores 0.867), with no errored questions. One question is worth 0.067, so the gate allows three misses: tight enough to catch a regression, loose enough that a single changed answer doesn't fail a build. The subset's results table goes into the job summary, and the per-question records are uploaded as an artifact.
+The gate is citation accuracy of at least 0.80 on the subset's 15 in-scope questions, with no errored questions. One question is worth 0.067, so the gate allows three misses: tight enough to catch a regression, loose enough that a single changed answer doesn't fail a build. The results table goes into the job summary and log, and the per-question records are uploaded as an artifact.
 
-The eval job needs a `GEMINI_API_KEY` repository secret (Settings → Secrets and variables → Actions) and spends about 35 free-tier calls per run, which is why it doesn't run on README or test-only changes. Locally: `make eval-ci`.
-
-## Web page
-
-`GET /` serves a single page (plain HTML, CSS and JavaScript in [`src/pitwall/static/`](src/pitwall/static/), no build step, nothing loaded from a CDN). It shows the answer, each cited article with its title, page and quoted text, a badge on approved changes not yet in force, and the model, tokens, cost estimate and latency. Every value from the API is inserted as text, never as HTML. It works on phones, follows the system dark mode, and refusals show why PitWall didn't answer.
+The eval job needs a `GEMINI_API_KEY` repository secret (Settings → Secrets and variables → Actions). It spends about 35 free-tier calls per run, which is why it doesn't run on README or test-only changes.
 
 ## Deploy
 
@@ -179,7 +264,12 @@ The eval job needs a `GEMINI_API_KEY` repository secret (Settings → Secrets an
 2. Enter `GEMINI_API_KEY` when asked (and the Langfuse keys, or leave them empty to turn tracing off).
 3. Render builds the image and switches traffic once `GET /health` returns 200.
 
-The free plan has no persistent disk, so the Docker build downloads the pinned PDFs (sha256-checked), chunks them, builds the embedded Qdrant index and keeps the embedding model in the image (1.2 GB, about 2 minutes to build); the PDFs themselves are not kept. At startup the app loads the index and model before taking traffic, so `/health` means ready, and it returns 503 with the reason if the Gemini key or the index is missing, which fails the deploy rather than serving errors.
+The free plan has no persistent disk, so the Docker build does the work up front:
+
+- downloads the pinned PDFs (sha256-checked), chunks them and builds the embedded Qdrant index;
+- keeps the embedding model in the image and deletes the PDFs (image 1.2 GB, about 2 minutes to build).
+
+At startup the app loads the index and model before taking traffic, so `/health` means ready. It returns 503 with the reason if the Gemini key or the index is missing, which fails the deploy rather than serving errors.
 
 Measured locally in the built image with a 512 MB limit: ready 4 s after start, memory peaks at about 395 MB while answering (`hybrid_rerank` would peak near 560 MB and be killed), shutdown takes 1 s and flushes buffered traces.
 
@@ -192,60 +282,75 @@ A public demo shares one free Gemini quota, so `/ask` has guards (in memory, per
 | Whole service | 300 a day | 429 with a message |
 | Gemini quota used up anyway | | 503 with a message |
 
-## Observability
+The page itself is plain HTML, CSS and JavaScript in [`static/`](src/pitwall/static/), with no build step and nothing loaded from a CDN. Every value from the API is inserted as text, never as HTML. It works on phones and follows the system dark mode.
 
-Every `/ask` request is one Langfuse trace when `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set (a free [Langfuse Cloud](https://cloud.langfuse.com) Hobby project works):
+## Configuration
 
-```
-ask                         question in; answer, refusal reason, cited ids out
-├── retrieval   (retriever) top-k article ids and scores
-│   ├── hybrid  (retriever) 30 fused candidates
-│   │   ├── bm25    (retriever)
-│   │   └── vector  (retriever)
-│   └── rerank              cross-encoder scores
-├── generation  (generation) model, prompt, JSON answer, input/output tokens, cost
-└── verify                  citations proposed vs. quote-verified
-```
+All variables are read from the environment (or `.env`) and documented in [`.env.example`](.env.example). No secrets are committed, and every external service used has a free tier.
 
-Langfuse shows each span's latency; the generation span carries token counts and a cost estimate, so Langfuse's cost dashboards work without configuring model prices there. Spans are opened through [`src/pitwall/tracing.py`](src/pitwall/tracing.py), a thin wrapper over the Langfuse SDK. It uses a context variable, so the retrievers add spans without a tracer being passed through them. Tracing can never fail a request: a Langfuse error is logged and the request carries on untraced. Without keys the same spans still time themselves.
-
-Each response includes `usage.cost_usd`, `latency_ms`, per-stage `timings_ms` and the `trace_id`. The API also logs one JSON line per request, without the question text:
-
-```json
-{"event": "ask", "setup": "hybrid_rerank", "refused": false, "refusal_reason": null, "latency_ms": 2369.6,
- "timings_ms": {"bm25": 3.1, "vector": 33.6, "hybrid": 37.2, "rerank": 870.7, "retrieval": 908.2, "generation": 1459.9, "verify": 0.9},
- "model": "gemini-3.5-flash-lite", "input_tokens": 1828, "output_tokens": 303, "cost_usd": 0.0013059, "trace_id": "3451d2cd31edd2264cfb61a2e4af819a"}
-```
-
-**Cost** is estimated from Gemini's paid-tier list prices per 1M tokens ([`src/pitwall/pricing.py`](src/pitwall/pricing.py); thinking tokens count as output). The free tier PitWall runs on is billed $0, so the figure shows what the same traffic would cost on a paid key: about **$0.0013 per answer**, or $0.81 per 1,000 eval questions (refusals made before the LLM call cost nothing). A model without a known price gets `null`, not a guess.
-
-The unit tests run the real Langfuse SDK with spans exported to memory, and check the span tree, observation types, token usage and cost (`tests/test_tracing.py`).
+| Variable | Needed for |
+|---|---|
+| `GEMINI_API_KEY` | answer generation and the LLM judge (**required**) |
+| `GEMINI_MODEL`, `JUDGE_MODEL`, `GEMINI_MAX_OUTPUT_TOKENS`, `GEMINI_THINKING_BUDGET` | model choice (defaults `gemini-3.5-flash-lite`, `gemini-3.1-flash-lite`) |
+| `RETRIEVAL_SETUP`, `RETRIEVAL_CANDIDATES`, `ANSWER_K`, `REFUSAL_MIN_SCORE` | retrieval (defaults `hybrid`, 30, 6, -8) |
+| `EMBEDDING_MODEL`, `RERANKER_MODEL`, `MODEL_CACHE_DIR` | local models |
+| `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_PATH`, `QDRANT_COLLECTION` | Qdrant server / Cloud (unset = embedded on disk) |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `LANGFUSE_ENVIRONMENT` | tracing (unset = timings and logs only) |
+| `MODEL_PRICES` | override the per-token prices used for the cost estimate (JSON) |
+| `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY`, `DAILY_REQUEST_CAP`, `ANSWER_CACHE_SIZE` | public demo limits (defaults 5, 50, 300, 256) |
+| `LOG_LEVEL`, `DATA_DIR` | logging (`INFO` logs one line per request) and data location |
 
 ## Project layout
 
 ```
-src/pitwall/    application code
-tests/          unit tests
-evals/          eval questions, thresholds, results
-data/raw/       regulation PDFs (not committed)
+src/pitwall/
+  ingest/          download (sha256-pinned), PDF text extraction, article chunker
+  retrieval/       BM25, vector (Qdrant), hybrid fusion + rerank, factory
+  answer/          prompt, Gemini generator, quote verification/repair, Answerer
+  evals/           dataset, runner, metrics, LLM judge, report, threshold check
+  static/          the web page (HTML, CSS, JS)
+  api.py           FastAPI app: /, /ask, /health
+  config.py        settings from env vars (pydantic-settings)
+  limits.py        rate limiter and answer cache for the demo
+  tracing.py       Langfuse wrapper
+  pricing.py       per-token prices and cost estimate
+tests/             unit tests (fakes for models and Gemini); integration tests marked
+evals/             questions.jsonl, thresholds.json, results.md
+data/sources.json  pinned regulation PDFs (URLs and sha256); PDFs and index not committed
+docs/              screenshot
+Dockerfile, render.yaml, docker-compose.yml, Makefile
+.github/workflows/ ci.yml, eval.yml
 ```
 
 ## Known limits
 
-- **Free hosting sleeps.** Render's free plan stops the service after 15 idle minutes, so the first question after that waits for a cold start (the page says so after a few seconds). The memory figures above come from local tests of the same image under a 512 MB limit.
-- **The demo's limits are best-effort.** They live in memory, reset on restart and assume one instance, and client IPs come from proxy headers, which can be spoofed; the daily cap is what actually protects the quota.
-- **Gemini free-tier quota.** PitWall uses the free tier only. `gemini-3.5-flash` allows just 20 requests per day, so answers use `gemini-3.5-flash-lite` and the judge `gemini-3.1-flash-lite`; each model has its own daily quota. A full eval is about 740 calls (4 setups x 100 answers, plus judgements) and ran out of one day's quota a dozen questions short of the end. The runner stops on a daily-quota error, keeps finished records and resumes on the next run. The 20-question CI subset needs about 35 calls, so many eval runs in one day can still exhaust it and fail the Eval workflow; re-run it the next day.
-- **Lite models.** The flash-lite models answer well on these lookups, but harder multi-article questions may do better on a larger model; `GEMINI_MODEL` switches it.
-- **One judge, no human calibration yet.** Faithfulness is a single LLM judge's verdict, with no human-labelled agreement check; "partially supported" counts as a fail.
-- **p50 latency in the eval is mostly Gemini network time** and varies with load between runs (the setups ran at different times), so compare setups on quality, not latency.
-- **Eval questions were drafted from the regulation text** (by Claude, then reviewed by a person), so they share the articles' vocabulary and likely overstate retrieval quality. One label was widened after checking the text: `s035` also accepts B5.13.2, which states the same ten-car-length rule as B5.15.2. `s042` ("internal combustion engines … in a season") misses in every setup because the article says "Championship", not "season".
+**Hosting and the demo**
 
-- **Text colour is lost in extraction.** The FIA marks changes in pink and non-binding comments in green; PitWall can't tell them apart from binding text. Struck-through text is kept, so an amended value can read "290km 305km" (old and new side by side).
-- Approved future changes (2027+) are indexed alongside current rules and labelled `applies_from`; they can take several of the top-5 slots for questions about those articles.
-- The cross-encoder adds roughly 1 s per query on CPU (30 candidates).
-- The retrieval-gate threshold (-8) is a first guess from a handful of questions; in-scope and out-of-scope scores overlap above it, so most refusals rely on the model and the quote check.
-- `output_tokens` includes any thinking tokens. The larger flash model often used 1-3k per answer; flash-lite averages about 130. `GEMINI_THINKING_BUDGET` caps it.
-- Quote verification proves a snippet exists in the cited article, not that it supports the answer; faithfulness is measured separately by the LLM judge.
-- **Cost figures are estimates.** The `gemini-3.5-flash-lite` price comes from third-party listings (Google's pricing page wasn't reachable when it was added), and prices change: check them against [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) and override with `MODEL_PRICES`.
-- With tracing on, questions and answers are stored in the Langfuse project; the request log never includes the question text.
+- **Free hosting sleeps.** Render's free plan stops the service after 15 idle minutes, so the first question after that waits for a cold start (the page says so after a few seconds). The memory figures above come from local tests of the same image under a 512 MB limit.
+- **The demo's limits are best-effort.** They live in memory, reset on restart and assume one instance. Client IPs come from proxy headers, which can be spoofed; the daily cap is what actually protects the quota.
+- **Gemini free-tier quota.** `gemini-3.5-flash` allows just 20 requests per day, so answers use `gemini-3.5-flash-lite` and the judge `gemini-3.1-flash-lite`; each model has its own daily quota. A full eval is about 740 calls and doesn't fit in one day's quota; the runner stops on a daily-quota error and resumes on the next run. Many CI eval runs in one day can also exhaust it; re-run the next day.
+
+**Extracting the regulations**
+
+- **Text colour is lost.** The FIA marks changes in pink and non-binding comments in green; PitWall can't tell them apart from binding text. Struck-through text is kept, so an amended value can read "290km 305km" (old and new side by side).
 - Figures and drawings are not parsed. Tables come through as flattened text.
+- Only the Sporting and Technical regulations are indexed; questions about the Financial or Power Unit Financial regulations are refused.
+
+**Retrieval and answers**
+
+- Approved future changes (2027+) are indexed alongside current rules and labelled `applies_from`; they can take several of the top-5 slots for questions about those articles.
+- Quote verification proves a snippet exists in the cited article, not that it supports the answer; faithfulness is measured separately by the LLM judge.
+- The retrieval-gate threshold (-8, `hybrid_rerank` only) is a first guess from a handful of questions. In-scope and out-of-scope scores overlap above it, so most refusals rely on the model and the quote check.
+- The flash-lite models answer these lookups well, but harder multi-article questions may do better on a larger model; `GEMINI_MODEL` switches it.
+
+**Evals**
+
+- **The questions were drafted from the regulation text** (by Claude, then reviewed by a person), so they share the articles' vocabulary and likely overstate retrieval quality. One label was widened after checking the text: `s035` also accepts B5.13.2, which states the same ten-car-length rule as B5.15.2. `s042` ("internal combustion engines … in a season") misses in every setup because the article says "Championship", not "season".
+- **One judge, no human calibration yet.** Faithfulness is a single LLM judge's verdict, with no human-labelled agreement check; "partially supported" counts as a fail.
+- **85 in-scope questions is small.** One question is 1.2 points, so differences of a few points between setups are noise.
+- Latency in the eval is mostly Gemini network time and varies with load between runs, so compare setups on quality, not latency.
+
+**Cost and privacy**
+
+- **Cost figures are estimates.** The `gemini-3.5-flash-lite` price comes from third-party listings (Google's pricing page wasn't reachable when it was added), and prices change: check them against [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) and override with `MODEL_PRICES`. `output_tokens` includes any thinking tokens (`GEMINI_THINKING_BUDGET` caps them).
+- With tracing on, questions and answers are stored in the Langfuse project; the request log never includes the question text.
