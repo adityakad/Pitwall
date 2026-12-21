@@ -8,7 +8,7 @@ Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get
 
 | | |
 |---|---|
-| Live demo | _not deployed yet: [`render.yaml`](render.yaml) is ready, see [Deploy](#deploy)_ |
+| Live demo | **[pitwall-r64n.onrender.com](https://pitwall-r64n.onrender.com)** (free plan: the first question after 15 idle minutes waits for a cold start) |
 | Eval results | [`evals/results.md`](evals/results.md): 94% hit@5, 93% citation accuracy, 95% faithfulness, 100% refusal accuracy (`hybrid`, the deployed setup) |
 
 ![PitWall answering a question about tyre rules, citing Art. B6.3.6 with the quoted text](docs/screenshot.png)
@@ -232,7 +232,7 @@ data/raw/       regulation PDFs (not committed)
 
 ## Known limits
 
-- **Free hosting sleeps.** Render's free plan stops the service after 15 idle minutes, so the first question after that waits for a cold start (the page says so after a few seconds). It also isn't deployed yet, so the Render numbers above are from local tests of the same image, not from Render.
+- **Free hosting sleeps.** Render's free plan stops the service after 15 idle minutes, so the first question after that waits for a cold start (the page says so after a few seconds). The memory figures above come from local tests of the same image under a 512 MB limit.
 - **The demo's limits are best-effort.** They live in memory, reset on restart and assume one instance, and client IPs come from proxy headers, which can be spoofed; the daily cap is what actually protects the quota.
 - **Gemini free-tier quota.** PitWall uses the free tier only. `gemini-3.5-flash` allows just 20 requests per day, so answers use `gemini-3.5-flash-lite` and the judge `gemini-3.1-flash-lite`; each model has its own daily quota. A full eval is about 740 calls (4 setups x 100 answers, plus judgements) and ran out of one day's quota a dozen questions short of the end. The runner stops on a daily-quota error, keeps finished records and resumes on the next run. The 20-question CI subset needs about 35 calls, so many eval runs in one day can still exhaust it and fail the Eval workflow; re-run it the next day.
 - **Lite models.** The flash-lite models answer well on these lookups, but harder multi-article questions may do better on a larger model; `GEMINI_MODEL` switches it.
