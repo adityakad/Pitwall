@@ -76,4 +76,18 @@ test.describe("on a phone", () => {
       expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0);
     }
   });
+
+  test("a conversation fits the screen", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "When is the pit lane exit opened before the race?" }).tap();
+    await expect(page.locator(".citation")).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "History" })).toBeVisible();
+    // the page itself never scrolls, so look for anything past the right edge
+    const outside = await page.evaluate(() =>
+      [...document.querySelectorAll(".topbar *, .thread *, .composer *")]
+        .filter((el) => el.getBoundingClientRect().right > window.innerWidth + 0.5)
+        .map((el) => el.className || el.tagName),
+    );
+    expect(outside).toEqual([]);
+  });
 });

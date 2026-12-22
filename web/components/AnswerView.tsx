@@ -5,10 +5,12 @@ import {
   citationAnchor,
   formatCost,
   formatSeconds,
+  groupCitations,
   segments,
 } from "@/lib/answerText";
 import type { AskResponse } from "@/lib/types";
 import { CitationCard } from "./CitationCard";
+import { StartLights } from "./StartLights";
 
 function jumpTo(id: string) {
   const el = document.getElementById(id);
@@ -20,14 +22,21 @@ function jumpTo(id: string) {
   el.focus({ preventScroll: true });
 }
 
-export function AnswerView({ response, messageId }: { response: AskResponse; messageId: string }) {
-  const anchors = new Set<string>();
-  const cards = response.citations.map((citation) => {
-    const id = citationAnchor(messageId, citation.article_id, citation.applies_from);
-    const first = !anchors.has(id);
-    anchors.add(id);
-    return { citation, first };
-  });
+export function AnswerView({
+  response,
+  messageId,
+  fresh = false,
+  hovered = null,
+  onHover = () => {},
+}: {
+  response: AskResponse;
+  messageId: string;
+  fresh?: boolean; // just arrived: lights out, and the quotes are ticked off
+  hovered?: string | null; // entry id pointed at on the map
+  onHover?: (entryId: string | null) => void;
+}) {
+  const articles = groupCitations(response.citations);
+  const anchors = new Set(articles.map((a) => citationAnchor(messageId, a.article_id, a.applies_from)));
 
   const cost = formatCost(
     (response.usage?.cost_usd ?? 0) + (response.condense_usage?.cost_usd ?? 0) || null,
@@ -44,7 +53,8 @@ export function AnswerView({ response, messageId }: { response: AskResponse; mes
   ].filter(Boolean);
 
   return (
-    <div className={response.refused ? "answer refused" : "answer"}>
+    <div className={["answer", response.refused && "refused", fresh && "fresh"].filter(Boolean).join(" ")}>
+      {fresh && <StartLights lit={5} out />}
       {response.standalone_question && (
         <p className="interpreted">
           Read as: <span>{response.standalone_question}</span>
@@ -60,18 +70,32 @@ export function AnswerView({ response, messageId }: { response: AskResponse; mes
           if (seg.kind === "text") return <span key={i}>{seg.text}</span>;
           const id = citationAnchor(messageId, seg.articleId, seg.year);
           return anchors.has(id) ? (
-            <button key={i} type="button" className="ref" onClick={() => jumpTo(id)}>
+            <a
+              key={i}
+              href={`#${id}`}
+              className="ref"
+              onClick={(e) => {
+                e.preventDefault();
+                jumpTo(id);
+              }}
+            >
               {seg.text}
-            </button>
+            </a>
           ) : (
             <span key={i}>{seg.text}</span>
           );
         })}
       </p>
-      {cards.length > 0 && (
+      {articles.length > 0 && (
         <ul className="citations" aria-label="Cited articles">
-          {cards.map(({ citation, first }, i) => (
-            <CitationCard key={i} citation={citation} messageId={messageId} anchor={first} />
+          {articles.map((article) => (
+            <CitationCard
+              key={article.entry_id}
+              article={article}
+              messageId={messageId}
+              hovered={hovered === article.entry_id}
+              onHover={onHover}
+            />
           ))}
         </ul>
       )}

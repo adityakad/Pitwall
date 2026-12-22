@@ -1,8 +1,18 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { STORAGE_KEY } from "@/lib/conversations";
 import { answer, jsonResponse, sseBody, streamResponse } from "@/test/fixtures";
 import { Chat } from "./Chat";
+import type { SceneProps } from "./Scene";
+
+// The scene needs WebGL: here, only what the page tells it.
+let scene: SceneProps;
+vi.mock("./Scene", () => ({
+  default: (props: SceneProps) => {
+    scene = props;
+    return null;
+  },
+}));
 
 type Handler = (url: string, init?: RequestInit) => Response | Promise<Response>;
 
@@ -21,6 +31,7 @@ function mockApi(ask: Handler) {
 
 beforeEach(() => {
   localStorage.clear();
+  window.history.replaceState(null, "", "/");
   Element.prototype.scrollIntoView = vi.fn();
 });
 afterEach(() => {
@@ -43,14 +54,15 @@ it("shows examples, then a cited answer with linked references", async () => {
     ),
   );
   render(<Chat />);
-  expect(screen.getByText(/Ask the rulebook/)).toBeTruthy();
+  expect(screen.getByText(/made of rules/)).toBeTruthy();
+  await waitFor(() => expect(scene.mode).toBe("car"));
   fireEvent.click(screen.getByRole("button", { name: /pit lane exit opened/ }));
 
   const cited = await screen.findByRole("list", { name: "Cited articles" });
   expect(within(cited).getAllByRole("listitem")).toHaveLength(2);
   expect(within(cited).getByText("From 2027")).toBeTruthy();
   // both references in the answer link to their own card (current rule, 2027 change)
-  const refs = screen.getAllByRole("button", { name: /Art\. B5\.2\.2/ });
+  const refs = screen.getAllByRole("link", { name: /^Art\. B5\.2\.2/ });
   expect(refs).toHaveLength(2);
   fireEvent.click(refs[1]);
   expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
@@ -60,8 +72,15 @@ it("shows examples, then a cited answer with linked references", async () => {
   expect(links[1].getAttribute("href")).toBe(
     `/regulations/sporting/B5.2.2@2027?quote=${encodeURIComponent(answer().citations[1].quote)}`,
   );
-  // saved in this browser, and listed in the sidebar
-  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toHaveLength(1);
+  // the map shows what was read, and what was cited; pointing at either end lights up the other
+  expect(scene).toMatchObject({ mode: "map", settled: true, cited: ["sporting:B5.2.2", "sporting:B5.2.2@2027"] });
+  expect(scene.found).toEqual(answer().read_entry_ids);
+  act(() => scene.onHover("sporting:B5.2.2@2027"));
+  expect(within(cited).getAllByRole("listitem")[1].className).toContain("hovered");
+  // saved in this browser, listed in the history, and in the URL
+  const [stored] = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
+  expect(window.location.search).toBe(`?c=${stored.id}`);
+  fireEvent.click(screen.getByRole("button", { name: "History" }));
   expect(screen.getByRole("button", { name: "When is the pit lane exit opened before the race?" })).toBeTruthy();
 });
 
@@ -95,6 +114,42 @@ it("sends earlier turns with a follow-up and shows how it was read", async () =>
       { role: "assistant", content: answer().answer },
     ],
   });
+});
+
+it("tells the scene about key presses and progress", async () => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  mockApi(async () => {
+    await held;
+    return streamResponse(sseBody([{ event: "answer", data: answer() }]));
+  });
+  render(<Chat />);
+  await waitFor(() => expect(scene.throttle).toBe(0));
+  ask("When is the pit lane exit opened?");
+  expect(scene).toMatchObject({ throttle: 1, mode: "map", searching: true, settled: false });
+  release();
+  await screen.findByRole("list", { name: "Cited articles" });
+  expect(scene).toMatchObject({ searching: false, settled: true });
+  fireEvent.click(screen.getByRole("button", { name: "New question" }));
+  expect(scene.mode).toBe("car");
+  expect(window.location.search).toBe("");
+});
+
+it("asks about a part of the car", async () => {
+  const calls = mockApi(() => streamResponse(sseBody([{ event: "answer", data: answer() }])));
+  render(<Chat />);
+  await waitFor(() => expect(scene).toBeTruthy());
+  act(() => scene.onAsk("How thick must the plank be?"));
+  await screen.findByRole("list", { name: "Cited articles" });
+  expect(calls[0].body).toMatchObject({ question: "How thick must the plank be?", history: [] });
+});
+
+it("has a headline that makes sense without the scene", async () => {
+  mockApi(() => streamResponse(""));
+  render(<Chat />);
+  await waitFor(() => expect(scene).toBeTruthy());
+  act(() => scene.onUnavailable());
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Ask the rulebook.");
 });
 
 it("shows a refusal as a refusal", async () => {
@@ -144,13 +199,22 @@ it("restores saved conversations and deletes them", async () => {
   await screen.findByRole("list", { name: "Cited articles" });
   first.unmount();
 
+  const open = window.location.search;
+  const second = render(<Chat />);
+  await screen.findByRole("list", { name: "Cited articles" }); // the URL reopens it
+  expect(window.location.search).toBe(open);
+  second.unmount();
+
+  window.history.replaceState(null, "", "/");
   render(<Chat />);
+  fireEvent.click(await screen.findByRole("button", { name: "History" }));
   const saved = await screen.findByRole("button", { name: "When is the pit lane exit opened?" });
   fireEvent.click(saved);
   await screen.findByRole("list", { name: "Cited articles" });
+  fireEvent.click(screen.getByRole("button", { name: "History" }));
   fireEvent.click(screen.getByRole("button", { name: /Delete/ }));
   await waitFor(() => expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual([]));
-  expect(screen.getByText(/Ask the rulebook/)).toBeTruthy();
+  expect(screen.getByText(/made of rules/)).toBeTruthy();
 });
 
 it("opens with a question ready to send from ?ask= and doesn't send it by itself", async () => {

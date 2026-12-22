@@ -10,15 +10,20 @@ Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get
 | API docs | [pitwall-r64n.onrender.com/docs](https://pitwall-r64n.onrender.com/docs) (`POST /ask`, `POST /ask/stream`, `GET /regulations/…`, `GET /health`) |
 | Eval results | [`evals/results.md`](evals/results.md): 94% hit@5, 93% citation accuracy, 95% faithfulness, 100% refusal accuracy on the deployed setup |
 
-![PitWall answering when the pit lane exit opens before a race: Art. B5.2.2 is cited with the quoted text, and its approved 2027 change is cited with a "From 2027" badge](docs/screenshot.png)
+![The opening page: a 3D open-wheel car drawn in points of light, one for each line of the regulations. Its engine is highlighted, with a card saying "Power unit, 2,167 lines of rules" and a question to ask](docs/screenshot.png)
+
+![An answer: on the left the question, the answer and its quoted article marked "Checked word for word"; on the right the same rules as a map, with the articles that were read labelled and the cited one in purple](docs/screenshot-answer.png)
 
 **What to look at**
 
 - **Every citation is checked against the source.** The model must quote the passage it cites; quotes that aren't in that passage are dropped, and an answer with no verified quote becomes a refusal ([`answer/verify.py`](src/pitwall/answer/verify.py)).
+- **The search is visible.** Every point in the [web app](#web-app)'s 3D scene is one line of the regulations. Asking a question turns the car into a map drawn from the app's own embeddings, where you can see what the search found and what the answer cites.
 - **A 100-question eval set** with expected articles and 15 questions that must be refused, scored on retrieval, citations, faithfulness (LLM judge) and refusals, for four retrieval setups ([Evals](#evals)).
 - **CI runs the evals.** Every relevant push answers a 20-question subset with live Gemini calls and fails below a threshold in [`evals/thresholds.json`](evals/thresholds.json) ([CI](#ci)).
 - **Tracing and cost per request.** Each request is a Langfuse trace with per-stage spans, token counts and an estimated cost ([Observability](#observability)).
 - **Decisions backed by numbers.** The deployed setup is `hybrid`, not the reranker, because the evals showed no quality gain and the reranker doesn't fit in 512 MB ([Retrieval](#retrieval)).
+
+What comes next, and the audit behind it: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Contents
 
@@ -281,7 +286,14 @@ make web-dev            # http://localhost:3000, calling the API on :8000
 make web-check          # typecheck, tests, production build
 ```
 
-It's a conversation: follow-ups are sent with the earlier turns, and the page shows each stage as the API reports it (rewriting the follow-up, the articles found, writing, checking quotes). Answers show the question as the API read it, references link to their citation cards, and approved future changes carry a "From 2027" badge. Conversations are saved in the browser's localStorage only. When it opens, the page pings `/health` to wake the free API host and says so if that's slow. `NEXT_PUBLIC_API_URL` sets the API address (see [`web/.env.example`](web/.env.example)). The API needs that origin in `CORS_ORIGINS`.
+It's a conversation: follow-ups are sent with the earlier turns, and the page shows each stage as the API reports it (rewriting the follow-up, the articles found, writing, checking quotes) as five start lights that go out when the answer arrives. Answers show the question as the API read it, references link to their citation cards, and approved future changes carry a "From 2027" badge. Conversations are saved in the browser's localStorage only, and the open one is in the URL, so Back and reload return to it. When it opens, the page pings `/health` to wake the free API host and says so if that's slow. `NEXT_PUBLIC_API_URL` sets the API address (see [`web/.env.example`](web/.env.example)). The API needs that origin in `CORS_ORIGINS`.
+
+**The scene.** The regulations have 13,031 lines, and each is one point:
+
+- **As a car:** every technical article is mapped to the part it governs ([`parts.ts`](web/lib/scene/parts.ts)), and its lines become points on that part. Rules about the whole car, such as materials and definitions, are spread over the bodywork. Sporting rules draw the grid, with the spacing Art. B5.1.2 sets. The car is a generic design, not a team's. Pick a part to see its rules or ask about it.
+- **As a map:** each article is placed by a 3D projection (t-SNE) of the same embeddings the search uses, so related rules sit together. Asking a question moves every point from the car to the map and lights up the articles that were read (`read_entry_ids` in the API's answer), then the ones cited.
+- **How it's built:** [`pitwall/atlas.py`](src/pitwall/atlas.py) writes the map to [`web/public/atlas.json`](web/public/atlas.json) (25 KB compressed) with `make atlas`; run it again after the documents change, as a test checks. The drawing is plain WebGL2 in [`web/lib/scene/`](web/lib/scene/), with no 3D library. It loads from the CDN, so it's alive while the API wakes.
+- **For everyone:** the parts are also a list of buttons, motion can be paused and follows the system's reduced-motion setting, and without WebGL the page works as before.
 
 **Regulations browser** (`/regulations`): both rulebooks as web pages.
 
@@ -292,7 +304,7 @@ It's a conversation: follow-ups are sent with the earlier turns, and the page sh
 
 ![The article page for Art. B5.2.2 opened from a citation: the quoted sentence is highlighted, with links to the 2027 and 2028 versions and the official PDF](docs/screenshot-article.png)
 
-**Tests.** Unit and component tests (Vitest, Testing Library) cover the event-stream parser, conversation storage, reference linking, the chat itself against a mocked API (answers, follow-ups, refusals, errors and retry, saved conversations, citation links), and the browser's text reflow, quote highlighting and URLs.
+**Tests.** Unit and component tests (Vitest, Testing Library) cover the event-stream parser, conversation storage, reference linking, the chat itself against a mocked API (answers, follow-ups, refusals, errors and retry, saved conversations, citation links), the browser's text reflow, quote highlighting and URLs, and the scene: one point per line of the rules, the car's geometry, the camera and speed over time, what is under the pointer, and label placement.
 
 End-to-end tests (Playwright, [`web/e2e/`](web/e2e/)) build the app and drive it in Chromium against a mock API ([`mock-api.mjs`](web/e2e/mock-api.mjs), the same routes and shapes with canned data), so they need no key and no index:
 
@@ -302,6 +314,7 @@ End-to-end tests (Playwright, [`web/e2e/`](web/e2e/)) build the app and drive it
 - refusals, a failed answer with Retry, and a rate limit without it;
 - browsing from the documents to an article, between its versions and neighbours; search by article number and by topic; "Ask PitWall about this article" fills in the question without sending it;
 - unknown articles and pages; no page scrolls sideways on a phone;
+- picking a part of the car, from the list and in the scene, and asking its question; the tour of the parts and pausing it; the page without WebGL;
 - every test fails on a JavaScript or console error.
 
 ```bash
@@ -391,16 +404,18 @@ src/pitwall/
   static/          the original single-page UI (/ redirects to the web app when WEB_APP_URL is set)
   api.py           FastAPI app: /ask, /ask/stream, /regulations, /health
   library.py       regulations browser: documents, contents, entries, article lookup
+  atlas.py         builds the web app's map of the rulebook from the index (make atlas)
   config.py        settings from env vars (pydantic-settings)
   limits.py        rate limiter and answer cache for the demo
   tracing.py       Langfuse wrapper
   pricing.py       per-token prices and cost estimate
 web/               Next.js app: chat (/), regulations browser (/regulations), API client, tests
+  lib/scene/       the 3D scene: car geometry, points, camera and motion, WebGL renderer
   e2e/             Playwright tests, mock API, live smoke test
 tests/             unit tests (fakes for models and Gemini); integration tests marked
 evals/             questions.jsonl, thresholds.json, results.md
 data/sources.json  pinned regulation PDFs (URLs and sha256); PDFs and index not committed
-docs/              screenshots of the live app
+docs/              roadmap, screenshots of the app
 Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 .github/workflows/ ci.yml, eval.yml, smoke.yml
 ```

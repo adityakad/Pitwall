@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { citationAnchor, formatCost, segments } from "./answerText";
+import { answer } from "@/test/fixtures";
+import { citationAnchor, formatCost, groupCitations, pagesLabel, segments } from "./answerText";
 
 describe("segments", () => {
   it("finds article references, with the year of approved changes", () => {
@@ -21,6 +22,27 @@ describe("segments", () => {
     ]);
     expect(segments("No references here.")).toEqual([{ kind: "text", text: "No references here." }]);
   });
+});
+
+it("links a clause to its article", () => {
+  const parts = segments("A penalty (Art. B1.6.2.b.i). See Art. C3.6.1.d, from 2027.");
+  expect(parts.filter((p) => p.kind === "article")).toEqual([
+    { kind: "article", text: "Art. B1.6.2.b.i", articleId: "B1.6.2", year: null },
+    { kind: "article", text: "Art. C3.6.1.d, from 2027", articleId: "C3.6.1", year: 2027 },
+  ]);
+  // a sentence that starts right after the reference is not a clause
+  expect(segments("See Art. B5.2.2. Then stop.")[1].text).toBe("Art. B5.2.2");
+});
+
+it("groups quotes by article version", () => {
+  const [now, future] = answer().citations;
+  const groups = groupCitations([now, future, { ...now, quote: "another line", page: 36 }, now]);
+  expect(groups.map((g) => [g.entry_id, g.quotes.length])).toEqual([
+    ["sporting:B5.2.2", 2],
+    ["sporting:B5.2.2@2027", 1],
+  ]);
+  expect(pagesLabel(groups[0].quotes)).toBe("pages 35 and 36");
+  expect(pagesLabel(groups[1].quotes)).toBe("page 96");
 });
 
 it("anchors are valid ids and distinguish future versions", () => {

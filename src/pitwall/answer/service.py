@@ -74,9 +74,11 @@ class Answerer:
             with span("retrieval", as_type="retriever", input={"query": query}) as obs:
                 hits = self.retriever.search(query, k=self.k)
                 obs.update(output=summarize(hits), metadata={"setup": setup})
-            emit("sources", {"passages": [passage_summary(h) for h in hits[: self.k]]})
+            passages = [passage_summary(h) for h in hits[: self.k]]
+            emit("sources", {"passages": passages})
             response = self.answer(query, hits, on_event=emit)
             response.question = question
+            response.read_entry_ids = list(dict.fromkeys(p["entry_id"] for p in passages))
             if history:
                 response.standalone_question = query
                 response.condense_usage = condense_usage

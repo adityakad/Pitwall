@@ -1,12 +1,15 @@
 // Find article references in an answer ("(Art. B5.2.2)", "(Art. B5.2.2, from 2027)") so they
 // can link to their citation cards.
 
+import type { Citation } from "./types";
+
 export type Segment =
   | { kind: "text"; text: string }
   | { kind: "article"; text: string; articleId: string; year: number | null };
 
+// The model sometimes adds the clause: "Art. B1.6.2.b.i" links to B1.6.2 as a whole.
 const REFERENCE =
-  /\bArt(?:icle)?s?\.?\s+((?:Appendix\s+)?[BC]\d+(?:\.\d+)*)(?:,\s*from\s+(\d{4}))?/g;
+  /\bArt(?:icle)?s?\.?\s+((?:Appendix\s+)?[BC]\d+(?:\.\d+)*)(?:\.[a-z]{1,4}\b)*(?:,\s*from\s+(\d{4}))?/g;
 
 export function segments(answer: string): Segment[] {
   const out: Segment[] = [];
@@ -30,6 +33,28 @@ export function segments(answer: string): Segment[] {
 export function citationAnchor(messageId: string, articleId: string, year: number | null) {
   const slug = `${articleId}${year ? `-${year}` : ""}`.replace(/[^A-Za-z0-9.-]+/g, "-");
   return `cite-${messageId}-${slug}`;
+}
+
+/** One card per article version, with all its quotes in the order they were cited. */
+export interface CitedArticle extends Omit<Citation, "quote" | "page" | "chunk_id"> {
+  quotes: { text: string; page: number }[];
+}
+
+export function groupCitations(citations: Citation[]): CitedArticle[] {
+  const groups = new Map<string, CitedArticle>();
+  for (const { quote, page, chunk_id: _, ...article } of citations) {
+    const group = groups.get(article.entry_id) ?? { ...article, quotes: [] };
+    if (!group.quotes.some((q) => q.text === quote)) group.quotes.push({ text: quote, page });
+    groups.set(article.entry_id, group);
+  }
+  return [...groups.values()];
+}
+
+/** "page 35", "pages 35 and 36" */
+export function pagesLabel(quotes: { page: number }[]): string {
+  const pages = [...new Set(quotes.map((q) => q.page))].sort((a, b) => a - b);
+  if (pages.length === 1) return `page ${pages[0]}`;
+  return `pages ${pages.slice(0, -1).join(", ")} and ${pages.at(-1)}`;
 }
 
 export function documentLabel(document: string): string {

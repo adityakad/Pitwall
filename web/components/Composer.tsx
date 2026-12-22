@@ -9,11 +9,13 @@ export function Composer({
   busy,
   followUp,
   initial = "",
+  onType,
 }: {
   onSend: (question: string) => void;
   busy: boolean;
   followUp: boolean;
   initial?: string;
+  onType?: () => void;
 }) {
   const [text, setText] = useState(initial);
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -51,9 +53,12 @@ export function Composer({
         rows={1}
         value={text}
         maxLength={MAX_CHARS}
-        placeholder={followUp ? "Ask a follow-up…" : "Ask about the 2026 F1 regulations…"}
+        placeholder={followUp ? "Ask a follow-up…" : "Ask about the rules…"}
         autoFocus={!!initial}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          onType?.();
+        }}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
             e.preventDefault();

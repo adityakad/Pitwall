@@ -1,7 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import Link from "next/link";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, checkHealth, streamAsk } from "@/lib/api";
+import { RULE_LINES } from "@/lib/atlas";
 import {
   type AssistantMessage,
   type Conversation,
@@ -14,8 +17,11 @@ import {
 } from "@/lib/conversations";
 import { AnswerView } from "./AnswerView";
 import { Composer } from "./Composer";
+import { History } from "./History";
 import { type PendingState, Progress } from "./Progress";
 import { SiteNav } from "./SiteNav";
+
+const Scene = dynamic(() => import("./Scene"), { ssr: false });
 
 export const EXAMPLES: { question: string; note?: string }[] = [
   { question: "How many drivers can a team use in a season?" },
@@ -23,7 +29,7 @@ export const EXAMPLES: { question: string; note?: string }[] = [
   { question: "What is the maximum wheelbase of the car?" },
   { question: "What happens if a driver enters a closed pit lane?" },
   { question: "How many sets of dry tyres does each driver get?" },
-  { question: "Who won the 2023 Monaco Grand Prix?", note: "not in the rules" },
+  { question: "Who won the 2023 Monaco Grand Prix?", note: "try to catch it out" },
 ];
 
 type Health = "checking" | "ok" | "waking";
@@ -38,22 +44,34 @@ export function Chat() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [health, setHealth] = useState<Health>("checking");
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [prefill, setPrefill] = useState("");
+  const [hovered, setHovered] = useState<string | null>(null); // entry id, in an answer or on the map
+  const [keys, setKeys] = useState(0); // key presses: the car's throttle
+  const [freshId, setFreshId] = useState<string | null>(null); // the answer that just arrived
+  const [hasScene, setHasScene] = useState(true);
   const endRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
-  // Stored conversations load after mount, so the server render and first paint agree.
-  useEffect(() => setConversations(load()), []);
-
-  // "Ask about this article" links open the chat with a question ready to send (?ask=...).
+  // Stored conversations load after mount, so the server render and first paint agree. The open
+  // conversation is in the URL (?c=...), so reloading, or coming back from an article, returns to
+  // it. "Ask about this article" links bring a question ready to send (?ask=...).
   useEffect(() => {
+    const stored = load();
+    setConversations(stored);
     const url = new URL(window.location.href);
+    const open = url.searchParams.get("c");
     const ask = url.searchParams.get("ask");
-    if (!ask) return;
-    setPrefill(ask.slice(0, 1000));
-    url.searchParams.delete("ask");
-    window.history.replaceState(null, "", url.pathname + url.search);
+    if (open && stored.some((c) => c.id === open)) setActiveId(open);
+    if (ask) setPrefill(ask.slice(0, 1000));
+    setUrl(open && stored.some((c) => c.id === open) ? open : null);
+  }, []);
+
+  const open = useCallback((id: string | null) => {
+    setActiveId(id);
+    setHistoryOpen(false);
+    setHovered(null);
+    setUrl(id);
   }, []);
 
   // The free API host sleeps when idle: wake it as soon as the page opens, and say so if slow.
@@ -77,10 +95,28 @@ export function Chat() {
 
   const active = conversations.find((c) => c.id === activeId) ?? null;
   const messages = active?.messages ?? [];
+  const talking = messages.length > 0;
+  const waiting = pending?.conversationId === activeId ? pending : null;
 
+  // The map follows the newest question: what the search found, then what the answer cites.
+  const newest = messages.at(-1);
+  const answered = newest?.role === "assistant" ? newest : undefined;
+  const found = useMemo(
+    () => [...new Set(waiting ? waiting.passages.map((p) => p.entry_id) : answered?.response?.read_entry_ids)],
+    [waiting, answered],
+  );
+  const cited = useMemo(
+    () => [...new Set(answered?.response?.citations.map((c) => c.entry_id))],
+    [answered],
+  );
+
+  // Follow the conversation: progress stays in view, and a new answer is read from its start.
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, pending?.stage]);
+  useEffect(() => {
+    if (freshId) document.getElementById(`message-${freshId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [freshId]);
 
   const update = useCallback((id: string, change: (c: Conversation) => Conversation) => {
     setConversations((all) => save(all.map((c) => (c.id === id ? change(c) : c))));
@@ -106,15 +142,13 @@ export function Chat() {
         messages: [...conversation.messages, userMessage, reply],
       };
       setConversations((all) => save([started, ...all.filter((c) => c.id !== started.id)]));
-      setActiveId(started.id);
-      setSidebarOpen(false);
+      open(started.id);
       setPending({
         conversationId: started.id,
         messageId: reply.id,
         stage: null,
         rewritten: null,
         passages: [],
-        followUp: history.length > 0,
       });
 
       const controller = new AbortController();
@@ -140,6 +174,7 @@ export function Chat() {
           controller.signal,
         );
         finish({ response });
+        setFreshId(reply.id);
         setHealth("ok");
       } catch (err) {
         if (controller.signal.aborted) return;
@@ -153,7 +188,7 @@ export function Chat() {
         abortRef.current = null;
       }
     },
-    [pending, update],
+    [pending, update, open],
   );
 
   function retry(messageId: string) {
@@ -167,117 +202,59 @@ export function Chat() {
 
   function startNew() {
     abortRef.current?.abort();
-    setActiveId(null);
-    setSidebarOpen(false);
+    open(null);
   }
 
   function remove(id: string) {
     if (pending?.conversationId === id) abortRef.current?.abort();
     setConversations((all) => save(all.filter((c) => c.id !== id)));
-    if (activeId === id) setActiveId(null);
+    if (activeId === id) open(null);
   }
 
   return (
-    <div className="app">
-      <aside className={sidebarOpen ? "sidebar open" : "sidebar"} aria-label="Conversations">
-        <button type="button" className="new-chat" onClick={startNew}>
-          + New question
-        </button>
-        {conversations.length > 0 ? (
-          <ul className="conversation-list">
-            {conversations.map((c) => (
-              <li key={c.id} className={c.id === activeId ? "current" : ""}>
-                <button
-                  type="button"
-                  className="conversation"
-                  onClick={() => {
-                    setActiveId(c.id);
-                    setSidebarOpen(false);
-                  }}
-                >
-                  {c.title}
-                </button>
-                <button
-                  type="button"
-                  className="delete"
-                  aria-label={`Delete "${c.title}"`}
-                  onClick={() => remove(c.id)}
-                >
-                  ×
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="sidebar-empty">Your questions are kept in this browser only.</p>
-        )}
-      </aside>
-      {sidebarOpen && (
-        <button
-          type="button"
-          className="scrim"
-          aria-label="Close conversations"
-          onClick={() => setSidebarOpen(false)}
-        />
-      )}
-
-      <main className="thread-wrap">
-        <header className="topbar">
-          <button
-            type="button"
-            className="menu"
-            aria-label="Show conversations"
-            onClick={() => setSidebarOpen(true)}
-          >
-            ☰
+    <div className={talking ? "app talking" : "app landing"}>
+      <header className="topbar">
+        <Link href="/" className="brand" onClick={startNew}>
+          Pit<span>Wall</span>
+        </Link>
+        {talking && (
+          <button type="button" className="new-question" onClick={startNew}>
+            New question
           </button>
-          <span className="brand">
-            Pit<span>Wall</span>
-          </span>
-          <span className="topbar-note">2026 FIA F1 Sporting &amp; Technical Regulations</span>
-          <SiteNav current="ask" />
-        </header>
+        )}
+        {conversations.length > 0 && (
+          <button type="button" className="history" aria-expanded={historyOpen} onClick={() => setHistoryOpen(true)}>
+            History
+          </button>
+        )}
+        <SiteNav current="ask" />
+      </header>
 
+      <main className="column">
         {health === "waking" && (
           <p className="wake" role="status">
-            Waking the server: the free host sleeps when idle, so the first answer can take up
-            to a minute.
+            Waking the server. The free host sleeps when idle, so the first answer can take up to a
+            minute.
           </p>
         )}
 
-        <div className="thread">
-          {messages.length === 0 ? (
-            <section className="empty">
-              <h1>
-                Ask the rulebook.
-                <span> Get the article, with the exact words.</span>
-              </h1>
-              <p>
-                PitWall answers from the official 2026 FIA Formula 1 Sporting and Technical
-                Regulations only. Every answer cites its articles, every quote is checked against
-                the text, and when the rules don&apos;t cover something, it says so.
-              </p>
-              <ul className="examples">
-                {EXAMPLES.map((ex) => (
-                  <li key={ex.question}>
-                    <button type="button" onClick={() => void send(ex.question, null)}>
-                      {ex.question}
-                      {ex.note && <span className="note">{ex.note}</span>}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : (
-            messages.map((m) =>
+        {talking ? (
+          <div className="thread">
+            {messages.map((m) =>
               m.role === "user" ? (
                 <div key={m.id} className="message user">
                   <p>{m.content}</p>
                 </div>
               ) : (
-                <div key={m.id} className="message assistant">
+                <div key={m.id} id={`message-${m.id}`} className="message assistant">
                   {m.response ? (
-                    <AnswerView response={m.response} messageId={m.id} />
+                    <AnswerView
+                      response={m.response}
+                      messageId={m.id}
+                      fresh={m.id === freshId}
+                      hovered={hovered}
+                      onHover={setHovered}
+                    />
                   ) : m.error ? (
                     <div className="error" role="alert">
                       <p>{m.error.detail}</p>
@@ -299,24 +276,79 @@ export function Chat() {
                   )}
                 </div>
               ),
-            )
-          )}
-          <div ref={endRef} />
-        </div>
+            )}
+            <div ref={endRef} />
+          </div>
+        ) : (
+          <section className="hero">
+            <h1>{hasScene ? "This car is made of rules." : "Ask the rulebook."}</h1>
+            <p>
+              {hasScene
+                ? `Every point is a line of the 2026 F1 regulations, all ${RULE_LINES.toLocaleString("en")} of them. `
+                : "PitWall knows the 2026 F1 Sporting and Technical Regulations. "}
+              Ask a question and PitWall finds the lines that answer it, quotes them word for word, and
+              tells you when the rules don&apos;t say.
+            </p>
+          </section>
+        )}
 
         <div className="composer-wrap">
           <Composer
             key={prefill}
             initial={prefill}
             busy={!!pending}
-            followUp={messages.length > 0}
+            followUp={talking}
             onSend={(q) => void send(q, active)}
+            onType={() => setKeys((n) => n + 1)}
           />
-          <p className="disclaimer">
-            Not affiliated with the FIA. Check the official documents before relying on an answer.
-          </p>
         </div>
+
+        {!talking && (
+          <ul className="examples" aria-label="Examples">
+            {EXAMPLES.map((ex) => (
+              <li key={ex.question}>
+                <button type="button" onClick={() => void send(ex.question, null)}>
+                  {ex.question}
+                  {ex.note && <span className="note"> ({ex.note})</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="disclaimer">
+          Not affiliated with the FIA. Check the official documents before relying on an answer.
+        </p>
       </main>
+
+      {hasScene && (
+        <Scene
+          mode={talking ? "map" : "car"}
+          searching={!!waiting && waiting.passages.length === 0}
+          settled={talking && !waiting}
+          found={found}
+          cited={cited}
+          hovered={hovered}
+          throttle={keys}
+          onHover={setHovered}
+          onAsk={(q) => void send(q, null)}
+          onUnavailable={() => setHasScene(false)}
+        />
+      )}
+
+      {historyOpen && (
+        <History
+          conversations={conversations}
+          activeId={activeId}
+          onOpen={open}
+          onDelete={remove}
+          onClose={() => setHistoryOpen(false)}
+        />
+      )}
     </div>
   );
+}
+
+function setUrl(conversationId: string | null) {
+  const query = conversationId ? `?c=${encodeURIComponent(conversationId)}` : "";
+  window.history.replaceState(null, "", window.location.pathname + query);
 }

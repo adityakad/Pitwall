@@ -62,6 +62,10 @@ class AskResponse(BaseModel):
     )
     citations: list[Citation] = Field(default_factory=list)
     cited_article_ids: list[str] = Field(default_factory=list)
+    read_entry_ids: list[str] = Field(
+        default_factory=list,
+        description="Entries whose text the model was given, best match first (cited or not).",
+    )
     retrieval_setup: str
     usage: Usage | None = None
     latency_ms: float | None = None

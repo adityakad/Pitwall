@@ -18,6 +18,9 @@ export default defineConfig({
     baseURL: deployed ?? `http://localhost:${APP_PORT}`,
     trace: "off",
     screenshot: "only-on-failure",
+    // CI machines have no GPU: draw the 3D scene in software, and only when it changes
+    launchOptions: { args: ["--enable-unsafe-swiftshader"] },
+    contextOptions: { reducedMotion: "reduce" },
   },
   projects: [
     deployed

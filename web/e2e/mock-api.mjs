@@ -115,6 +115,7 @@ function answer(question, history) {
       ? [citation(S.b522f, FUTURE_QUOTE)]
       : [citation(S.b522, RACE_QUOTE), citation(S.b522f, FUTURE_QUOTE)],
     cited_article_ids: ["B5.2.2"],
+    read_entry_ids: [S.b522.id, S.b522f.id],
     retrieval_setup: "hybrid",
     usage: { model: "gemini-3.5-flash-lite", input_tokens: 1825, output_tokens: 227, cost_usd: 0.001115 },
     latency_ms: 1234.5,

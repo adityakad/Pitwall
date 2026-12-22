@@ -201,6 +201,7 @@ def test_stream_sends_progress_then_the_answer(with_answerer):
     assert answer["cited_article_ids"] == ["B1.7.1"]
     assert answer["citations"][0]["entry_id"] == "sporting:B1.7.1"
     assert events[3][1]["passages"][0]["article_id"] == "B1.7.1"
+    assert answer["read_entry_ids"] == ["sporting:B1.7.1"]
 
 
 def test_stream_serves_cached_answer_as_one_event(with_answerer):
@@ -211,6 +212,7 @@ def test_stream_serves_cached_answer_as_one_event(with_answerer):
     events = parse_sse(client.post("/ask/stream", json=question).text)
     assert [e for e, _ in events] == ["answer"]
     assert events[0][1]["cached"] is True
+    assert events[0][1]["read_entry_ids"] == ["sporting:B1.7.1"]  # no `sources` event to say so
     assert len(gen.prompts) == 1
 
 

@@ -35,6 +35,7 @@ export interface AskResponse {
   refusal_reason: RefusalReason | null;
   citations: Citation[];
   cited_article_ids: string[];
+  read_entry_ids?: string[]; // what the model was given; absent in answers saved before Dec 2026
   retrieval_setup: string;
   usage: Usage | null;
   latency_ms: number | null;

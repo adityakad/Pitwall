@@ -33,6 +33,7 @@ export function answer(overrides: Partial<AskResponse> = {}): AskResponse {
       },
     ],
     cited_article_ids: ["B5.2.2"],
+    read_entry_ids: ["sporting:B5.2.2", "sporting:B5.2.1", "sporting:B5.2.2@2027"],
     retrieval_setup: "hybrid",
     usage: { model: "gemini-3.5-flash-lite", input_tokens: 1825, output_tokens: 227, cost_usd: 0.001115 },
     latency_ms: 3743.5,

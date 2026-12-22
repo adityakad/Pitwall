@@ -1,35 +1,46 @@
 import Link from "next/link";
-import { citationAnchor, documentLabel } from "@/lib/answerText";
+import { type CitedArticle, citationAnchor, documentLabel, pagesLabel } from "@/lib/answerText";
 import { entryHref } from "@/lib/regulations";
-import type { Citation } from "@/lib/types";
 
 export function CitationCard({
-  citation,
+  article,
   messageId,
-  anchor,
+  hovered,
+  onHover,
 }: {
-  citation: Citation;
+  article: CitedArticle;
   messageId: string;
-  anchor: boolean; // the first card for this article carries the id that references jump to
+  hovered: boolean; // pointed at on the map
+  onHover: (entryId: string | null) => void;
 }) {
-  const id = anchor
-    ? citationAnchor(messageId, citation.article_id, citation.applies_from)
-    : undefined;
   return (
-    <li className="citation" id={id} tabIndex={-1}>
+    <li
+      className={hovered ? "citation hovered" : "citation"}
+      id={citationAnchor(messageId, article.article_id, article.applies_from)}
+      tabIndex={-1}
+      onPointerEnter={() => onHover(article.entry_id)}
+      onPointerLeave={() => onHover(null)}
+    >
       <div className="citation-head">
-        <span className="article-id">Art. {citation.article_id}</span>
-        {citation.title && <span className="citation-title">{citation.title}</span>}
-        {citation.applies_from && (
+        <span className="article-id">Art. {article.article_id}</span>
+        {article.title && <span className="citation-title">{article.title}</span>}
+        {article.applies_from && (
           <span className="badge future" title="Approved change, not yet in force">
-            From {citation.applies_from}
+            From {article.applies_from}
           </span>
         )}
       </div>
-      <blockquote className="quote">{citation.quote}</blockquote>
+      {article.quotes.map(({ text }) => (
+        <blockquote key={text} className="quote">
+          <span>{text}</span>
+        </blockquote>
+      ))}
       <div className="citation-meta">
-        {documentLabel(citation.document)} · page {citation.page} ·{" "}
-        <Link href={entryHref(citation.entry_id, citation.quote)}>Read the full article</Link>
+        <span className="verified">Checked word for word</span>
+        <span>
+          {documentLabel(article.document)}, {pagesLabel(article.quotes)}
+        </span>
+        <Link href={entryHref(article.entry_id, article.quotes[0].text)}>Read the full article</Link>
       </div>
     </li>
   );
