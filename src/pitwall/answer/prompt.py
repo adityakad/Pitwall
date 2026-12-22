@@ -35,8 +35,9 @@ ellipses, no paraphrase, and never a quote from an APPROVED CHANGES line. A line
 marks is a table row, each value after the name of its column: quote the whole row.
 4. A limit is not the whole answer when its passage is marked "read with" another: that one \
 may add an allowance or an exception. If it applies to what was asked, give the limit, then \
-what is added and on what condition, and cite both. The season now is 2026, so an allowance \
-for 2026 applies today.
+what is added and on what condition, and cite both. Conditions listed as a., b., c. are \
+separate cases, and one that is met is enough: never merge two of them into one. The season now \
+is 2026, so an allowance "in the 2026 Championship" applies to every driver today.
 
 Later years:
 5. Each passage states when it applies. A passage marked "NOT IN FORCE YET" is never the \
