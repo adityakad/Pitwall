@@ -81,7 +81,7 @@ def get_cache() -> AnswerCache:
 def build_answerer(settings: Settings, tracer: Tracer | None = None) -> Answerer:
     from pitwall.answer.condense import GeminiCondenser
     from pitwall.answer.context import Context
-    from pitwall.answer.generator import GeminiGenerator
+    from pitwall.answer.generator import FallbackGenerator, GeminiGenerator
     from pitwall.answer.service import make_answerer
     from pitwall.retrieval import RetrievalComponents
 
@@ -94,12 +94,16 @@ def build_answerer(settings: Settings, tracer: Tracer | None = None) -> Answerer
     except (FileNotFoundError, RuntimeError) as exc:
         raise NotConfiguredError(str(exc)) from exc
     key = settings.gemini_api_key.get_secret_value()
-    generator = GeminiGenerator(
-        key,
-        settings.gemini_model,
-        settings.gemini_thinking_budget,
-        settings.gemini_max_output_tokens,
-    )
+    second = settings.gemini_fallback_model
+    options = (settings.gemini_thinking_budget, settings.gemini_max_output_tokens)
+    if second and second != settings.gemini_model:
+        # Fewer retries on the first model: the second is quicker than waiting.
+        generator = FallbackGenerator(
+            GeminiGenerator(key, settings.gemini_model, *options, attempts=2),
+            GeminiGenerator(key, second, *options),
+        )
+    else:
+        generator = GeminiGenerator(key, settings.gemini_model, *options)
     condenser = GeminiCondenser(key, settings.condense_model)
     return make_answerer(retriever, generator, settings, tracer, condenser, context)
 

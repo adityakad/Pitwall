@@ -1,19 +1,29 @@
 """LLM call behind a small protocol, so the answering logic is testable without the API."""
 
+import logging
+import time
+from collections.abc import Callable
 from typing import Protocol
 
 from pydantic import BaseModel
 
 from pitwall.answer.models import LLMAnswer, Usage
 
+logger = logging.getLogger("pitwall")
+
 # Per attempt. A normal answer takes 1-3 seconds; without a limit, a request that Gemini never
 # answers would hang forever.
-TIMEOUT_MS = 45_000
+TIMEOUT_MS = 30_000
 
 
 def is_quota_error(exc: Exception) -> bool:
     """Gemini rate limit or quota exhaustion (HTTP 429 RESOURCE_EXHAUSTED), after retries."""
     return "RESOURCE_EXHAUSTED" in str(exc) or getattr(exc, "code", None) == 429
+
+
+def is_overload(exc: Exception) -> bool:
+    """The model can't answer right now: "high demand", an internal error or no reply in time."""
+    return getattr(exc, "code", None) in (500, 503, 504) or "Timeout" in type(exc).__name__
 
 
 class Generation(BaseModel):
@@ -36,6 +46,7 @@ class GeminiJSON:
         model: str,
         thinking_budget: int | None = None,
         max_output_tokens: int = 4096,
+        attempts: int = 4,
     ) -> None:
         from google import genai
         from google.genai import types
@@ -43,7 +54,10 @@ class GeminiJSON:
         self.model = model
         # Retry rate limits and "high demand" overloads, which free-tier models hit often.
         retry = types.HttpRetryOptions(
-            attempts=4, initial_delay=1.0, max_delay=8.0, http_status_codes=[429, 500, 503]
+            attempts=attempts,
+            initial_delay=1.0,
+            max_delay=8.0,
+            http_status_codes=[429, 500, 503, 504],
         )
         options = types.HttpOptions(retry_options=retry, timeout=TIMEOUT_MS)
         self._client = genai.Client(api_key=api_key, http_options=options)
@@ -87,10 +101,47 @@ class GeminiGenerator:
         model: str,
         thinking_budget: int | None = None,
         max_output_tokens: int = 4096,
+        attempts: int = 4,
     ) -> None:
         self.model = model
-        self._call = GeminiJSON(api_key, model, thinking_budget, max_output_tokens)
+        self._call = GeminiJSON(api_key, model, thinking_budget, max_output_tokens, attempts)
 
     def generate(self, system: str, prompt: str) -> Generation:
         answer, usage = self._call(system, prompt, LLMAnswer)
         return Generation(answer=answer, usage=usage)
+
+
+class FallbackGenerator:
+    """Answers with the first model, or with the second while the first is out of quota or
+    overloaded. Free quotas are per model, so the second still has its own. The answer's `usage`
+    names the model that wrote it."""
+
+    QUOTA_REST = 600.0  # seconds before trying the first model again
+    OVERLOAD_REST = 60.0
+
+    def __init__(
+        self, first: Generator, second: Generator, clock: Callable[[], float] = time.monotonic
+    ) -> None:
+        self.model = first.model
+        self._first, self._second, self._clock = first, second, clock
+        self._first_rests_until = float("-inf")
+
+    def generate(self, system: str, prompt: str) -> Generation:
+        if self._clock() >= self._first_rests_until:
+            try:
+                return self._first.generate(system, prompt)
+            except Exception as exc:
+                if is_quota_error(exc):
+                    rest = self.QUOTA_REST
+                elif is_overload(exc):
+                    rest = self.OVERLOAD_REST
+                else:
+                    raise
+                self._first_rests_until = self._clock() + rest
+                logger.warning(
+                    "%s unavailable (%s), using %s",
+                    self._first.model,
+                    "quota" if rest == self.QUOTA_REST else "overload",
+                    self._second.model,
+                )
+        return self._second.generate(system, prompt)

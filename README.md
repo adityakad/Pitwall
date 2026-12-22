@@ -190,6 +190,8 @@ Citations whose quote isn't in the cited passage are dropped even when others su
 
 **Quote repair.** Models sometimes miscopy a long quote by a single word (seen live: "must use at / at least" where the PDF wraps "must use at / least"). That refused a correctly grounded answer in 4 of the 12 attempts observed on that question. If a quote of 8+ words differs from a window of its passage by at most one word per 20, and no changed word contains a digit, the citation is kept with the **passage's own text** swapped in. A changed number is never repaired, because in regulations the number is the rule. Repairs are counted in the `verify` span.
 
+**Lists.** A long list is often quoted by the start of each item: "no more than: a. 3 engines (ICE) b. 3 turbochargers (TC)". That is accepted when every part is word for word and in order, and is shown with "…" wherever text was left out. Quotes that fail are returned as `dropped_quotes`, so the evals show what was thrown away.
+
 ### API
 
 | Endpoint | What it returns |
@@ -244,7 +246,7 @@ The deployed setup (`hybrid`; answers: `gemini-3.5-flash-lite`, judge: `gemini-3
 | in everyday words | before | 64% (18 / 28) | 54% (15 / 28) | | | 3 of 4 | not counted |
 | | **now** | **93.3%** | **93.3%** | **96.7%** | **96.6%** | **4 of 4** | **0** |
 
-- **What "now" measured.** This run, on 22 December 2026, came just before the last fixes, which were made for the misses it found (`s051`, `t082`, `e005`, `e010`, `e016`). The free quota for the day ran out before the final version could answer all 135 questions again. Its search scores are complete (below), and CI has tested its answers on the 25-question subset.
+- **What "now" measured.** This run, on 22 December 2026, came just before the last fixes, which were made for the misses it found (`s051`, `t082`, `e005`, `e010`, `e016`). The free quota for the day ran out before the final version could answer all 135 questions again. Its search scores are complete (below); its answers are still to be scored in full.
 - One question of the 135 failed with a Gemini overload and isn't counted.
 - The judge became stricter about later years in between, so the two faithfulness figures aren't measured in quite the same way.
 - An answer now costs an estimated $1.32 per 1,000 instead of $0.84, because the model reads more: related articles, table headings and the changes.
@@ -420,7 +422,8 @@ A public demo shares one free Gemini quota, so `/ask` has guards (in memory, per
 | Answer cache | 256 questions, case and whitespace ignored | repeat questions cost nothing (`"cached": true`) |
 | Per client | 5 a minute, 50 a day | 429 with a message |
 | Whole service | 300 a day | 429 with a message |
-| Gemini quota used up anyway | | 503 with a message |
+| Second model | `gemini-3.1-flash-lite`, on its own free quota | answers while the first is out of quota or overloaded; each answer names the model that wrote it |
+| Both quotas used up | | 503 with a message |
 
 The API also serves its original single page at `/`: plain HTML, CSS and JavaScript in [`static/`](src/pitwall/static/), with no build step and nothing loaded from a CDN. Set `WEB_APP_URL` to redirect it to the web app instead.
 
@@ -441,7 +444,7 @@ All variables are read from the environment (or `.env`) and documented in [`.env
 | Variable | Needed for |
 |---|---|
 | `GEMINI_API_KEY` | answer generation and the LLM judge (**required**) |
-| `GEMINI_MODEL`, `JUDGE_MODEL`, `CONDENSE_MODEL`, `GEMINI_MAX_OUTPUT_TOKENS`, `GEMINI_THINKING_BUDGET` | model choice (defaults `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite` for the judge and follow-up rewrites) |
+| `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `JUDGE_MODEL`, `CONDENSE_MODEL`, `GEMINI_MAX_OUTPUT_TOKENS`, `GEMINI_THINKING_BUDGET` | model choice (defaults `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite` for the fallback, the judge and follow-up rewrites) |
 | `RETRIEVAL_SETUP`, `RETRIEVAL_CANDIDATES`, `RERANK_CANDIDATES`, `ANSWER_K`, `REFUSAL_MIN_SCORE` | retrieval (defaults `hybrid`, 100, 30, 6, -8) |
 | `EMBEDDING_MODEL`, `RERANKER_MODEL`, `MODEL_CACHE_DIR` | local models |
 | `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_PATH`, `QDRANT_COLLECTION` | Qdrant server / Cloud (unset = embedded on disk) |
@@ -486,7 +489,7 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 - **Free hosting sleeps.** Render's free plan stops the service after 15 idle minutes, so the first question after that waits for a cold start (the page says so after a few seconds). The memory figures above come from local tests of the same image under a 512 MB limit.
 - **Unknown article pages return HTTP 200.** They say "Not in the regulations" and tell search engines not to index them, but the loading message (shown while a sleeping API wakes) starts the response before the page knows the article is missing. Other unknown pages return 404.
 - **The demo's limits are best-effort.** They live in memory, reset on restart and assume one instance. Client IPs come from proxy headers, which can be spoofed; the daily cap is what actually protects the quota.
-- **Gemini free-tier quota.** `gemini-3.5-flash` allows just 20 requests per day, so answers use `gemini-3.5-flash-lite` and the judge `gemini-3.1-flash-lite`; each model has its own daily quota. Each allows 500 requests a day. A full eval of all setups is about 1,000 calls and doesn't fit in one day's quota; the runner stops on a daily-quota error and resumes on the next run. Many CI eval runs in one day can also exhaust it; re-run the next day.
+- **Gemini free-tier quota.** `gemini-3.5-flash` allows just 20 requests per day, so answers use `gemini-3.5-flash-lite` and the judge `gemini-3.1-flash-lite`; each model has its own daily quota. Each allows 500 requests a day. A full eval of all setups is about 1,000 calls and doesn't fit in one day's quota; the runner stops on a daily-quota error and resumes on the next run. The live app, CI and local evals share these quotas when their keys come from the same Google project: a big eval can use up the live app's day (it did once, which is why there is a second model), and a CI eval can fail for lack of quota. Keys from separate projects avoid both.
 
 **Extracting the regulations**
 

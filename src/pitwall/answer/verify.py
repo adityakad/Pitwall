@@ -50,6 +50,27 @@ def quote_in_text(quote: str, text: str) -> bool:
     return True
 
 
+_NEXT_ITEM = re.compile(r"\s+(?=(?:[a-z]|[ivx]{2,4})[.)]\s)")
+
+
+def list_quote(quote: str, text: str) -> str | None:
+    """A list quoted by the start of its items ("no more than: a. 3 engines b. 3 turbochargers"):
+    the quote with "…" wherever text was left out. None if any part isn't word for word."""
+    haystack, pos, out = normalise(text), 0, ""
+    parts = _NEXT_ITEM.split(quote.strip(" \"'"))
+    if len(parts) < 2:
+        return None
+    for part in parts:
+        needle = normalise(part).rstrip(" ,;:")
+        found = haystack.find(needle, pos)
+        if found < 0 or len(needle) < 5:
+            return None
+        gap = haystack[pos:found].strip(" ,;:.") if out else ""
+        out += (" … " if gap else " ") + part.strip() if out else part.strip()
+        pos = found + len(needle)
+    return out
+
+
 def table_row(quote: str, text: str) -> tuple[list[str], str] | None:
     """(column headings, whole row) if the quote comes from one row of a table: a value means
     nothing without its row and column names. Also matches the row as the model was shown it,

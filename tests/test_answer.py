@@ -5,7 +5,13 @@ from pitwall.answer import Answerer
 from pitwall.answer.generator import Generation
 from pitwall.answer.models import LLMAnswer, LLMCitation, Usage
 from pitwall.answer.prompt import build_prompt
-from pitwall.answer.verify import normalise, quote_in_text, repair_quote, table_row
+from pitwall.answer.verify import (
+    list_quote,
+    normalise,
+    quote_in_text,
+    repair_quote,
+    table_row,
+)
 from pitwall.retrieval.base import RetrievedChunk
 
 BY_ID = {c.chunk_id: c for c in CORPUS}
@@ -85,6 +91,35 @@ def test_normalise_unifies_dashes_and_spaces():
     assert normalise(raw) == "1600cc (+0-10cc) max"
 
 
+LIMITS = """B8.2.2 Each driver may use no more than:
+a. 3 engines (ICE): an engine will be considered to be all the components listed.
+b. 3 turbochargers (TC): a turbocharger will be considered to be all the components listed.
+c. 2 MGU-K."""
+
+
+def test_list_quoted_by_its_items_shows_what_was_left_out():
+    # Seen in the evals: the right limits, and the quote behind them thrown away.
+    quote = (
+        "Each driver may use no more than: a. 3 engines (ICE) b. 3 turbochargers (TC) c. 2 MGU-K"
+    )
+    shown = quote.replace(" b.", " … b.").replace(" c.", " … c.")
+    assert list_quote(quote, LIMITS) == shown
+    assert quote_in_text(list_quote(quote, LIMITS), LIMITS)
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "Each driver may use no more than: a. 4 engines (ICE) b. 3 turbochargers (TC)",  # number
+        "Each driver may use no more than: b. 3 turbochargers (TC) a. 3 engines (ICE)",  # order
+        "Each driver may use at least: a. 3 engines (ICE) b. 3 turbochargers (TC)",  # wording
+        "Each driver may use no more than 3 turbochargers (TC)",  # not quoted as a list
+    ],
+)
+def test_list_quote_with_anything_changed_is_rejected(quote):
+    assert list_quote(quote, LIMITS) is None
+
+
 def test_compound_word_cut_by_a_line_break_still_matches():
     # Seen in the evals: a correct quote from Art. C16.4.3 was refused.
     text = "Two samples must be submitted to the FIA-\nnominated laboratory for analysis."
@@ -122,6 +157,63 @@ def test_gemini_requests_give_up_instead_of_hanging():
     options = GeminiJSON("no-key", "some-model")._client._api_client._http_options
     assert options.timeout == TIMEOUT_MS <= 60_000
     assert options.retry_options.attempts > 1
+
+
+class Failing:
+    model = "first"
+
+    def __init__(self, *errors):
+        self.errors, self.calls = list(errors), 0
+
+    def generate(self, system, prompt):
+        self.calls += 1
+        if error := self.errors.pop(0):
+            raise error
+        return Generation(answer=llm(), usage=Usage(model="first"))
+
+
+class GeminiError(Exception):
+    def __init__(self, code):
+        super().__init__(code)
+        self.code = code
+
+
+def fallback(*errors):
+    from pitwall.answer.generator import FallbackGenerator
+
+    now = [0.0]
+    second = ScriptedGenerator(llm())
+    second.model = "second"
+    first = Failing(*errors)
+    return FallbackGenerator(first, second, clock=lambda: now[0]), first, now
+
+
+def test_second_model_answers_while_the_first_is_out_of_quota():
+    gen, first, now = fallback(GeminiError(429), None)
+    assert gen.model == "first"
+    assert gen.generate("s", "p").usage.model == "second"
+    now[0] = 599
+    gen.generate("s", "p")
+    assert first.calls == 1  # not asked again: every try would only cost the visitor time
+    now[0] = 601
+    assert gen.generate("s", "p").usage.model == "first"
+
+
+def test_second_model_answers_when_the_first_is_overloaded_or_silent():
+    class ReadTimeout(Exception):
+        pass
+
+    for error in (GeminiError(503), ReadTimeout()):
+        gen, _, now = fallback(error, None)
+        assert gen.generate("s", "p").usage.model == "second"
+        now[0] = 61
+        assert gen.generate("s", "p").usage.model == "first"
+
+
+def test_other_errors_are_not_hidden_by_the_second_model():
+    gen, _, _ = fallback(GeminiError(400))
+    with pytest.raises(GeminiError):
+        gen.generate("s", "p")
 
 
 def test_duplicate_citations_collapse():

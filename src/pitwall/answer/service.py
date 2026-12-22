@@ -14,7 +14,7 @@ from pitwall.answer.context import (
 from pitwall.answer.generator import Generation, Generator
 from pitwall.answer.models import AskResponse, Citation, Turn, Usage
 from pitwall.answer.prompt import SYSTEM, build_prompt
-from pitwall.answer.verify import quote_in_text, repair_quote, table_row
+from pitwall.answer.verify import list_quote, quote_in_text, repair_quote, table_row
 from pitwall.ingest.models import Chunk
 from pitwall.library import entry_id, family
 from pitwall.pricing import estimate_cost
@@ -211,6 +211,7 @@ class Answerer:
             cost = estimate_cost(usage.model, usage.input_tokens, usage.output_tokens, self.prices)
             usage.cost_usd = cost.total if cost else None
             obs.update(
+                model=usage.model,  # the second model's name when it stood in
                 output=generation.answer.model_dump(),
                 usage_details={"input": usage.input_tokens, "output": usage.output_tokens},
                 cost_details=cost.model_dump() if cost else None,
@@ -295,6 +296,8 @@ def verified_citations(
             heading, quote = row
         elif quote_in_text(cite.quote, chunk.text):
             quote = cite.quote.strip()
+        elif listed := list_quote(cite.quote, chunk.text):
+            quote = listed
         elif repaired := repair_quote(cite.quote, chunk.text):
             quote = repaired  # near-miss copy: use the passage's own words
         else:

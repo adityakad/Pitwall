@@ -75,7 +75,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 1. Build the example and car-part answers at deploy time, checked by the same quote verification, so they are instant and use no quota.
 2. Bound the limiter's memory, with a test that floods it.
-3. Fall back to a second free model when the first is busy, and say so in the answer.
+3. ~~Fall back to a second free model when the first is busy, and say so in the answer.~~ Done early: phase 2's evals used up the live app's quota for the day.
 4. Let the CI eval retry a question that failed for reasons outside the app.
 5. Turn on Langfuse (needs two keys on Render) and watch real questions for gaps.
 

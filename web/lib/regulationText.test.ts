@@ -112,3 +112,13 @@ it("finds a quote whether or not it kept the break", () => {
     expect(text.slice(start, end)).toBe("the FIA-nominated laboratory");
   }
 });
+
+it("marks each part of a quote that leaves text out", () => {
+  const list = ["No more than:", "a. 3 engines (ICE): an engine is all of it.", "b. 2 MGU-K units."];
+  const marked = highlight(list, "No more than: a. 3 engines (ICE) … b. 2 MGU-K units.")
+    .flat()
+    .filter((piece) => piece.marked)
+    .map((piece) => piece.text);
+  expect(marked).toEqual(["No more than:", "a. 3 engines (ICE)", "b. 2 MGU-K units."]);
+  expect(highlight(list, undefined).flat().some((piece) => piece.marked)).toBe(false);
+});

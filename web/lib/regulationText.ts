@@ -109,19 +109,27 @@ export interface Piece {
 /** Paragraphs split into plain and highlighted pieces for one quote, matched across paragraphs. */
 export function highlight(paragraphs: string[], quote: string | undefined): Piece[][] {
   const joined = paragraphs.join("\n");
-  const range = quote ? findQuote(joined, quote) : null;
+  // "…" in a quote stands for text left out: each part is marked on its own
+  const ranges = (quote ?? "")
+    .split(/\s*(?:…|\.\.\.)\s*/)
+    .map((part) => findQuote(joined, part))
+    .filter((range) => range !== null)
+    .sort((x, y) => x[0] - y[0]);
   let offset = 0;
   return paragraphs.map((p) => {
     const start = offset;
     const end = offset + p.length;
     offset = end + 1;
-    if (!range || range[1] <= start || range[0] >= end) return [{ text: p, marked: false }];
-    const a = Math.max(range[0], start) - start;
-    const b = Math.min(range[1], end) - start;
-    return [
-      { text: p.slice(0, a), marked: false },
-      { text: p.slice(a, b), marked: true },
-      { text: p.slice(b), marked: false },
-    ].filter((piece) => piece.text);
+    const pieces: Piece[] = [];
+    let at = 0;
+    for (const [from, to] of ranges) {
+      const a = Math.max(from - start, at);
+      const b = Math.min(to - start, p.length);
+      if (from >= end || b <= a) continue;
+      pieces.push({ text: p.slice(at, a), marked: false }, { text: p.slice(a, b), marked: true });
+      at = b;
+    }
+    pieces.push({ text: p.slice(at), marked: false });
+    return pieces.filter((piece) => piece.text);
   });
 }

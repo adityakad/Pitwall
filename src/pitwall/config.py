@@ -35,6 +35,8 @@ class Settings(BaseSettings):
     # Generation (milestone 4)
     gemini_api_key: SecretStr | None = None
     gemini_model: str = "gemini-3.5-flash-lite"
+    # Answers while gemini_model is out of quota or overloaded; quotas are per model. Empty = off.
+    gemini_fallback_model: str = "gemini-3.1-flash-lite"
     gemini_thinking_budget: int | None = None  # e.g. 0 to turn thinking off on Flash models
     gemini_max_output_tokens: int = 4096  # includes thinking tokens
     answer_k: int = 6  # passages given to the LLM
