@@ -3,9 +3,12 @@ import pytest
 from pitwall.ingest.chunker import (
     body_start,
     chunk_pages,
+    join_parts,
     looks_like_article_start,
     plausible_next,
+    spell_out_tables,
     strip_page_header,
+    without_table_marks,
 )
 from pitwall.ingest.models import DocumentInfo, Page
 
@@ -227,7 +230,70 @@ def test_future_changes_get_applies_from_and_distinct_ids():
         "Changes for 2027",
     ]
     assert chunks["sporting:B2.5.2@2028"].applies_from == 2028
-    assert chunks["sporting:Appendix B1@2028"].applies_from == 2028
+    assert chunks["sporting:Appendix B1@2028:current-car"].applies_from == 2028
+
+
+def test_year_without_changes_adds_nothing_to_the_article_before_it():
+    chunks = chunks_of(
+        "ARTICLE B2: FORMAT\nB2.5 Race\nB2.5.2 Race distance is 305km.\n"
+        "APPENDIX B5: APPROVED CHANGES TO SECTION B FOR SUBSEQUENT YEARS\n"
+        "Changes for 2028\nARTICLE B2: FORMAT\nB2.5.2 Race distance is 280km.\n"
+        "Changes for 2029\n• None\n"
+    )
+    assert by_id(chunks)["sporting:B2.5.2@2028"].text == "B2.5.2 Race distance is 280km."
+
+
+# --- tables ----------------------------------------------------------------------------
+
+TABLE = """| Tyre | Normal | Sprint |
+|---|---|---|
+| Hard | 2 | 2 |
+| Soft | 8 | 6 |"""
+TYRES = "ARTICLE B6: TYRES\nB6.2 Allocation\nB6.2.1 Sets for each driver:\n"
+
+
+def test_table_stays_with_its_article_and_repeated_headings_are_dropped():
+    more = "| Tyre | Normal | Sprint |\n|---|---|---|\n| Inters | 5 | 6 |\nB6.2.2 Next.\n"
+    chunks = by_id(chunks_of(f"{TYRES}{TABLE}\n", more))
+    assert set(chunks) == {"sporting:B6.2.1", "sporting:B6.2.2"}
+    text = chunks["sporting:B6.2.1"].text
+    assert text.endswith(f"{TABLE}\n| Inters | 5 | 6 |")
+
+
+def test_article_ids_inside_a_table_do_not_start_articles():
+    rows = "| Test | Article |\n|---|---|\n| Roll hoop | B6.2.2 |\n| B6.3.1 | see there |\n"
+    ids = {c.article_id for c in chunks_of(f"{TYRES}{rows}")}
+    assert "B6.2.2" not in ids
+
+
+def test_long_table_repeats_its_headings_in_every_part_and_joins_back():
+    rows = "\n".join(f"| Item {i} | {'word ' * 8}| yes |" for i in range(12))
+    table = f"| Name | Description | Allowed |\n|---|---|---|\n{rows}"
+    chunks = chunks_of(f"{TYRES}{table}\n", max_chars=400)
+    assert len(chunks) > 1
+    assert all("| Name | Description | Allowed |\n|---|---|---|" in c.text for c in chunks)
+    whole = join_parts([c.text for c in chunks])
+    assert whole.count("| Name |") == 1 and whole.count("| Item ") == 12
+
+
+def test_spell_out_tables_puts_names_beside_values():
+    assert spell_out_tables(f"Sets:\n{TABLE}\nEnd.").split("\n") == [
+        "Sets:",
+        "| Tyre: Hard | Normal: 2 | Sprint: 2 |",
+        "| Tyre: Soft | Normal: 8 | Sprint: 6 |",
+        "End.",
+    ]
+
+
+def test_previews_show_tables_without_marks():
+    assert without_table_marks(TABLE) == "Tyre, Normal, Sprint\nHard, 2, 2\nSoft, 8, 6"
+
+
+def test_gaps_left_by_struck_out_words_are_closed():
+    [chunk] = chunks_of(
+        "ARTICLE B1: ORG\nB1.1 General\nB1.1.1 During any LTCS , as in Article B1. 2.3 .\n"
+    )
+    assert chunk.text == "B1.1.1 During any LTCS, as in Article B1.2.3."
 
 
 def test_other_appendix_is_one_chunk_by_size():

@@ -39,8 +39,16 @@ def index_text(chunk: Chunk) -> str:
     """Text that BM25, the embedder and the reranker see: headings give context to short clauses."""
     head = " > ".join(chunk.heading_path)
     title = f"{chunk.article_id} {chunk.title}" if chunk.title else chunk.article_id
-    future = f"(Approved change applying from {chunk.applies_from})\n" if chunk.applies_from else ""
-    return f"{head}\n{title}\n{future}{chunk.text}" if head else f"{title}\n{future}{chunk.text}"
+    return "\n".join(filter(None, (head, title, _seasons(chunk), chunk.text)))
+
+
+def _seasons(chunk: Chunk) -> str:
+    """Later years this text applies in, so a question about 2028 can find it."""
+    if chunk.applies_from:
+        only = " only" if chunk.applies_until == chunk.applies_from else ""
+        return f"(Approved change applying from {chunk.applies_from}{only})"
+    again = [c.year for c in chunk.changes if c.kind == "restored"]
+    return f"(Applies again from {again[0]})" if again else ""
 
 
 def load_chunks(path: Path) -> list[Chunk]:

@@ -1,0 +1,173 @@
+"""What the model reads besides the search results, and the checks on what it says about them."""
+
+from fakes import make_chunk
+from pitwall.answer.context import (
+    Context,
+    check_references,
+    drop_unbacked_changes,
+    name_versions,
+    unbacked_years,
+)
+from pitwall.answer.prompt import build_prompt
+from pitwall.ingest.changes import mark_changes
+from pitwall.retrieval.base import RetrievedChunk
+
+
+def version(article_id: str, text: str, year: int | None = None):
+    chunk_id = f"sporting:{article_id}" + (f"@{year}" if year else "")
+    return make_chunk(article_id, text, "Limits", chunk_id=chunk_id, applies_from=year)
+
+
+CHUNKS = mark_changes(
+    [
+        version("B8.2.1", "B8.2.1 Power Units are sealed."),
+        version("B8.2.2", "B8.2.2 Each driver may use no more than 2 MGU-K units."),
+        version("B8.2.3", "B8.2.3 One additional unit of those listed in Article B8.2.2, in 2026."),
+        version("B2.5.2", "B2.5.2 The Race distance is 305km."),
+        version("B2.5.2", "B2.5.2 The Race distance is 290km.", 2027),
+        version("B2.5.2", "B2.5.2 The Race distance is 305km.", 2028),
+    ]
+)
+BY_ID = {c.chunk_id.removeprefix("sporting:"): c for c in CHUNKS}
+
+
+def hits(*ids: str) -> list[RetrievedChunk]:
+    return [RetrievedChunk(chunk=BY_ID[i], score=1.0) for i in ids]
+
+
+def ids(found: list[RetrievedChunk]) -> list[str]:
+    return [h.chunk.chunk_id.removeprefix("sporting:") for h in found]
+
+
+# --- what the model reads -----------------------------------------------------------
+
+
+def test_the_article_that_adds_to_a_limit_comes_with_it():
+    assert ids(Context(CHUNKS).complete(hits("B8.2.2"))) == ["B8.2.2", "B8.2.3"]
+
+
+def test_other_years_text_comes_with_an_article_both_ways():
+    context = Context(CHUNKS)
+    # 2028 repeats the current rule word for word, so it is described, not shown again.
+    assert ids(context.complete(hits("B2.5.2"))) == ["B2.5.2", "B2.5.2@2027"]
+    assert ids(context.complete(hits("B2.5.2@2027"))) == ["B2.5.2@2027", "B2.5.2"]
+
+
+def test_nothing_is_shown_twice():
+    found = Context(CHUNKS).complete(hits("B2.5.2", "B2.5.2@2027", "B8.2.3", "B8.2.2"))
+    assert ids(found) == ["B2.5.2", "B2.5.2@2027", "B8.2.3", "B8.2.2"]
+
+
+def test_prompt_says_when_each_passage_applies_and_what_changes():
+    prompt = build_prompt("How long is a race?", Context(CHUNKS).complete(hits("B2.5.2", "B8.2.1")))
+    first, second, third = prompt.split("PASSAGE ")[1:]
+    assert "current rule, in force until the end of 2026" in first
+    change = "“The Race distance is 305km.” becomes “The Race distance is 290km.”"
+    assert f"- In 2027 only: {change}." in first
+    assert "- From 2028: the current rule applies again, word for word." in first
+    assert "NOT IN FORCE YET: approved for 2027 only" in second
+    assert "APPROVED CHANGES" not in second  # said once per article
+    assert "current rule; no approved change for later years" in third
+
+
+def test_prompt_links_a_limit_and_its_addition():
+    prompt = build_prompt("How many MGU-Ks?", hits("B8.2.2", "B8.2.3"))
+    first, second = (p for p in prompt.split("\n\n") if p.startswith(("PASSAGE 1:", "PASSAGE 2:")))
+    assert "read with PASSAGE 2, which add to it or limit it" in first
+    assert "adds to or limits PASSAGE 1" in second
+
+
+def test_the_link_is_said_again_right_before_the_question():
+    # Seen live: the notes mentioned the extra unit for 2026 and the answer left it out.
+    hits = [RetrievedChunk(chunk=c, score=1.0) for c in CHUNKS[1:3]]
+    end = build_prompt("How many?", hits).split("TEXT:")[-1]
+    assert "PASSAGE 1 is not the whole rule" in end
+    assert "without what PASSAGE 2 adds to it" in end
+    assert "not the whole rule" not in build_prompt("How many?", hits[:1])
+
+
+def test_the_model_learns_what_the_rulebook_calls_things():
+    hits = [RetrievedChunk(chunk=CHUNKS[1], score=1.0)]
+    prompt = build_prompt("How much battery energy can be recovered per lap?", hits)
+    assert '"battery": Energy Store ES ERS' in prompt
+    assert "Recharge" in prompt
+    assert prompt.endswith("Question: How much battery energy can be recovered per lap?")
+    assert "may call the words" not in build_prompt("Who seals Power Units?", hits)
+
+
+def test_question_about_a_later_year_gets_the_facts_for_that_year():
+    prompt = build_prompt("Are races shorter in 2027?", hits("B2.5.2", "B8.2.1"))
+    assert "Approved changes apply in 2027 to: B2.5.2." in prompt
+    assert "No change is approved for 2027 to: B8.2.1;" in prompt
+    assert "The question asks about" not in build_prompt("Race length in 2026?", hits("B2.5.2"))
+
+
+def test_a_restored_rule_counts_as_unchanged_for_that_year():
+    prompt = build_prompt("Race length in 2028?", hits("B2.5.2"))
+    assert "No change is approved for 2028 to: B2.5.2;" in prompt
+
+
+# --- claims about changes -------------------------------------------------------------
+
+STAFF = version("B9.2.1", "B9.2.1 No more than sixty (60) people may work on the cars.")
+
+
+def test_an_invented_change_is_taken_out():
+    answer = "Sixty people (Art. B9.2.1). From 2027 this limit is reduced to fifty (Art. B9.2.1)."
+    kept, dropped = drop_unbacked_changes(answer, [STAFF])
+    assert kept == "Sixty people (Art. B9.2.1)."
+    assert dropped == ["From 2027 this limit is reduced to fifty (Art. B9.2.1)."]
+
+
+def test_an_approved_change_stays():
+    answer = "305km (Art. B2.5.2). In 2027 only, this changes to 290km (Art. B2.5.2)."
+    assert drop_unbacked_changes(answer, [BY_ID["B2.5.2"]]) == (answer, [])
+
+
+def test_saying_that_nothing_changes_stays():
+    answer = "No change has been approved for 2027: the limit is sixty (Art. B9.2.1)."
+    assert drop_unbacked_changes(answer, [STAFF]) == (answer, [])
+    assert unbacked_years(answer, [STAFF]) == []
+
+
+def test_a_year_written_in_the_rule_itself_is_backed():
+    table = version("C8.1.8", "The limit is 6 units until 2027 and will be 5 from 2028.")
+    answer = "Six units, which is reduced to five from 2028 (Art. C8.1.8)."
+    assert drop_unbacked_changes(answer, [table]) == (answer, [])
+
+
+def test_the_eval_metric_is_stricter_than_the_guard():
+    answer = "Sixty people, also in 2027 (Art. B9.2.1)."  # not worded as a change: kept
+    assert drop_unbacked_changes(answer, [STAFF]) == (answer, [])
+    assert unbacked_years(answer, [STAFF]) == ["2027"]
+
+
+# --- article references -----------------------------------------------------------------
+
+
+def test_reference_to_a_future_text_says_which_year():
+    future = BY_ID["B2.5.2@2027"]
+    assert name_versions("290km (Art. B2.5.2).", [future]) == "290km (Art. B2.5.2, 2027 version)."
+    assert name_versions("290km (Art. B2.5.2.a).", [future]) == (
+        "290km (Art. B2.5.2.a, 2027 version)."
+    )
+    said = "290km (Art. B2.5.2, 2027 version)."
+    assert name_versions(said, [future]) == said
+
+
+def test_reference_stays_plain_when_the_current_rule_is_cited_too():
+    both = [BY_ID["B2.5.2"], BY_ID["B2.5.2@2027"]]
+    assert name_versions("305km (Art. B2.5.2).", both) == "305km (Art. B2.5.2)."
+
+
+def test_passage_number_written_as_an_article_is_put_right():
+    shown = [BY_ID["B8.2.1"], BY_ID["B8.2.2"]]
+    assert check_references("Two (Art. B2).", shown) == "Two (Art. B8.2.2)."
+
+
+def test_article_that_was_never_shown_is_taken_out():
+    shown = [BY_ID["B8.2.3"]]
+    assert check_references("Three (Art. B9.9.9).", shown) == "Three."
+    # but one that a shown article names, or its section, is fine
+    for known in ("Two (Art. B8.2.2).", "Two (Art. B8.2)."):
+        assert check_references(known, shown) == known

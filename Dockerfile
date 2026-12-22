@@ -34,6 +34,10 @@ RUN python -m pitwall.ingest download \
  && python -m pitwall.retrieval index \
  && rm -f data/raw/*.pdf
 
+# glibc keeps separate memory pools per thread, up to 8 per core, and gives little back. Two are
+# plenty here and save about 60 MB under load (Render's free plan stops the app at 512 MB).
+ENV MALLOC_ARENA_MAX=2
+
 # uvicorn takes the client IP from X-Forwarded-For (Render's proxy), for per-client limits.
 ENV PORT=8000 \
     FORWARDED_ALLOW_IPS="*"

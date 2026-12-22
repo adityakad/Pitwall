@@ -4,6 +4,8 @@ import re
 import unicodedata
 from difflib import SequenceMatcher
 
+from pitwall.ingest.chunker import cells, is_table_row, spell_out_tables, table_heading
+
 _TRANSLATE = str.maketrans(
     {
         "\N{LEFT DOUBLE QUOTATION MARK}": '"',
@@ -20,9 +22,14 @@ _ELLIPSIS = re.compile(r"\s*(?:\.\.\.|\N{HORIZONTAL ELLIPSIS})\s*")
 MIN_QUOTE_CHARS = 12
 
 
+_CUT_AT_HYPHEN = re.compile(r"(?<=\w)- (?=\w)")
+
+
 def normalise(text: str) -> str:
-    text = unicodedata.normalize("NFKC", text).translate(_TRANSLATE)
-    return re.sub(r"\s+", " ", text).strip().lower()
+    text = unicodedata.normalize("NFKC", text).translate(_TRANSLATE).replace("|", " ")
+    text = re.sub(r"\s+", " ", text).strip().lower()
+    # "FIA-⏎nominated": a compound word cut at its hyphen by the end of a line
+    return _CUT_AT_HYPHEN.sub("-", text)
 
 
 def quote_in_text(quote: str, text: str) -> bool:
@@ -41,6 +48,23 @@ def quote_in_text(quote: str, text: str) -> bool:
             return False
         pos = found + len(fragment)
     return True
+
+
+def table_row(quote: str, text: str) -> tuple[list[str], str] | None:
+    """(column headings, whole row) if the quote comes from one row of a table: a value means
+    nothing without its row and column names. Also matches the row as the model was shown it,
+    with the column names spelled out."""
+    wanted = normalise(quote).strip(" \"'.,;:")
+    lines = text.split("\n")
+    for i, line in enumerate(lines):
+        if not is_table_row(line) or not (heading := table_heading(lines[:i])):
+            continue
+        as_shown = spell_out_tables("\n".join([*heading, line]))
+        for row in (normalise(line), normalise(as_shown)):
+            # part of a row must be long enough to mean anything; a whole one always is
+            if wanted == row.strip() or (len(wanted) >= MIN_QUOTE_CHARS and wanted in row):
+                return cells(heading[0]), line
+    return None
 
 
 # --- near-miss repair -------------------------------------------------------------

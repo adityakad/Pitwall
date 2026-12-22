@@ -20,7 +20,7 @@ def main() -> None:
     components = RetrievalComponents(get_settings())
     if args.command == "index":
         start = time.perf_counter()
-        n = components.index.build(components.chunks, components.embedder)
+        n = components.index.build(components.searchable, components.embedder)
         took = time.perf_counter() - start
         print(
             f"indexed {n} chunks into '{components.index.collection}' with "

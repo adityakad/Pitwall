@@ -1,5 +1,6 @@
 """Embedding and cross-encoder models. fastembed runs ONNX on CPU: no torch, small image."""
 
+from threading import Lock
 from typing import Protocol
 
 
@@ -24,13 +25,15 @@ class FastEmbedEmbedder:
 
         self.name = model_name
         self._model = TextEmbedding(model_name, cache_dir=cache_dir)
+        self._one_at_a_time = Lock()  # a query takes ~20 ms; each parallel run holds memory
         self.dim = len(self.embed_query("dimension probe"))
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
         return [v.tolist() for v in self._model.passage_embed(texts, batch_size=32)]
 
     def embed_query(self, text: str) -> list[float]:
-        return next(iter(self._model.query_embed([text]))).tolist()
+        with self._one_at_a_time:
+            return next(iter(self._model.query_embed([text]))).tolist()
 
 
 class FastEmbedReranker:

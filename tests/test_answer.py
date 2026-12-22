@@ -1,11 +1,11 @@
 import pytest
 
-from fakes import CORPUS
+from fakes import CORPUS, make_chunk
 from pitwall.answer import Answerer
 from pitwall.answer.generator import Generation
 from pitwall.answer.models import LLMAnswer, LLMCitation, Usage
 from pitwall.answer.prompt import build_prompt
-from pitwall.answer.verify import normalise, quote_in_text, repair_quote
+from pitwall.answer.verify import normalise, quote_in_text, repair_quote, table_row
 from pitwall.retrieval.base import RetrievedChunk
 
 BY_ID = {c.chunk_id: c for c in CORPUS}
@@ -85,6 +85,13 @@ def test_normalise_unifies_dashes_and_spaces():
     assert normalise(raw) == "1600cc (+0-10cc) max"
 
 
+def test_compound_word_cut_by_a_line_break_still_matches():
+    # Seen in the evals: a correct quote from Art. C16.4.3 was refused.
+    text = "Two samples must be submitted to the FIA-\nnominated laboratory for analysis."
+    assert quote_in_text("submitted to the FIA-nominated laboratory", text)
+    assert quote_in_text("submitted to the FIA-\nnominated laboratory", text)
+
+
 # --- answer flow ------------------------------------------------------------------
 
 
@@ -106,6 +113,15 @@ def test_fabricated_and_out_of_range_citations_are_dropped():
     )
     resp = Answerer(StubRetriever(["sporting:B1.7.1", "sporting:B1.6.4"]), gen).ask("q")
     assert [c.article_id for c in resp.citations] == ["B1.7.1"]
+    assert resp.dropped_quotes == ["a quote that is not in the passage", "x"]
+
+
+def test_gemini_requests_give_up_instead_of_hanging():
+    from pitwall.answer.generator import TIMEOUT_MS, GeminiJSON
+
+    options = GeminiJSON("no-key", "some-model")._client._api_client._http_options
+    assert options.timeout == TIMEOUT_MS <= 60_000
+    assert options.retry_options.attempts > 1
 
 
 def test_duplicate_citations_collapse():
@@ -161,15 +177,15 @@ def test_future_change_citation_is_labelled():
     resp = Answerer(StubRetriever(["sporting:B5.2.2", "sporting:B5.2.2@2027"]), gen).ask("q")
     assert [c.applies_from for c in resp.citations] == [None, 2027]
     assert resp.cited_article_ids == ["B5.2.2"]
-    assert "[2] Article B5.2.2" in gen.prompts[0]
-    assert "APPROVED FUTURE CHANGE, applies from 2027; NOT the current rule" in gen.prompts[0]
+    assert "PASSAGE 2: Article B5.2.2" in gen.prompts[0]
+    assert "NOT IN FORCE YET: approved for 2027 onwards" in gen.prompts[0]
 
 
 def test_prompt_numbers_passages_with_source_details():
     hits = StubRetriever(["sporting:B1.7.1", "technical:C2.3.3"]).hits
     prompt = build_prompt("What is the wheelbase?", hits)
-    assert prompt.startswith("Passages:\n\n[1] Article B1.7.1 (Changes Of Driver) | 2026 F1")
-    assert "[2] Article C2.3.3 (Wheelbase)" in prompt
+    assert prompt.startswith("Passages:\n\nPASSAGE 1: Article B1.7.1 (Changes Of Driver) | 2026 F1")
+    assert "PASSAGE 2: Article C2.3.3 (Wheelbase)" in prompt
     assert prompt.endswith("Question: What is the wheelbase?")
 
 
@@ -238,3 +254,71 @@ def test_answerer_keeps_a_repaired_citation_with_the_exact_text():
     [cite] = resp.citations
     assert normalise(cite.quote) == normalise(DRIVERS_QUOTE) + "."  # passage text, as written
     assert cite.quote in BY_ID["sporting:B1.7.1"].text
+
+
+# --- quotes from tables --------------------------------------------------------------
+
+TYRE_TABLE = make_chunk(
+    "B6.2.4",
+    "B6.2.4 Sets for each driver:\n| Tyre | Normal | Sprint |\n|---|---|---|\n"
+    "| Medium | 3 | 4 |\n| Soft | 8 | 6 |",
+    "Tyre Allocation",
+)
+
+
+@pytest.mark.parametrize(
+    "quote",
+    [
+        "| Soft | 8 | 6 |",  # as in the regulations
+        "| Tyre: Soft | Normal: 8 | Sprint: 6 |",  # as the model is shown it
+        "Soft | Normal: 8",  # part of the row
+    ],
+)
+def test_quote_from_a_table_becomes_the_whole_row_with_its_headings(quote):
+    assert table_row(quote, TYRE_TABLE.text) == (["Tyre", "Normal", "Sprint"], "| Soft | 8 | 6 |")
+
+
+@pytest.mark.parametrize("quote", ["| Soft | 8 | 7 |", "8 | 6", "B6.2.4 Sets for each driver"])
+def test_table_quote_must_match_and_be_long_enough(quote):
+    assert table_row(quote, TYRE_TABLE.text) is None
+
+
+def test_model_reads_each_value_beside_its_column_name_and_cites_the_row():
+    class Table(StubRetriever):
+        def __init__(self):
+            self.hits = [RetrievedChunk(chunk=TYRE_TABLE, score=1.0)]
+
+    gen = ScriptedGenerator(
+        llm(answer="Six (Art. B6.2.4).", citations=[(1, "Soft | Normal: 8 | Sprint: 6")])
+    )
+    resp = Answerer(Table(), gen).ask("How many softs on a sprint weekend?")
+    assert "| Tyre: Soft | Normal: 8 | Sprint: 6 |" in gen.prompts[0]
+    [cite] = resp.citations
+    assert (cite.quote, cite.table_heading) == ("| Soft | 8 | 6 |", ["Tyre", "Normal", "Sprint"])
+
+
+# --- quotes given for the wrong passage ------------------------------------------------
+
+
+def test_quote_from_another_version_of_the_article_is_credited_to_it():
+    gen = ScriptedGenerator(llm(citations=[(1, "opened thirty (30) minutes before the start")]))
+    resp = Answerer(StubRetriever(["sporting:B5.2.2", "sporting:B5.2.2@2027"]), gen).ask("q")
+    assert [c.applies_from for c in resp.citations] == [2027]
+
+
+# --- invented changes ----------------------------------------------------------------
+
+
+def test_invented_change_is_removed_from_the_answer_and_reported():
+    said = "Four drivers (Art. B1.7.1). From 2027 this changes to five (Art. B1.7.1)."
+    gen = ScriptedGenerator(llm(answer=said, citations=[(1, DRIVERS_QUOTE)]))
+    resp = Answerer(StubRetriever(["sporting:B1.7.1"]), gen).ask("How many drivers?")
+    assert resp.answer == "Four drivers (Art. B1.7.1)."
+    assert resp.dropped_claims == ["From 2027 this changes to five (Art. B1.7.1)."]
+
+
+def test_answer_that_is_only_an_invented_change_is_refused():
+    said = "From 2027 this changes to five (Art. B1.7.1)."
+    gen = ScriptedGenerator(llm(answer=said, citations=[(1, DRIVERS_QUOTE)]))
+    resp = Answerer(StubRetriever(["sporting:B1.7.1"]), gen).ask("What changes in 2027?")
+    assert resp.refused and resp.refusal_reason == "unverified_citations"

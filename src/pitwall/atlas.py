@@ -17,6 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
+from pitwall.ingest.chunker import is_table_rule, join_parts
 from pitwall.ingest.models import Chunk
 from pitwall.library import entry_id
 
@@ -29,7 +30,8 @@ def source_hashes(sources_path: Path) -> dict[str, str]:
 
 
 def count_lines(text: str) -> int:
-    return sum(1 for line in text.splitlines() if line.strip())
+    """Lines of the regulations: a table row is one, the rule under its headings is ours."""
+    return sum(1 for line in text.splitlines() if line.strip() and not is_table_rule(line))
 
 
 def chapter_of(chunk: Chunk) -> str:
@@ -70,7 +72,7 @@ def build(
     for (eid, group), xyz in zip(groups.items(), positions, strict=True):
         first = group[0]
         chapter = chapters.setdefault((first.document, chapter_of(first)), len(chapters))
-        lines = sum(count_lines(c.text) for c in group)
+        lines = count_lines(join_parts([c.text for c in group]))
         entries.append([eid, first.title or "", chapter, lines, *(round(float(v), 3) for v in xyz)])
     return {"sources": dict(sources), "chapters": [list(c) for c in chapters], "entries": entries}
 
@@ -82,13 +84,22 @@ def main() -> None:
     settings = get_settings()
     lines = settings.chunks_path.read_text().splitlines()
     chunks = [Chunk.model_validate_json(line) for line in lines]
-    points, _ = qdrant_client(settings).scroll(
+    client = qdrant_client(settings)
+    points, _ = client.scroll(
         settings.qdrant_collection,
-        limit=len(chunks) + 1,
+        limit=client.count(settings.qdrant_collection).count,
         with_vectors=True,
-        with_payload=["chunk_id"],
+        with_payload=["chunk_id", "item"],
     )
-    vectors = {p.payload["chunk_id"]: p.vector for p in points}
+    # list items have vectors of their own; an entry's place comes from its whole text
+    vectors = {p.payload["chunk_id"]: p.vector for p in points if "item" not in p.payload}
+    by_entry = {}
+    for chunk in chunks:
+        if chunk.chunk_id in vectors:
+            by_entry.setdefault(entry_id(chunk), vectors[chunk.chunk_id])
+    for chunk in chunks:  # a restored rule isn't indexed twice: it sits where its twin does
+        if chunk.same_as:
+            vectors.setdefault(chunk.chunk_id, by_entry[chunk.same_as])
     atlas = build(chunks, vectors, source_hashes(settings.sources_path))
     ATLAS_PATH.write_text(json.dumps(atlas, ensure_ascii=False, separators=(",", ":")) + "\n")
     total = sum(e[3] for e in atlas["entries"])

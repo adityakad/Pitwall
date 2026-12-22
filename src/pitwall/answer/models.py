@@ -33,7 +33,14 @@ class Citation(BaseModel):
     applies_from: int | None = Field(
         default=None, description="Set when the quote is an approved change for a future year."
     )
+    applies_until: int | None = Field(
+        default=None, description="Last season the quoted text applies to, if a change ends it."
+    )
     quote: str = Field(description="Verbatim snippet from the article supporting the answer.")
+    table_heading: list[str] | None = Field(
+        default=None,
+        description="Column headings, when the quote is a table row ('| cell | cell |').",
+    )
 
     @model_validator(mode="after")
     def _entry_from_chunk(self) -> "Citation":
@@ -66,6 +73,14 @@ class AskResponse(BaseModel):
         default_factory=list,
         description="Entries whose text the model was given, best match first (cited or not).",
     )
+    dropped_claims: list[str] = Field(
+        default_factory=list,
+        description="Sentences taken out: they said a rule changes, and no cited rule says so.",
+    )
+    dropped_quotes: list[str] = Field(
+        default_factory=list,
+        description="Quotes the model gave that aren't in the regulations text it was shown.",
+    )
     retrieval_setup: str
     usage: Usage | None = None
     latency_ms: float | None = None
@@ -88,11 +103,16 @@ class AskResponse(BaseModel):
 
 
 class LLMCitation(BaseModel):
-    source: int = Field(description="Number of the passage, e.g. 2 for [2].")
+    source: int = Field(description="Number of the passage, e.g. 2 for PASSAGE 2.")
     quote: str = Field(description="Exact contiguous text copied from that passage.")
 
 
 class LLMAnswer(BaseModel):
+    notes: str = Field(
+        default="",
+        description="Written first, in under 60 words: each passage that bears on the question "
+        "and what it contributes (a limit, an addition or exception to it, a later year).",
+    )
     supported: bool = Field(description="True only if the passages contain the answer.")
     answer: str
     citations: list[LLMCitation]

@@ -24,6 +24,7 @@ from pitwall import __version__
 from pitwall.answer import Answerer, AskRequest, AskResponse, Turn
 from pitwall.answer.generator import is_quota_error
 from pitwall.config import Settings, get_settings
+from pitwall.ingest.chunker import without_table_marks
 from pitwall.library import Contents, Document, Entry, EntrySummary, Library, entry_id
 from pitwall.limits import AnswerCache, RateLimiter
 from pitwall.tracing import Tracer, make_tracer
@@ -79,6 +80,7 @@ def get_cache() -> AnswerCache:
 
 def build_answerer(settings: Settings, tracer: Tracer | None = None) -> Answerer:
     from pitwall.answer.condense import GeminiCondenser
+    from pitwall.answer.context import Context
     from pitwall.answer.generator import GeminiGenerator
     from pitwall.answer.service import make_answerer
     from pitwall.retrieval import RetrievalComponents
@@ -86,7 +88,9 @@ def build_answerer(settings: Settings, tracer: Tracer | None = None) -> Answerer
     if settings.gemini_api_key is None:
         raise NotConfiguredError("GEMINI_API_KEY is not set")
     try:
-        retriever = RetrievalComponents(settings).build(settings.retrieval_setup)
+        components = RetrievalComponents(settings)
+        retriever = components.build(settings.retrieval_setup)
+        context = Context(components.chunks)
     except (FileNotFoundError, RuntimeError) as exc:
         raise NotConfiguredError(str(exc)) from exc
     key = settings.gemini_api_key.get_secret_value()
@@ -97,7 +101,7 @@ def build_answerer(settings: Settings, tracer: Tracer | None = None) -> Answerer
         settings.gemini_max_output_tokens,
     )
     condenser = GeminiCondenser(key, settings.condense_model)
-    return make_answerer(retriever, generator, settings, tracer, condenser)
+    return make_answerer(retriever, generator, settings, tracer, condenser, context)
 
 
 @lru_cache
@@ -308,7 +312,7 @@ def regulations(
 
 
 def snippet(text: str, chars: int = 220) -> str:
-    flat = " ".join(text.split())
+    flat = " ".join(without_table_marks(text).split())
     return flat if len(flat) <= chars else flat[:chars].rsplit(" ", 1)[0] + " …"
 
 

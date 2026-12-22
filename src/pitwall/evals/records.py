@@ -37,6 +37,10 @@ class EvalRecord(BaseModel):
     usage: Usage | None = None
     latency_ms: float | None = None
     model: str | None = None
+    prompt_sha: str | None = None  # of everything the answer model was sent
+    dropped_claims: list[str] = []  # change claims the app took out of the answer
+    dropped_quotes: list[str] = []  # quotes the app rejected
+    false_changes: list[str] = []  # later years the answer names and nothing it cites backs
     # Judge (in-scope answered questions only)
     judge: JudgeVerdict | None = None
     judge_model: str | None = None

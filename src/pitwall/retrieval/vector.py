@@ -7,7 +7,12 @@ from qdrant_client import QdrantClient, models
 from pitwall.config import Settings
 from pitwall.ingest.models import Chunk
 from pitwall.retrieval.base import RetrievedChunk, index_text
+from pitwall.retrieval.items import list_items
 from pitwall.retrieval.models import Embedder
+
+# A list item is short, so it scores a little higher than a whole article that fits as well.
+# Taking this off keeps the two comparable (measured on the eval questions: 0.01-0.04 all work).
+ITEM_HANDICAP = 0.02
 
 _NAMESPACE = uuid.UUID("6f1d3c52-6a6e-4a59-9d55-3b6f0f7c1a10")
 
@@ -31,21 +36,30 @@ class QdrantIndex:
         self.collection = collection
 
     def build(self, chunks: list[Chunk], embedder: Embedder, batch_size: int = 128) -> int:
-        """(Re)create the collection and upsert every chunk with its embedding."""
+        """(Re)create the collection: one embedding per chunk, and one per item of a list."""
         if self.client.collection_exists(self.collection):
             self.client.delete_collection(self.collection)
         self.client.create_collection(
             self.collection,
             vectors_config=models.VectorParams(size=embedder.dim, distance=models.Distance.COSINE),
         )
-        for start in range(0, len(chunks), batch_size):
-            batch = chunks[start : start + batch_size]
-            vectors = embedder.embed_documents([index_text(c) for c in batch])
+        entries = [(c, None, index_text(c)) for c in chunks]
+        entries += [(c, n, text) for c in chunks for n, text in enumerate(list_items(c))]
+        entries.sort(key=lambda e: len(e[2]))  # similar lengths together: far less padding
+        for start in range(0, len(entries), batch_size):
+            batch = entries[start : start + batch_size]
+            vectors = embedder.embed_documents([text for _, _, text in batch])
             self.client.upsert(
                 self.collection,
                 points=[
-                    models.PointStruct(id=point_id(c.chunk_id), vector=v, payload=c.model_dump())
-                    for c, v in zip(batch, vectors, strict=True)
+                    models.PointStruct(
+                        id=point_id(c.chunk_id if item is None else f"{c.chunk_id}/{item}"),
+                        vector=vector,
+                        payload=c.model_dump()
+                        if item is None
+                        else {"chunk_id": c.chunk_id, "item": item},
+                    )
+                    for (c, item, _), vector in zip(batch, vectors, strict=True)
                 ],
             )
         return self.count()
@@ -56,10 +70,21 @@ class QdrantIndex:
         return self.client.count(self.collection).count
 
     def search(self, vector: list[float], k: int) -> list[tuple[Chunk, float]]:
+        """The k best chunks, each scored by its best match: the whole text or one item."""
         points = self.client.query_points(
-            self.collection, query=vector, limit=k, with_payload=True
+            self.collection, query=vector, limit=3 * k, with_payload=["chunk_id", "item"]
         ).points
-        return [(Chunk.model_validate(p.payload), p.score) for p in points]
+        best: dict[str, float] = {}
+        for p in points:
+            score = p.score - (ITEM_HANDICAP if "item" in p.payload else 0.0)
+            chunk_id = p.payload["chunk_id"]
+            best[chunk_id] = max(score, best.get(chunk_id, score))
+        top = sorted(best, key=best.__getitem__, reverse=True)[:k]
+        # Text only for the winners: copying it for every match costs far too much memory when
+        # several people search at once.
+        found = self.client.retrieve(self.collection, [point_id(c) for c in top])
+        chunks = {p.payload["chunk_id"]: Chunk.model_validate(p.payload) for p in found}
+        return [(chunks[c], best[c]) for c in top]
 
 
 class VectorRetriever:

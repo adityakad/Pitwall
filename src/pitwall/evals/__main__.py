@@ -9,7 +9,7 @@ from pitwall.config import get_settings
 from pitwall.evals.dataset import load_questions
 from pitwall.evals.metrics import compute_metrics
 from pitwall.evals.report import render
-from pitwall.evals.runner import QuotaExhaustedError, Throttle, load_cached, run_setup
+from pitwall.evals.runner import QuotaExhaustedError, Throttle, run_setup
 from pitwall.evals.thresholds import check, load_thresholds
 from pitwall.retrieval import SETUPS, RetrievalComponents
 
@@ -33,7 +33,7 @@ def main() -> None:
     run.add_argument("--setups", default="all", help=f"comma list of {', '.join(SETUPS)}")
     run.add_argument("--retrieval-only", action="store_true", help="no LLM calls")
     run.add_argument("--no-judge", action="store_true", help="skip the faithfulness judge")
-    run.add_argument("--rpm", type=float, default=15, help="max LLM requests per minute")
+    run.add_argument("--rpm", type=float, default=15, help="max requests per minute, per model")
     run.add_argument("--questions", type=Path, default=EVALS / "questions.jsonl")
     run.add_argument("--runs-dir", type=Path, default=EVALS / "runs")
     run.add_argument("--out", type=Path, default=None, help="default: evals/results[-ci].md")
@@ -56,6 +56,7 @@ def main() -> None:
     if not args.retrieval_only:
         if settings.gemini_api_key is None:
             sys.exit("GEMINI_API_KEY is not set (or pass --retrieval-only).")
+        from pitwall.answer.context import Context
         from pitwall.answer.generator import GeminiGenerator
         from pitwall.answer.service import make_answerer
         from pitwall.evals.judge import GeminiJudge
@@ -68,31 +69,29 @@ def main() -> None:
             settings.gemini_max_output_tokens,
         )
 
+        context = Context(components.chunks)
+
         def answerer_for(retriever):
-            return make_answerer(retriever, generator, settings)
+            return make_answerer(retriever, generator, settings, context=context)
 
         if not args.no_judge:
             judge = GeminiJudge(key, settings.judge_model)
 
-    throttle = Throttle(args.rpm)
+    throttle, judge_throttle = Throttle(args.rpm), Throttle(args.rpm)
     all_metrics, all_records = [], {}
     stopped = None
     for setup in setups:
         retriever = components.build(setup)
-        if stopped:
-            records = list(load_cached(args.runs_dir / f"{setup}.jsonl").values())
-            records = [r for r in records if r.id in {q.id for q in questions}]
-            all_metrics.append(compute_metrics(setup, records))
-            all_records[setup] = records
-            continue
         try:
             records = run_setup(
                 retriever,
                 questions,
                 args.runs_dir / f"{setup}.jsonl",
-                answerer=answerer_for(retriever) if answerer_for else None,
+                # after a quota stop: only search is measured, saved answers are kept
+                answerer=answerer_for(retriever) if answerer_for and not stopped else None,
                 judge=judge,
                 throttle=throttle,
+                judge_throttle=judge_throttle,
                 k=settings.answer_k,
                 progress=lambda msg: print(msg, file=sys.stderr, flush=True),
             )

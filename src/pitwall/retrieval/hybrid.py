@@ -6,20 +6,26 @@ from pitwall.retrieval.base import RetrievedChunk, Retriever, index_text, summar
 from pitwall.retrieval.models import Reranker
 from pitwall.tracing import span
 
-RRF_K = 60  # standard constant from Cormack et al. (2009)
+# The usual constant is 60 (Cormack et al., 2009). With only two rankings that lets an article
+# both searches place around 30th beat one that a single search places first. Measured on the
+# eval questions, 10 is better, with the embeddings counting for half as much again as BM25.
+RRF_K = 10
+VECTOR_WEIGHT = 1.5
 
 
 def reciprocal_rank_fusion(
-    rankings: Sequence[list[RetrievedChunk]], rrf_k: int = RRF_K
+    rankings: Sequence[list[RetrievedChunk]],
+    rrf_k: int = RRF_K,
+    weights: Sequence[float] | None = None,
 ) -> list[RetrievedChunk]:
-    """score(d) = sum over rankings of 1 / (rrf_k + rank(d)). Rank-based, so BM25 and cosine
-    scores need no normalisation. Keeps each stage's own scores for tracing."""
+    """score(d) = sum over rankings of weight / (rrf_k + rank(d)). Rank-based, so BM25 and
+    cosine scores need no normalisation. Keeps each stage's own scores for tracing."""
     fused: dict[str, RetrievedChunk] = {}
     totals: dict[str, float] = {}
-    for ranking in rankings:
+    for ranking, weight in zip(rankings, weights or [1.0] * len(rankings), strict=True):
         for rank, hit in enumerate(ranking, start=1):
             cid = hit.chunk.chunk_id
-            totals[cid] = totals.get(cid, 0.0) + 1.0 / (rrf_k + rank)
+            totals[cid] = totals.get(cid, 0.0) + weight / (rrf_k + rank)
             if cid in fused:
                 fused[cid].scores.update(hit.scores)
             else:
@@ -33,9 +39,15 @@ def reciprocal_rank_fusion(
 class HybridRetriever:
     name = "hybrid"
 
-    def __init__(self, retrievers: Sequence[Retriever], candidates: int = 30) -> None:
+    def __init__(
+        self,
+        retrievers: Sequence[Retriever],
+        candidates: int = 100,
+        weights: Sequence[float] | None = None,
+    ) -> None:
         self.retrievers = list(retrievers)
         self.candidates = candidates
+        self.weights = weights
 
     def search(self, query: str, k: int = 5) -> list[RetrievedChunk]:
         rankings = []
@@ -44,7 +56,7 @@ class HybridRetriever:
                 ranking = retriever.search(query, k=max(k, self.candidates))
                 obs.update(output=summarize(ranking), metadata={"n": len(ranking)})
             rankings.append(ranking)
-        return reciprocal_rank_fusion(rankings)[:k]
+        return reciprocal_rank_fusion(rankings, weights=self.weights)[:k]
 
 
 class RerankRetriever:

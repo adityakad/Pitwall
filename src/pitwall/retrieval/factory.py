@@ -4,13 +4,15 @@ from functools import cached_property
 
 from pitwall.config import Settings
 from pitwall.ingest.models import Chunk
-from pitwall.retrieval.base import Retriever, load_chunks
+from pitwall.retrieval.base import RetrievedChunk, Retriever, load_chunks
 from pitwall.retrieval.bm25 import BM25Retriever
-from pitwall.retrieval.hybrid import HybridRetriever, RerankRetriever
+from pitwall.retrieval.glossary import GlossaryRetriever
+from pitwall.retrieval.hybrid import VECTOR_WEIGHT, HybridRetriever, RerankRetriever
 from pitwall.retrieval.models import Embedder, FastEmbedEmbedder, FastEmbedReranker, Reranker
 from pitwall.retrieval.vector import QdrantIndex, VectorRetriever, qdrant_client
 
 SETUPS = ("bm25", "vector", "hybrid", "hybrid_rerank")
+PLAIN = "_plain"  # suffix: search with the question's own words only, to measure the glossary
 
 
 class RetrievalComponents:
@@ -40,6 +42,12 @@ class RetrievalComponents:
         return self._chunks if self._chunks is not None else load_chunks(self.settings.chunks_path)
 
     @cached_property
+    def searchable(self) -> list[Chunk]:
+        """Without the future versions that only repeat another version: they would take a
+        place in the results and add nothing."""
+        return [c for c in self.chunks if c.same_as is None]
+
+    @cached_property
     def embedder(self) -> Embedder:
         cache = str(self.settings.model_cache_dir) if self.settings.model_cache_dir else None
         return self._embedder or FastEmbedEmbedder(self.settings.embedding_model, cache)
@@ -57,22 +65,45 @@ class RetrievalComponents:
 
     @cached_property
     def bm25(self) -> BM25Retriever:
-        return BM25Retriever(self.chunks)
+        return BM25Retriever(self.searchable)
 
     @cached_property
     def vector(self) -> VectorRetriever:
         return VectorRetriever(self.index, self.embedder)
 
+    @property
+    def hybrid(self) -> HybridRetriever:
+        return HybridRetriever(
+            [self.bm25, self.vector],
+            candidates=self.settings.retrieval_candidates,
+            weights=(1.0, VECTOR_WEIGHT),
+        )
+
     def build(self, setup: str) -> Retriever:
-        n = self.settings.retrieval_candidates
+        """`setup` is one of SETUPS; add "_plain" to leave out the glossary."""
+        base = self._base(setup.removesuffix(PLAIN))
+        return _Plain(base) if setup.endswith(PLAIN) else GlossaryRetriever(base)
+
+    def _base(self, setup: str) -> Retriever:
         if setup == "bm25":
             return self.bm25
         if setup == "vector":
             return self.vector
         if setup == "hybrid":
-            return HybridRetriever([self.bm25, self.vector], candidates=n)
+            return self.hybrid
         if setup == "hybrid_rerank":
             return RerankRetriever(
-                HybridRetriever([self.bm25, self.vector], candidates=n), self.reranker, candidates=n
+                self.hybrid, self.reranker, candidates=self.settings.rerank_candidates
             )
         raise ValueError(f"unknown retrieval setup {setup!r}; choose from {', '.join(SETUPS)}")
+
+
+class _Plain:
+    """A setup without the glossary, under its own name in reports."""
+
+    def __init__(self, base: Retriever) -> None:
+        self.base = base
+        self.name = f"{base.name}{PLAIN}"
+
+    def search(self, query: str, k: int = 5) -> list[RetrievedChunk]:
+        return self.base.search(query, k=k)

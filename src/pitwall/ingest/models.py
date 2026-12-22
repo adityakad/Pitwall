@@ -1,3 +1,5 @@
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -15,6 +17,18 @@ class DocumentInfo(BaseModel):
 class Page(BaseModel):
     number: int = Field(description="1-based PDF page number (use for #page= links).")
     text: str
+
+
+class Change(BaseModel):
+    """One approved change to an article, compared with the text in force before it."""
+
+    year: int = Field(description="First season it applies to.")
+    until: int | None = Field(default=None, description="Last season, if it is replaced again.")
+    kind: Literal["amended", "new", "restored"] = Field(
+        description="'restored': the article goes back to an earlier text."
+    )
+    entry_id: str = Field(description="Entry holding the text that applies from `year`.")
+    summary: str = Field(default="", description="The edits, in the regulations' own words.")
 
 
 class Chunk(BaseModel):
@@ -35,6 +49,16 @@ class Chunk(BaseModel):
     page_end: int
     applies_from: int | None = Field(
         default=None, description="Set for approved future changes (Appendix B5): first year."
+    )
+    applies_until: int | None = Field(
+        default=None, description="Last season this text applies to, if an approved change ends it."
+    )
+    same_as: str | None = Field(
+        default=None,
+        description="Entry with the same rule word for word, so this one is left out of search.",
+    )
+    changes: list[Change] = Field(
+        default_factory=list, description="Every approved change to this article, oldest first."
     )
     part: int = 1
     total_parts: int = 1

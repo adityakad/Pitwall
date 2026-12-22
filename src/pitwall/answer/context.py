@@ -1,0 +1,167 @@
+"""What the model reads besides the search results, and checks on what it says about them."""
+
+import re
+from collections import defaultdict
+from collections.abc import Iterable, Sequence
+
+from pitwall.ingest.models import Chunk
+from pitwall.library import entry_id, family
+from pitwall.retrieval.base import RetrievedChunk
+
+NEIGHBOURS_OF_TOP = 3
+MAX_NEIGHBOURS = 2
+
+
+def mentions(text: str, article_id: str) -> bool:
+    return bool(re.search(rf"\b{re.escape(article_id)}(?!\.?\d)", text))
+
+
+class Context:
+    """Adds what search leaves out but an answer needs: the articles next to a found one that
+    build on it, and the other years' text of an article that changes."""
+
+    def __init__(self, chunks: Iterable[Chunk] = ()) -> None:
+        self._versions: dict[str, list[Chunk]] = defaultdict(list)
+        sections: dict[tuple[str, str], list[Chunk]] = defaultdict(list)
+        for chunk in chunks:
+            if chunk.changes and chunk.same_as is None:
+                self._versions[family(entry_id(chunk))].append(chunk)
+            if chunk.applies_from is None and chunk.article_id.count(".") >= 2:
+                section = chunk.article_id.rpartition(".")[0]
+                sections[chunk.document, section].append(chunk)
+        self._neighbours: dict[tuple[str, str], list[Chunk]] = defaultdict(list)
+        for (document, _), siblings in sections.items():
+            for article_id in {c.article_id for c in siblings}:
+                self._neighbours[document, article_id] = [
+                    c
+                    for c in siblings
+                    if c.article_id != article_id and mentions(c.text, article_id)
+                ]
+
+    def complete(self, hits: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
+        return self._add_versions(self._add_neighbours(hits))
+
+    def _add_neighbours(self, hits: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
+        """Art. B8.2.2 allows two MGU-Ks; Art. B8.2.3 next to it adds one more in 2026. Only
+        for the best hits, and only a couple: the rest would be noise."""
+        out: list[RetrievedChunk] = []
+        present = {h.chunk.article_id for h in hits}
+        added = 0
+        for rank, hit in enumerate(hits):
+            out.append(hit)
+            if rank >= NEIGHBOURS_OF_TOP:
+                continue
+            for other in self._neighbours.get((hit.chunk.document, hit.chunk.article_id), ()):
+                if added < MAX_NEIGHBOURS and other.article_id not in present:
+                    present.add(other.article_id)
+                    out.append(RetrievedChunk(chunk=other, score=hit.score, scores=hit.scores))
+                    added += 1
+        return out
+
+    def _add_versions(self, hits: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
+        """An answer about 2026 must not rest on the 2027 text alone, or the other way round."""
+        present = {h.chunk.chunk_id for h in hits}
+        out: list[RetrievedChunk] = []
+        for hit in hits:
+            out.append(hit)
+            for other in self._versions.get(family(entry_id(hit.chunk)), ()):
+                same_part = other.part == min(hit.chunk.part, other.total_parts)
+                if other.chunk_id not in present and same_part:
+                    present.add(other.chunk_id)
+                    out.append(RetrievedChunk(chunk=other, score=hit.score, scores=hit.scores))
+        return out
+
+
+# --- change claims ----------------------------------------------------------------
+
+_SENTENCE_END = re.compile(r"(?<=[.!?)])(?<!Art\.)(?<!No\.)\s+(?=[A-Z“\"(])")
+_LATER_YEAR = re.compile(r"\b(20[2-9]\d)\b")
+_CHANGES = re.compile(
+    r"\b(?:chang|becom|amend|replac|increas|reduc|decreas|rais|lower|remov|introduc|extend|"
+    r"shorten|will (?:then )?be|new\b)",
+    re.IGNORECASE,
+)
+_NO_CHANGE = re.compile(
+    r"\b(?:no|not|never|without|unchanged|same|remains?|stays?|continues?)\b", re.IGNORECASE
+)
+
+
+def _unbacked(sentence: str, cited: Sequence[Chunk]) -> list[str]:
+    """Later years the sentence names although no cited article has an approved change for
+    them, and none of their texts names them (as the table in Art. C8.1.8 does)."""
+    season = min((int(c.document_title[:4]) for c in cited), default=0)
+    backed = {y for c in cited for ch in c.changes for y in (ch.year, ch.until)}
+    backed |= {c.applies_from for c in cited}
+    return [
+        year
+        for year in dict.fromkeys(_LATER_YEAR.findall(sentence))
+        if int(year) > season
+        and int(year) not in backed
+        and not any(year in c.text for c in cited)
+        and not _NO_CHANGE.search(sentence)
+    ]
+
+
+def unbacked_years(answer: str, cited: Sequence[Chunk]) -> list[str]:
+    sentences = _SENTENCE_END.split(answer.strip())
+    return list(dict.fromkeys(y for s in sentences for y in _unbacked(s, cited)))
+
+
+def drop_unbacked_changes(answer: str, cited: Sequence[Chunk]) -> tuple[str, list[str]]:
+    """Take out sentences saying a rule changes in a later year when nothing cited backs it."""
+    kept, dropped = [], []
+    for sentence in _SENTENCE_END.split(answer.strip()):
+        false_claim = _CHANGES.search(sentence) and _unbacked(sentence, cited)
+        (dropped if false_claim else kept).append(sentence)
+    return " ".join(kept), dropped
+
+
+# --- article references -----------------------------------------------------------
+
+_REFERENCE = re.compile(r"\b(Art(?:icle)?\.?\s+)([A-F]\d+(?:\.\d+)*)")
+_VERSION = re.compile(r"\s*,\s*(?:from |in )?20\d\d")
+_EMPTY_BRACKETS = re.compile(r"\s*\((?:Art(?:icle)?\.?)?\s*\)")
+
+
+def name_versions(answer: str, cited: Sequence[Chunk]) -> str:
+    """Say which year's text a reference means when the only version cited is a future one:
+    "(Art. B2.5.2)" -> "(Art. B2.5.2, 2027 version)"."""
+    years: dict[str, set[int | None]] = defaultdict(set)
+    for chunk in cited:
+        years[chunk.article_id].add(chunk.applies_from)
+
+    def label(match: re.Match) -> str:
+        versions = years.get(match.group(2), {None})
+        rest = answer[match.end() :]
+        clause = re.match(r"\.?[a-z]?(?:\.[ivx]+)?(?=[),;])", rest)
+        if len(versions) != 1 or None in versions or not clause or _VERSION.match(rest):
+            return match.group()
+        return f"{match.group()}{{{next(iter(versions))}}}"
+
+    labelled = _REFERENCE.sub(label, answer)
+    # the clause letter, if any, stays with the article: "B8.2.3{2027}.a)" -> "B8.2.3.a, 2027 ...)"
+    return re.sub(r"\{(\d{4})\}(\.?[a-z]?(?:\.[ivx]+)?)", r"\2, \1 version", labelled)
+
+
+def check_references(answer: str, passages: Sequence[Chunk]) -> str:
+    """Every article the answer names must be one it was shown, or one named in what it was
+    shown. A passage number written as an article ("Art. B3" for passage 3) is put right; any
+    other unknown article is taken out."""
+
+    def known(article_id: str) -> bool:
+        return any(
+            c.article_id == article_id or mentions(c.text, article_id) for c in passages
+        ) or (
+            "." in article_id and any(c.article_id.startswith(f"{article_id}.") for c in passages)
+        )
+
+    def fix(match: re.Match) -> str:
+        word, article_id = match.groups()
+        if known(article_id):
+            return match.group()
+        number = article_id[1:]
+        if number.isdigit() and 1 <= int(number) <= len(passages):
+            return f"{word}{passages[int(number) - 1].article_id}"
+        return ""
+
+    return _EMPTY_BRACKETS.sub("", _REFERENCE.sub(fix, answer))

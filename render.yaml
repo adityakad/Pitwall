@@ -21,7 +21,7 @@ services:
         value: https://cloud.langfuse.com
       - key: LANGFUSE_ENVIRONMENT
         value: production
-      # hybrid fits the free plan's 512 MB (peaks near 400 MB); hybrid_rerank needs ~560 MB.
+      # hybrid fits the free plan's 512 MB (peaks near 425 MB); hybrid_rerank needs ~560 MB.
       - key: RETRIEVAL_SETUP
         value: hybrid
       - key: LOG_LEVEL

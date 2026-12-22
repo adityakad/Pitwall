@@ -1,0 +1,52 @@
+import pytest
+
+from pitwall.retrieval.glossary import GlossaryRetriever, expand, official_terms
+
+
+@pytest.mark.parametrize(
+    ("question", "term"),
+    [
+        ("how much does the car weigh", "mass"),
+        ("how many pu's can a driver take in 2026", "Power Unit"),
+        ("how many engines per season", "Championship"),
+        ("tyres on a sprint weekend", "Alternative Format Competition"),
+        ("how many staff can a team bring", "Operational Personnel"),
+        ("is there a curfew?", "Restricted Period"),
+        ("how much space is there between cars", "separated by metres"),
+        ("how much battery energy can be recovered per lap", "Recharge"),
+    ],
+)
+def test_everyday_words_bring_in_the_rulebooks(question, term):
+    assert term in expand(question)
+    assert expand(question).startswith(question)  # the question keeps its own words
+
+
+def test_words_inside_other_words_are_left_alone():
+    assert official_terms("Is the steamroller softened by the MGU-K?") == []
+
+
+def test_official_terms_already_in_the_question_are_not_repeated():
+    assert official_terms("How many races does the Championship season have?") == []
+
+
+def test_question_without_everyday_words_is_searched_as_it_is():
+    asked = "What is the maximum distance between XF = 0 and XR = 0?"
+    assert expand(asked) == asked
+
+
+def test_retriever_searches_with_the_expanded_question():
+    class Spy:
+        name = "hybrid"
+
+        def search(self, query, k=5):
+            self.query, self.k = query, k
+            return []
+
+    spy = Spy()
+    retriever = GlossaryRetriever(spy)
+    retriever.search("car weight", k=3)
+    assert (retriever.name, spy.k, spy.query) == ("hybrid", 3, "car weight (mass)")
+
+
+def test_a_recovered_car_is_not_recovered_energy():
+    assert "Recharge" not in expand("Can a recovered car rejoin the race?")

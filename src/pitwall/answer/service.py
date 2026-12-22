@@ -5,11 +5,18 @@ import logging
 from collections.abc import Callable, Mapping, Sequence
 
 from pitwall.answer.condense import Condenser, fallback_question
+from pitwall.answer.context import (
+    Context,
+    check_references,
+    drop_unbacked_changes,
+    name_versions,
+)
 from pitwall.answer.generator import Generation, Generator
 from pitwall.answer.models import AskResponse, Citation, Turn, Usage
 from pitwall.answer.prompt import SYSTEM, build_prompt
-from pitwall.answer.verify import quote_in_text, repair_quote
-from pitwall.library import entry_id
+from pitwall.answer.verify import quote_in_text, repair_quote, table_row
+from pitwall.ingest.models import Chunk
+from pitwall.library import entry_id, family
 from pitwall.pricing import estimate_cost
 from pitwall.retrieval.base import RetrievedChunk, Retriever, summarize
 from pitwall.tracing import Tracer, span
@@ -39,11 +46,13 @@ class Answerer:
         tracer: Tracer | None = None,
         prices: Mapping[str, tuple[float, float]] | None = None,
         condenser: Condenser | None = None,
+        context: Context | None = None,
     ) -> None:
         """`min_score`: refuse without calling the LLM if the best retrieval score is lower.
         Only meaningful for setups whose scores are comparable across queries (rerank).
         `prices`: per-1M-token overrides for the cost estimate (see pitwall.pricing).
-        `condenser`: rewrites follow-ups into standalone questions (else a simple fallback)."""
+        `condenser`: rewrites follow-ups into standalone questions (else a simple fallback).
+        `context`: adds neighbouring articles and other years' versions to what was found."""
         self.retriever = retriever
         self.generator = generator
         self.k = k
@@ -51,6 +60,11 @@ class Answerer:
         self.tracer = tracer or Tracer()
         self.prices = prices
         self.condenser = condenser
+        self.context = context or Context()
+
+    def passages(self, hits: list[RetrievedChunk]) -> list[RetrievedChunk]:
+        """What the model reads: the best k hits, their neighbours and other years' versions."""
+        return self.context.complete(hits[: self.k])
 
     def ask(
         self, question: str, history: Sequence[Turn] = (), on_event: Events | None = None
@@ -74,7 +88,7 @@ class Answerer:
             with span("retrieval", as_type="retriever", input={"query": query}) as obs:
                 hits = self.retriever.search(query, k=self.k)
                 obs.update(output=summarize(hits), metadata={"setup": setup})
-            passages = [passage_summary(h) for h in hits[: self.k]]
+            passages = [passage_summary(h) for h in self.passages(hits)]
             emit("sources", {"passages": passages})
             response = self.answer(query, hits, on_event=emit)
             response.question = question
@@ -128,7 +142,7 @@ class Answerer:
     ) -> AskResponse:
         """Answer from already-retrieved hits (lets evals score retrieval and answer together)."""
         emit = on_event or _ignore
-        hits = hits[: self.k]
+        hits = self.passages(hits)
         base = {"question": question, "retrieval_setup": self.retriever.name}
         if not hits or (self.min_score is not None and hits[0].score < self.min_score):
             return AskResponse(
@@ -149,22 +163,39 @@ class Answerer:
 
         emit("stage", {"stage": "verifying"})
         with span("verify", input={"proposed": len(llm.citations)}) as obs:
-            citations = verified_citations(llm.citations, hits)
+            citations, dropped_quotes = verified_citations(llm.citations, hits)
             proposed = {c.quote.strip() for c in llm.citations}
             repaired = sum(c.quote not in proposed for c in citations)
-            obs.update(output={"verified": len(citations), "repaired": repaired})
-        if not citations:
+            by_id = {h.chunk.chunk_id: h.chunk for h in hits}
+            text, dropped = drop_unbacked_changes(
+                llm.answer, [by_id[c.chunk_id] for c in citations]
+            )
+            text = check_references(text, list(by_id.values()))
+            text = name_versions(text, [by_id[c.chunk_id] for c in citations])
+            obs.update(
+                output={
+                    "verified": len(citations),
+                    "repaired": repaired,
+                    "dropped_claims": dropped,
+                    "dropped_quotes": dropped_quotes,
+                }
+            )
+        if not citations or not text:
             return AskResponse(
                 **base,
                 answer=REFUSAL_UNSUPPORTED,
                 refused=True,
                 refusal_reason="unverified_citations",
+                dropped_claims=dropped,
+                dropped_quotes=dropped_quotes,
                 usage=generation.usage,
             )
         return AskResponse(
             **base,
-            answer=llm.answer,
+            answer=text,
             refused=False,
+            dropped_claims=dropped,
+            dropped_quotes=dropped_quotes,
             citations=citations,
             cited_article_ids=list(dict.fromkeys(c.article_id for c in citations)),
             usage=generation.usage,
@@ -233,20 +264,41 @@ def passage_summary(hit: RetrievedChunk) -> dict:
     }
 
 
-def verified_citations(llm_citations, hits: list[RetrievedChunk]) -> list[Citation]:
+def quoted_passage(quote: str, source: int, hits: list[RetrievedChunk]) -> Chunk:
+    """The passage a quote is from. Usually the one the model named; when the words are in
+    another version of that article instead, or in one other passage only, it is that one."""
+    named = hits[source - 1].chunk
+    if quote_in_text(quote, named.text) or table_row(quote, named.text):
+        return named
+    others = [h.chunk for h in hits if quote_in_text(quote, h.chunk.text)]
+    versions = [c for c in others if family(entry_id(c)) == family(entry_id(named))]
+    if versions:
+        return versions[0]
+    return others[0] if len(others) == 1 else named
+
+
+def verified_citations(
+    llm_citations, hits: list[RetrievedChunk]
+) -> tuple[list[Citation], list[str]]:
     """Keep citations that point at a real passage and quote it verbatim (or near-verbatim, then
-    repaired to the passage's exact words); drop duplicates."""
+    repaired to the passage's exact words); drop duplicates. Also returns the rejected quotes."""
     out: list[Citation] = []
+    rejected: list[str] = []
     seen: set[tuple[str, str]] = set()
     for cite in llm_citations:
         if not 1 <= cite.source <= len(hits):
+            rejected.append(cite.quote)
             continue
-        chunk = hits[cite.source - 1].chunk
-        if quote_in_text(cite.quote, chunk.text):
+        chunk = quoted_passage(cite.quote, cite.source, hits)
+        heading = None
+        if row := table_row(cite.quote, chunk.text):
+            heading, quote = row
+        elif quote_in_text(cite.quote, chunk.text):
             quote = cite.quote.strip()
         elif repaired := repair_quote(cite.quote, chunk.text):
             quote = repaired  # near-miss copy: use the passage's own words
         else:
+            rejected.append(cite.quote)
             continue
         key = (chunk.chunk_id, quote)
         if key in seen:
@@ -262,10 +314,12 @@ def verified_citations(llm_citations, hits: list[RetrievedChunk]) -> list[Citati
                 title=chunk.title,
                 page=chunk.page_start,
                 applies_from=chunk.applies_from,
+                applies_until=chunk.applies_until,
                 quote=quote,
+                table_heading=heading,
             )
         )
-    return out
+    return out, rejected
 
 
 def make_answerer(
@@ -274,6 +328,7 @@ def make_answerer(
     settings,
     tracer: Tracer | None = None,
     condenser: Condenser | None = None,
+    context: Context | None = None,
 ) -> Answerer:
     """The score gate only makes sense for cross-encoder scores, which are comparable across
     queries; BM25 and RRF scores are not."""
@@ -286,4 +341,5 @@ def make_answerer(
         tracer=tracer,
         prices=settings.model_prices,
         condenser=condenser,
+        context=context,
     )

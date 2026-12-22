@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from pitwall.ingest.changes import mark_changes
 from pitwall.ingest.chunker import chunk_pages, strip_page_header
 from pitwall.ingest.download import download_sources
 from pitwall.ingest.models import Page
@@ -100,6 +101,54 @@ def test_chunk_ids_unique_and_texts_bounded(parsed, key):
     ids = [c.chunk_id for c in chunks]
     assert len(ids) == len(set(ids))
     assert all(0 < len(c.text) <= 2000 for c in chunks)
+
+
+@needs_pdfs
+@pytest.mark.parametrize("key", ["sporting", "technical"])
+def test_no_page_furniture_in_the_rules(parsed, key):
+    furniture = re.compile(
+        r"©|Formula 1 Regulations - Section|Fédération Internationale de l.Automobile\s*$"
+        r"|^Issue \d+$|^[BC]\d{1,3}$|^Changes for \d{4}$",
+        re.MULTILINE,
+    )
+    _, chunks = parsed[key]
+    assert [c.chunk_id for c in chunks if furniture.search(c.text)] == []
+
+
+@needs_pdfs
+def test_struck_out_rules_are_gone(parsed):
+    """The PDFs show deleted text with a line through it. It must never be quoted as a rule."""
+    chunks = parsed["sporting"][1]
+    assert not any("Rain Hazard" in c.text or c.title == "Rain Hazard" for c in chunks)
+    assert not any("~" in c.chunk_id for c in chunks if c.article_id.startswith("B1.5"))
+
+
+@needs_pdfs
+def test_tables_keep_row_and_column_names(parsed):
+    sporting = {c.chunk_id: c for c in parsed["sporting"][1]}
+    tyres = sporting["sporting:B6.2.4"].text.split("\n")
+    heading = tyres.index(next(line for line in tyres if line.startswith("|")))
+    assert "Alternative Format Competition" in tyres[heading]
+    assert "| Intermediate Tyres | 5 | 6 | 5 |" in tyres
+    technical = "\n".join(c.text for c in parsed["technical"][1])
+    assert "| RON | | 95.0(1) | 102.0(1) |" in re.sub(r"\|\s+\|", "| |", technical)
+
+
+@needs_pdfs
+def test_approved_changes_are_the_real_differences(parsed):
+    changes = {c.article_id: c.changes for c in mark_changes(parsed["sporting"][1]) if c.changes}
+    articles = {a for a in changes if a.startswith("B") and not a.startswith("Appendix")}
+    assert articles == {
+        *("B2.5.2", "B2.5.3", "B5.2.2", "B5.14.2", "B8.2.2", "B8.2.3"),
+        *("B8.3.1", "B8.3.2", "B9.5.3", "B11.2.7", "B11.3.5"),
+    }
+    distance = changes["B2.5.2"]
+    assert [(c.year, c.until, c.kind) for c in distance] == [
+        (2027, 2027, "amended"),
+        (2028, None, "restored"),
+    ]
+    assert "305km" in distance[0].summary and "290km" in distance[0].summary
+    assert not any(c.changes for c in parsed["technical"][1])  # none approved in Section C
 
 
 @needs_pdfs

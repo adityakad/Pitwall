@@ -1,42 +1,184 @@
 """Prompt for grounded, cited answers."""
 
+import re
+from hashlib import sha256
+
+from pitwall.answer.context import mentions
+from pitwall.ingest.chunker import spell_out_tables
+from pitwall.ingest.models import Change, Chunk
+from pitwall.library import entry_id, family
 from pitwall.retrieval.base import RetrievedChunk
+from pitwall.retrieval.glossary import translations
 
 SYSTEM = """\
 You answer questions about the 2026 FIA Formula 1 Sporting and Technical Regulations, \
-using ONLY the numbered passages provided. You are precise and never use outside knowledge.
+using ONLY the passages provided. You are precise and never use outside knowledge.
+
+Start with "notes": the passages that bear on the question and what each one contributes. For a \
+passage that adds to another, write what it adds, on what condition, and whether that condition \
+is met today, in the 2026 season. Then answer from those notes, leaving out nothing that applies.
 
 Rules:
 1. If the passages do not contain the information needed, set "supported" to false and \
 say briefly that the regulations provided do not cover it. Do not guess. Questions about \
-results, people, money, other series or anything not in the passages are not supported.
-2. Otherwise set "supported" to true, answer in 1-4 sentences, and name the article ids \
-in the answer, e.g. "(Art. B1.7.1)".
+results, people, money, other series or anything not in the passages are not supported. \
+People ask in everyday words, and "how long" can mean a distance or a time. If a passage \
+answers the question in the rulebook's words, it is supported. If a passage's limit excepts the \
+very thing asked about, it is not the answer: look for the limit that applies to it.
+2. Otherwise set "supported" to true and answer in 1-4 plain sentences. After each claim name \
+the article exactly as printed after the word "Article", e.g. "(Art. B1.7.1)"; never give a \
+passage number. If the rule has a value for each of several parts, sessions or formats and \
+the question doesn't pick one, give them all.
 3. Support every claim with at least one citation: the passage number and a quote copied \
-EXACTLY from that passage, as one contiguous span of 5-40 words. No ellipses, no paraphrase.
-4. Passages marked "APPROVED FUTURE CHANGE" are not in force yet: never present them as \
-the current rule. If one of them amends an article you use in your answer, you MUST end \
-with one sentence such as "From 2027 this changes to ... (Art. B5.2.2, from 2027)." and \
-cite that passage too.
+EXACTLY from the rule text of that passage, as one contiguous span of 5-40 words. No \
+ellipses, no paraphrase, and never a quote from an APPROVED CHANGES line. A line between "|" \
+marks is a table row, each value after the name of its column: quote the whole row.
+4. A limit is not the whole answer when its passage is marked "read with" another: that one \
+may add an allowance or an exception. If it applies to what was asked, give the limit, then \
+what is added and on what condition, and cite both. The season now is 2026, so an allowance \
+for 2026 applies today.
+
+Later years:
+5. Each passage states when it applies. A passage marked "NOT IN FORCE YET" is never the \
+current rule.
+6. If the question doesn't mention a later year, answer with the current rule. Then, only if \
+an APPROVED CHANGES line alters a value or fact you just gave, add one short sentence with the \
+new value and when it applies, e.g. "In 2027 only, the limit is 20 (Art. B9.9.9, 2027 \
+version).", citing the passage for that year. Otherwise do not mention later years at all.
+7. If the question is about a later year, it is supported whenever the passages cover the \
+subject. Use the text approved for that year if there is one. If the passage says there is no \
+approved change, the current rule carries on: say that no change has been approved, give the \
+rule, and cite it. If a change only removes text, quote the sentence of the current rule that \
+goes. Say what stays the same if that is what was asked.
 """
+
+
+def when_in_force(chunk: Chunk) -> str:
+    if chunk.applies_from is None:
+        if chunk.applies_until is None:
+            return "current rule; no approved change for later years"
+        return f"current rule, in force until the end of {chunk.applies_until}"
+    if chunk.applies_until == chunk.applies_from:
+        return f"NOT IN FORCE YET: approved for {chunk.applies_from} only"
+    until = f" to {chunk.applies_until}" if chunk.applies_until else " onwards"
+    return f"NOT IN FORCE YET: approved for {chunk.applies_from}{until}"
+
+
+def describe_change(change: Change) -> str:
+    if change.until == change.year:
+        when = f"In {change.year} only"
+    elif change.until:
+        when = f"From {change.year} to {change.until}"
+    else:
+        when = f"From {change.year}"
+    if change.kind == "new":
+        return f"{when}: a new article; there is no such rule before then."
+    if change.kind == "restored":
+        rule = f"{change.entry_id.partition('@')[2] or 'current'} rule"
+        return f"{when}: the {rule} applies again, word for word."
+    return f"{when}: {change.summary}."
+
+
+def builds_on(chunk: Chunk, base: Chunk) -> bool:
+    """`chunk` names `base`, an article of its own section, so it adds to it or limits it."""
+    section = chunk.article_id.rpartition(".")[0]
+    return (
+        section.count(".") >= 1
+        and base.article_id.rpartition(".")[0] == section
+        and base.article_id != chunk.article_id
+        and base.applies_from == chunk.applies_from
+        and mentions(chunk.text, base.article_id)
+    )
+
+
+def _passages(numbers: list[int]) -> str:
+    return " and ".join(f"PASSAGE {n}" for n in numbers)
 
 
 def format_passages(hits: list[RetrievedChunk]) -> str:
     blocks = []
+    explained: set[str] = set()
     for n, hit in enumerate(hits, start=1):
         c = hit.chunk
-        status = (
-            f"APPROVED FUTURE CHANGE, applies from {c.applies_from}; NOT the current rule"
-            if c.applies_from
-            else "current rule"
-        )
-        head = f"[{n}] Article {c.article_id}"
+        head = f"PASSAGE {n}: Article {c.article_id}"
         if c.title:
             head += f" ({c.title})"
-        head += f" | {c.document_title}, {c.issue}, page {c.page_start} | {status}"
-        blocks.append(f"{head}\n{c.text}")
+        head += f" | {c.document_title}, {c.issue}, page {c.page_start} | {when_in_force(c)}"
+        others = list(enumerate((h.chunk for h in hits), start=1))
+        if added := [m for m, other in others if builds_on(other, c)]:
+            head += f" | read with {_passages(added)}, which add to it or limit it"
+        if base := [m for m, other in others if builds_on(c, other)]:
+            head += f" | adds to or limits {_passages(base)}"
+        lines = [head]
+        if c.changes and family(entry_id(c)) not in explained:  # once per article, not per version
+            explained.add(family(entry_id(c)))
+            lines.append(f"APPROVED CHANGES to Article {c.article_id}:")
+            lines += [f"- {describe_change(change)}" for change in c.changes]
+            lines.append("TEXT:")
+        blocks.append("\n".join([*lines, spell_out_tables(c.text)]))
     return "\n\n".join(blocks)
 
 
+def about_later_years(question: str, hits: list[RetrievedChunk]) -> str:
+    """For a question that names a later year: which of these articles change by then."""
+    now = min((int(h.chunk.document_title[:4]) for h in hits), default=0)
+    notes = []
+    for year in sorted({int(y) for y in re.findall(r"\b20\d\d\b", question)}):
+        if year <= now:
+            continue
+        articles: dict[str, bool] = {}
+        for c in (h.chunk for h in hits):
+            articles[c.article_id] = any(
+                ch.kind != "restored" and ch.year <= year <= (ch.until or year) for ch in c.changes
+            )
+        different = [a for a, changed in articles.items() if changed]
+        same = [a for a, changed in articles.items() if not changed]
+        note = f"The question asks about {year}. "
+        if different:
+            note += (
+                f"Approved changes apply in {year} to: {', '.join(different)}. Anything in those "
+                "articles that APPROVED CHANGES doesn't list stays the same: if that is what was "
+                "asked, say so. "
+            )
+        if same:
+            note += (
+                f"No change is approved for {year} to: {', '.join(same)}; "
+                "these rules carry on as they are, and an answer saying so is supported."
+            )
+        notes.append(note.strip())
+    return "\n".join(notes)
+
+
+def rulebook_words(question: str) -> str:
+    """What the regulations call the things asked about, as the search was told."""
+    words = "; ".join(f'"{said}": {official}' for said, official in translations(question).items())
+    return f"What the regulations may call the words of the question: {words}." if words else ""
+
+
+def read_together(hits: list[RetrievedChunk]) -> str:
+    """Said again right before the question, because an answer easily stops at the first limit."""
+    current = [(n, h.chunk) for n, h in enumerate(hits, start=1) if not h.chunk.applies_from]
+    lines = []
+    for n, base in current:
+        if added := [m for m, other in current if builds_on(other, base)]:
+            lines.append(
+                f"PASSAGE {n} is not the whole rule: an answer that gives its limit is incomplete "
+                f"without what {_passages(added)} add{'s' if len(added) == 1 else ''} to it, "
+                "unless that has nothing to do with the question."
+            )
+    return "\n".join(lines)
+
+
 def build_prompt(question: str, hits: list[RetrievedChunk]) -> str:
-    return f"Passages:\n\n{format_passages(hits)}\n\nQuestion: {question}"
+    parts = [
+        f"Passages:\n\n{format_passages(hits)}",
+        about_later_years(question, hits),
+        rulebook_words(question),
+        read_together(hits),
+    ]
+    return "\n\n".join([*filter(None, parts), f"Question: {question}"])
+
+
+def prompt_sha(question: str, hits: list[RetrievedChunk]) -> str:
+    """Identifies everything the model is sent, so evals know when an answer is out of date."""
+    return sha256(f"{SYSTEM}\n{build_prompt(question, hits)}".encode()).hexdigest()[:16]

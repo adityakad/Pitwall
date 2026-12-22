@@ -5,6 +5,7 @@ from pathlib import Path
 
 from pypdf import PdfReader
 
+from pitwall.ingest.layout import page_texts
 from pitwall.ingest.models import DocumentInfo, Page
 
 _SECTION_RE = re.compile(r"(\d{4} (?:FIA )?F(?:ormula )?1 Regulations - Section ([A-F]) \[(\w+)\])")
@@ -13,8 +14,7 @@ _DATE_RE = re.compile(r"Date:\s*(\d{2}/\d{2}/\d{4})")
 
 
 def read_pages(path: Path) -> list[Page]:
-    reader = PdfReader(path)
-    return [Page(number=i + 1, text=p.extract_text() or "") for i, p in enumerate(reader.pages)]
+    return [Page(number=i + 1, text=t) for i, t in enumerate(page_texts(PdfReader(path)))]
 
 
 def detect_document(pages: list[Page], filename: str) -> DocumentInfo:

@@ -1,0 +1,135 @@
+"""Everyday words -> the regulations' words, added to a question before searching.
+
+People ask what a car weighs, how many engines a driver gets in a season, or what happens on a
+sprint weekend. The regulations say Car Mass, Power Unit, Championship and Alternative Format
+Competition, so neither word search nor embeddings reliably connect the two. The question keeps
+its own words; the rulebook's are appended. The answer model still sees the original question.
+
+A term belongs here if it is common F1 vocabulary and the regulations use another word for it.
+"""
+
+import re
+
+from pitwall.retrieval.base import RetrievedChunk, Retriever
+from pitwall.tracing import span
+
+# everyday words (regex, matched on whole words) -> words the regulations use
+GLOSSARY: tuple[tuple[str, str], ...] = (
+    # the event
+    (r"season|years?|annual(?:ly)?", "Championship"),
+    (r"sprint weekends?", "Alternative Format Competition"),
+    (r"(?:race |normal )?weekends?|grands? prix|gps?", "Competition"),
+    (r"sprint races?", "Sprint session"),
+    (r"practice|fp\d", "free practice session"),
+    (r"quali", "Qualifying"),
+    (
+        r"knocked out|eliminated|knock-?out",
+        "eliminated slowest cars prohibited from taking further part",
+    ),
+    (r"how long|time limit", "duration"),
+    (
+        r"(?:space|gap|room) (?:\w+ ){0,3}between|how far apart|spacing|spaced",
+        "separated by metres",
+    ),
+    (r"called off|cancel(?:led)?", "cancelled postponed"),
+    (r"curfew", "Restricted Period"),
+    # people
+    (r"teams?|constructors?", "Competitor"),
+    (r"pit ?crews?|mechanics?|staff|crew", "team personnel Operational Personnel"),
+    (
+        r"rookies?|young drivers?",
+        "driver who has not participated in more than two Championship Races",
+    ),
+    (
+        r"(?:reserve|replacement|substitute|stand-?in) drivers?",
+        "additional driver change of driver",
+    ),
+    # on track
+    (
+        r"off (?:the )?track|track limits|cut(?:ting)? (?:a |the )?corners?",
+        "leave the track white lines",
+    ),
+    (r"jump(?:ed|ing)? (?:the )?start|false start", "moved before the start signal"),
+    (r"lined? up|starting grid|grid slots?", "grid formation position rows"),
+    (r"punish(?:ment|ed)?|sanctions?", "penalty"),
+    (r"crash(?:es|ed)?|collisions?", "incident accident"),
+    (r"vsc", "Virtual Safety Car"),
+    (r"push[- ]to[- ]pass|overtaking (?:mode|button|aid)", "Overtake mode ERS-K"),
+    # tyres
+    (r"inters?|intermediates?", "Intermediate Tyres"),
+    (r"full wets?|wets|rain tyres?|wet tyres?", "Wet-Weather Tyres"),
+    (r"slicks?|dry tyres?|softs?|mediums?|hards?", "Dry-Weather Tyres specification"),
+    (r"tyre (?:warmers?|blankets?)", "tyre heating devices"),
+    # the car
+    (r"weighs?|weights?|weighed|heavy|heavier|light(?:er|est)?", "mass"),
+    (r"engines?|motors?", "Power Unit engine ICE"),
+    (r"pu'?s?", "Power Unit elements engine ICE"),
+    (r"electric motors?|hybrid", "MGU-K ERS-K"),
+    (r"batter(?:y|ies)", "Energy Store ES ERS"),
+    (r"turbos?", "turbocharger TC"),
+    (r"horsepower|bhp|hp|powerful", "power kW"),
+    (
+        r"regen(?:eration)?|harvest(?:ing|ed)?|energy .{0,20}recover\w*|recover\w* .{0,20}energy",
+        "Recharge energy recovered ERS-K",
+    ),
+    (r"petrol|gas(?:oline)?", "fuel"),
+    (r"octane(?: number| rating)?", "RON MON"),
+    (r"refuel(?:led|ling)?", "fuel added to the car"),
+    (r"chassis|monocoque|tub", "Survival Cell"),
+    (r"halo", "Secondary Roll Structure"),
+    (r"roll hoop", "Principal Roll Structure"),
+    (r"head ?rest", "Cockpit Padding"),
+    (r"seat ?belts?|belts", "safety harness"),
+    (r"black box", "Accident Data Recorder"),
+    (r"wheel nuts?", "Wheel Fastener"),
+    (r"nose ?cone|crash structure", "Front Impact Structure"),
+    (
+        r"drs|active aero(?:dynamics)?|straight mode",
+        "State of Deployment Front Wing Rear Wing",
+    ),
+    (r"gears", "gear ratios"),
+    # testing and shows
+    (r"testing|test days?", "Testing of Current Car TCC"),
+    (r"old(?:er)? cars?", "Previous Car TPC"),
+    (r"filming days?", "Promotional Event"),
+    (r"demo(?: run)?s?|show runs?", "Demonstration Event"),
+)
+
+_RULES = tuple(
+    (re.compile(rf"(?<![\w-])(?:{everyday})(?![\w-])", re.IGNORECASE), official)
+    for everyday, official in GLOSSARY
+)
+
+
+def translations(question: str) -> dict[str, str]:
+    """Everyday words in a question -> the rulebook's words, without those it already uses."""
+    asked = question.lower()
+    found = {}
+    for rule, official in _RULES:
+        if (match := rule.search(question)) and official.lower() not in asked:
+            found.setdefault(official, match[0])
+    return {everyday: official for official, everyday in found.items()}
+
+
+def official_terms(question: str) -> list[str]:
+    return list(translations(question).values())
+
+
+def expand(question: str) -> str:
+    """The question followed by the rulebook's words for what it asks about."""
+    terms = official_terms(question)
+    return f"{question} ({', '.join(terms)})" if terms else question
+
+
+class GlossaryRetriever:
+    """Searches with the rulebook's words added to the question."""
+
+    def __init__(self, base: Retriever) -> None:
+        self.base = base
+        self.name = base.name
+
+    def search(self, query: str, k: int = 5) -> list[RetrievedChunk]:
+        with span("glossary", input={"query": query}) as obs:
+            expanded = expand(query)
+            obs.update(output={"query": expanded})
+        return self.base.search(expanded, k=k)

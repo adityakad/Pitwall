@@ -31,6 +31,7 @@ class SetupMetrics(BaseModel):
     faithfulness: float | None = None
     n_judged: int = 0
     refusal_accuracy: float | None = None
+    false_changes: int | None = None
     p50_latency_ms: float | None = None
     avg_input_tokens: float | None = None
     avg_output_tokens: float | None = None
@@ -50,6 +51,11 @@ def _cost(record: EvalRecord) -> float:
     u = record.usage
     cost = estimate_cost(u.model, u.input_tokens, u.output_tokens)
     return cost.total if cost else 0.0
+
+
+def everyday(record: EvalRecord) -> bool:
+    """Questions worded the way people ask them ('e' ids), not the way the rulebook writes."""
+    return record.id.startswith("e")
 
 
 def compute_metrics(setup: str, records: list[EvalRecord]) -> SetupMetrics:
@@ -72,6 +78,7 @@ def compute_metrics(setup: str, records: list[EvalRecord]) -> SetupMetrics:
         faithfulness=_mean([float(r.judge.verdict == "supported") for r in judged]),
         n_judged=len(judged),
         refusal_accuracy=_mean([float(bool(r.refused)) for r in gen_out]),
+        false_changes=sum(bool(r.false_changes) for r in generated) if generated else None,
         p50_latency_ms=median([r.latency_ms for r in generated]) if generated else None,
         avg_input_tokens=_mean([r.usage.input_tokens for r in with_usage]),
         avg_output_tokens=_mean([r.usage.output_tokens for r in with_usage]),

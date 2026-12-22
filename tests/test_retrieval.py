@@ -78,6 +78,21 @@ def test_every_setup_handles_empty_query(components, setup):
     assert components.build(setup).search("   ", 5) == []
 
 
+def test_plain_setups_search_without_the_glossary(components):
+    from pitwall.retrieval.glossary import GlossaryRetriever
+
+    assert isinstance(components.build("hybrid"), GlossaryRetriever)
+    plain = components.build("hybrid_plain")
+    assert plain.name == "hybrid_plain" and not isinstance(plain, GlossaryRetriever)
+    assert ids(plain.search("maximum of four drivers", k=1)) == ["sporting:B1.7.1"]
+
+
+def test_versions_that_repeat_another_are_not_searched(components):
+    repeat = CORPUS[-1].model_copy(update={"same_as": "sporting:B5.2.2"})
+    comps = RetrievalComponents(components.settings, chunks=[*CORPUS[:-1], repeat])
+    assert repeat not in comps.searchable and len(comps.searchable) == len(CORPUS) - 1
+
+
 def test_unknown_setup_is_rejected(components):
     with pytest.raises(ValueError, match="unknown retrieval setup"):
         components.build("magic")
@@ -100,6 +115,17 @@ def test_vector_roundtrips_chunk_payload(index):
     hits = VectorRetriever(index, HashEmbedder()).search("wheelbase planes XF XR 3400mm", 1)
     assert hits[0].chunk == CORPUS[3]
     assert "vector" in hits[0].scores
+
+
+def test_text_is_only_read_for_the_results(index, monkeypatch):
+    """Copying the text of every match took 60 MB more with ten people searching at once."""
+    asked = []
+    query = index.client.query_points
+    monkeypatch.setattr(
+        index.client, "query_points", lambda *a, **kw: asked.append(kw) or query(*a, **kw)
+    )
+    assert len(index.search(HashEmbedder().embed_query("maximum of four drivers"), 2)) == 2
+    assert asked[0]["with_payload"] == ["chunk_id", "item"]
 
 
 def test_vector_refuses_empty_collection():
@@ -137,6 +163,13 @@ def test_rrf_rewards_agreement_and_keeps_stage_scores():
     assert fused[0].score == pytest.approx(1 / 62 + 1 / 61)
     assert fused[0].scores.keys() == {"bm25", "vector", "rrf"}
     assert len(fused) == 4  # deduplicated union
+
+
+def test_weights_favour_one_ranking():
+    a = Fixed("bm25", ["sporting:B1.7.1"]).search("")
+    b = Fixed("vector", ["technical:C2.3.3"]).search("")
+    assert ids(reciprocal_rank_fusion([a, b], weights=[1.0, 1.5]))[0] == "technical:C2.3.3"
+    assert ids(reciprocal_rank_fusion([a, b], weights=[1.5, 1.0]))[0] == "sporting:B1.7.1"
 
 
 def test_hybrid_asks_each_retriever_for_candidates_and_truncates():

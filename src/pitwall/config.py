@@ -29,7 +29,8 @@ class Settings(BaseSettings):
     # hybrid is the deployed default: it matched hybrid_rerank on the full eval and fits in
     # 512 MB of RAM (Render's free plan); hybrid_rerank peaks near 560 MB.
     retrieval_setup: str = "hybrid"
-    retrieval_candidates: int = 30  # per first-stage retriever, before fusion / rerank
+    retrieval_candidates: int = 100  # taken from each search before they are merged
+    rerank_candidates: int = 30  # merged results the cross-encoder re-scores
 
     # Generation (milestone 4)
     gemini_api_key: SecretStr | None = None

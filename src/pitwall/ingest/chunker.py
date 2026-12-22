@@ -39,7 +39,8 @@ _HEADER_PATTERNS = [
     )
 ]
 # Governance annotations and elision markers carry no regulatory content.
-_NOISE = re.compile(r"^((Advisory Committee|Governance):.*|[.…]+/[.…]+)$")
+# So does "• None" under a year with no approved changes.
+_NOISE = re.compile(r"^((Advisory Committee|Governance):.*|[.…]+/[.…]+|•\s*None)$")
 
 _ARTICLE_ID = r"[A-F]\d+(?:\.\d+){1,3}"
 _ID_LINE = re.compile(rf"^(?P<id>{_ARTICLE_ID})(?:\s+(?P<rest>.*))?$")
@@ -52,8 +53,76 @@ _TOC_TAIL = re.compile(r"\s\d{1,3}$")  # contents entries end with a page number
 _TABLE_CELLS = {"Yes", "No", "N/A", "-", "X"}
 
 
+# Gaps left where a struck-out word was removed: "Article C5. 17.7", "during any LTCS , any".
+_SPLIT_ID = re.compile(r"\b([A-F]\d{1,2})\. (?=\d)")
+_SPACE_BEFORE_PUNCTUATION = re.compile(r"(?<=\w) (?=[,;.](?:\s|$))")
+
+
 def _clean(line: str) -> str:
-    return re.sub(r"\s+", " ", line.replace("\N{NO-BREAK SPACE}", " ")).strip()
+    line = re.sub(r"\s+", " ", line.replace("\N{NO-BREAK SPACE}", " ")).strip()
+    return _SPACE_BEFORE_PUNCTUATION.sub("", _SPLIT_ID.sub(r"\1.", line))
+
+
+# --- tables (Markdown rows from pitwall.ingest.layout) ------------------------
+
+
+def is_table_row(line: str) -> bool:
+    return line.startswith("| ")
+
+
+def is_table_rule(line: str) -> bool:
+    return line.startswith("|---")
+
+
+def cells(row: str) -> list[str]:
+    return [cell.strip() for cell in row.strip().removeprefix("|").removesuffix("|").split("|")]
+
+
+def table_heading(lines: list[str]) -> list[str]:
+    """The heading and rule lines of the table that `lines` ends in the middle of, if any."""
+    i = len(lines)
+    while i and (is_table_row(lines[i - 1]) or is_table_rule(lines[i - 1])):
+        i -= 1
+        if is_table_rule(lines[i]):
+            return lines[i - 1 : i + 1] if i else []
+    return []
+
+
+def spell_out_tables(text: str) -> str:
+    """Table rows with each value next to its column name, so nobody has to count columns:
+    "| Intermediate Tyres | 5 | 6 |" -> "| Intermediate Tyres | Standard: 5 | Alternative: 6 |"."""
+    lines = text.split("\n")
+    out = []
+    for i, line in enumerate(lines):
+        heading = table_heading(lines[:i]) if is_table_row(line) else []
+        if heading:
+            pairs = zip(cells(heading[0]), cells(line), strict=False)
+            filled = [f"{name}: {value}" if name else value for name, value in pairs if value]
+            out.append(f"| {' | '.join(filled)} |")
+        elif not (is_table_rule(line) or is_table_rule("".join(lines[i + 1 : i + 2]))):
+            out.append(line)
+    return "\n".join(out)
+
+
+def without_table_marks(text: str) -> str:
+    """For previews: a table's cells as running text, without bars and rules."""
+    lines = (line for line in text.split("\n") if not is_table_rule(line))
+    return "\n".join(
+        ", ".join(filter(None, cells(line))) if is_table_row(line) else line for line in lines
+    )
+
+
+def join_parts(texts: list[str]) -> str:
+    """Put an article that was split for retrieval back together. A part that starts inside a
+    table repeats the column headings; the whole article shows them once."""
+    lines: list[str] = []
+    for text in texts:
+        new = text.split("\n")
+        heading = table_heading(lines)
+        if heading and new[: len(heading)] == heading:
+            new = new[len(heading) :]
+        lines += new
+    return "\n".join(lines)
 
 
 def strip_page_header(text: str) -> list[str]:
@@ -142,14 +211,14 @@ class _Parser:
     def __init__(self) -> None:
         self.sections: list[_Section] = []
         self.current: _Section | None = None
-        self.mode = "body"  # body | definitions | future | appendix
+        self.mode = "body"  # body | future | appendix
         self.letter = ""
         self.top_label: str | None = None
         self.prev: tuple[int, ...] | None = None
         self.stack: list[tuple[tuple[int, ...], str, str]] = []  # (id, label, title)
         self.appendix_num = 0
         self.appendix_label: str | None = None
-        self.appendix_id = ""
+        self.definitions: str | None = None  # appendix whose defined terms are being read
         self.part_label: str | None = None
         self.year: int | None = None
 
@@ -170,6 +239,11 @@ class _Parser:
 
     # -- line handlers, in priority order
     def feed(self, page: int, line: str) -> None:
+        if self.current and (is_table_row(line) or is_table_rule(line)):
+            # A table that runs on to a new page repeats its column headings; keep the first.
+            if line not in table_heading(self.current.lines) and not self._row_article(page, line):
+                self.current.add(page, line)
+            return
         for handler in (self._appendix, self._top, self._year, self._article, self._definition):
             if handler(page, line):
                 return
@@ -188,12 +262,13 @@ class _Parser:
             if self.mode != "future":
                 return False
             # An appendix amended for a future year, listed inside the changes appendix.
-            self.stack = []
+            self.top_label, self.stack = None, []
+            self.definitions = article_id if "DEFINITIONS" in title.upper() else None
             self._open(_Section(article_id, title, self._path(), applies_from=self.year))
             return True
         self.appendix_num = num
         self.appendix_label = f"APPENDIX {app_id}: {title}"
-        self.appendix_id = article_id
+        self.definitions = article_id if "DEFINITIONS" in title.upper() else None
         self.top_label, self.prev, self.stack, self.year, self.part_label = (
             None,
             None,
@@ -201,12 +276,7 @@ class _Parser:
             None,
             None,
         )
-        if "SUBSEQUENT YEARS" in title.upper():
-            self.mode = "future"
-        elif "DEFINITIONS" in title.upper():
-            self.mode = "definitions"
-        else:
-            self.mode = "appendix"
+        self.mode = "future" if "SUBSEQUENT YEARS" in title.upper() else "appendix"
         self._open(_Section(article_id, title, []))
         return True
 
@@ -215,6 +285,7 @@ class _Parser:
         if not m or self.mode not in ("body", "future") or _is_toc_entry(m["title"]):
             return False
         self.letter = m["id"][0]
+        self.definitions = None
         self.top_label = f"ARTICLE {m['id']}: {m['title']}"
         self.prev, self.stack = _id_tuple(m["id"]), []
         self._open(_Section(m["id"], m["title"], self._path()[:-1], applies_from=self.year))
@@ -224,7 +295,7 @@ class _Parser:
         m = _YEAR_LINE.match(line)
         if not m or self.mode != "future":
             return False
-        self.year = int(m["year"])
+        self.year, self.definitions = int(m["year"]), None
         self.top_label, self.prev, self.stack = None, None, []
         return True
 
@@ -259,8 +330,28 @@ class _Parser:
         self.prev = new
         return True
 
+    def _row_article(self, page: int, line: str) -> bool:
+        """A table row that is an article of its own ("| C3.16.1 Nose | ... |") gets its own
+        section, under the table's column headings, so it can be cited exactly."""
+        assert self.current is not None
+        m = _ID_LINE.match(cells(line)[0])
+        if not m or not _looks_like_title(m["rest"]) or self.mode != "body" or not self.prev:
+            return False
+        new = _id_tuple(m["id"])
+        if m["id"][0] != self.letter or not plausible_next(self.prev, new):
+            return False
+        heading = table_heading(self.current.lines)
+        if self.current.lines[-len(heading) :] == heading:  # no rows yet: the headings move
+            del self.current.lines[-len(heading) :]
+            del self.current.pages[-len(heading) :]
+        section = self._open(_Section(m["id"], m["rest"], self._path()))
+        for text in (*heading, line):
+            section.add(page, text)
+        self.prev = new
+        return True
+
     def _definition(self, page: int, line: str) -> bool:
-        if self.mode != "definitions":
+        if self.definitions is None:
             return False
         if _PART_LINE.match(line):
             self.part_label = line
@@ -271,9 +362,10 @@ class _Parser:
         term = m["term"].strip()
         section = self._open(
             _Section(
-                self.appendix_id,
+                self.definitions,
                 term,
                 self._path(self.part_label),
+                applies_from=self.year,
                 key_suffix=term,
             )
         )
@@ -302,8 +394,9 @@ def _split(lines: list[str], pages: list[int], max_chars: int) -> list[tuple[lis
     size = 0
     for line, page in zip(lines, pages, strict=True):
         if parts[-1][0] and size + len(line) + 1 > max_chars:
-            parts.append(([], []))
-            size = 0
+            heading = table_heading(parts[-1][0]) if is_table_row(line) else []
+            parts.append((list(heading), [page] * len(heading)))
+            size = sum(len(h) + 1 for h in heading)
         parts[-1][0].append(line)
         parts[-1][1].append(page)
         size += len(line) + 1

@@ -25,10 +25,12 @@ def test_dataset_shape():
     questions = load_questions(QUESTIONS)
     assert len(questions) >= 100
     out = [q for q in questions if not q.in_scope]
-    assert len(out) == 15
+    assert len(out) == 19
+    everyday = [q for q in questions if q.id.startswith("e")]
+    assert len(everyday) == 35  # worded as people ask, not as the rulebook writes
     ci = load_questions(QUESTIONS, "ci")
-    assert len(ci) == 20
-    assert sum(not q.in_scope for q in ci) == 5
+    assert len(ci) == 25
+    assert sum(not q.in_scope for q in ci) >= 5
 
 
 def test_dataset_expected_ids_exist_in_corpus():
@@ -204,6 +206,35 @@ def test_retrieval_only_then_generation_invalidates_cache(tmp_path):
     assert len(gen.prompts) == 2
 
 
+def test_retrieval_only_run_keeps_saved_answers(tmp_path):
+    out = tmp_path / "stub.jsonl"
+    retriever = StubRetriever(["sporting:B1.7.1"])
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    run_setup(retriever, questions(), out, Answerer(retriever, gen))
+    [s1, _] = run_setup(retriever, questions(), out)
+    assert s1.answer is None and s1.hit_rank == 1  # what this run measured
+    assert load_cached(out)["s1"].answer  # what is saved
+
+
+def test_answer_is_redone_when_the_model_would_be_sent_something_else(tmp_path):
+    out = tmp_path / "stub.jsonl"
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    before = StubRetriever(["sporting:B1.7.1"])
+    run_setup(before, questions(), out, Answerer(before, gen))
+    after = StubRetriever(["sporting:B1.7.1", "sporting:B1.6.4"])  # search finds more now
+    run_setup(after, questions(), out, Answerer(after, gen))
+    assert len(gen.prompts) == 4
+
+
+def test_false_changes_are_counted(tmp_path):
+    said = "Four drivers, and four in 2027 as well (Art. B1.7.1)."
+    retriever = StubRetriever(["sporting:B1.7.1"])
+    gen = ScriptedGenerator(llm(answer=said, citations=[(1, DRIVERS_QUOTE)]))
+    records = run_setup(retriever, questions(), tmp_path / "s.jsonl", Answerer(retriever, gen))
+    assert records[0].false_changes == ["2027"]
+    assert compute_metrics("stub", records).false_changes == 2
+
+
 def test_throttle_spaces_calls():
     now = [0.0]
     slept = []
@@ -226,8 +257,8 @@ def test_judge_prompt_shows_passage_headers_including_future_status():
         "A.",
         [RetrievedChunk(chunk=CORPUS[0], score=1), RetrievedChunk(chunk=future, score=1)],
     )
-    assert "[1] Article B1.7.1 (Changes Of Driver)" in prompt
-    assert "[2] Article B5.2.2" in prompt and "applies from 2027" in prompt
+    assert "PASSAGE 1: Article B1.7.1 (Changes Of Driver)" in prompt
+    assert "PASSAGE 2: Article B5.2.2" in prompt and "approved for 2027" in prompt
     assert prompt.endswith("Answer to grade: A.")
 
 
@@ -273,6 +304,7 @@ def test_report_has_table_definitions_and_misses():
     assert "| `hybrid` | 50.0% | 0.500 | 50.0% |" in md
     assert "from commit `abc123`" in md
     assert "**Citation accuracy**" in md
+    assert "| `hybrid` | rulebook's words | 2 + 1 | 50.0% |" in md
     assert "Retrieval misses" in md and "Out-of-scope questions answered" in md
 
 

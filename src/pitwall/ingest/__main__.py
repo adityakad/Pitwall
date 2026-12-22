@@ -5,6 +5,7 @@ from collections import Counter
 from pathlib import Path
 
 from pitwall.config import get_settings
+from pitwall.ingest.changes import mark_changes
 from pitwall.ingest.chunker import chunk_pages
 from pitwall.ingest.download import download_sources
 from pitwall.ingest.pdf import detect_document, read_pages
@@ -20,7 +21,7 @@ def build(raw_dir: Path, out: Path, max_chars: int) -> None:
         for pdf in pdfs:
             pages = read_pages(pdf)
             doc = detect_document(pages, pdf.name)
-            chunks = chunk_pages(pages, doc, max_chars=max_chars)
+            chunks = mark_changes(chunk_pages(pages, doc, max_chars=max_chars))
             for chunk in chunks:
                 fh.write(chunk.model_dump_json() + "\n")
             kinds = Counter(

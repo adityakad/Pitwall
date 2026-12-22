@@ -13,8 +13,10 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from pitwall.ingest.models import Chunk
+from pitwall.ingest.chunker import join_parts, without_table_marks
+from pitwall.ingest.models import Change, Chunk
 
+_YEAR_IN_ID = re.compile(r"@\d{4}")
 ARTICLE_QUERY = re.compile(r"^(?:art(?:icle)?\.?\s*)?([bc]\d+(?:\.\d+)*)\.?$", re.IGNORECASE)
 
 
@@ -25,6 +27,9 @@ class EntrySummary(BaseModel):
     title: str | None
     page: int
     applies_from: int | None = None
+    applies_until: int | None = Field(
+        default=None, description="Last season this text applies to, if an approved change ends it."
+    )
     lead: str = Field(
         default="", description="The text's opening words, for clauses without their own heading."
     )
@@ -40,6 +45,13 @@ class Entry(EntrySummary):
     versions: list[EntrySummary] = Field(
         default_factory=list,
         description="The same article in force at other times (current rule, approved changes).",
+    )
+    changes: list[Change] = Field(
+        default_factory=list,
+        description="What the approved changes to this article do, compared text against text.",
+    )
+    same_as: str | None = Field(
+        default=None, description="Id of the version this one repeats word for word, if any."
     )
     previous: EntrySummary | None = None
     next: EntrySummary | None = None
@@ -73,7 +85,7 @@ LEAD_CHARS = 90
 
 def lead(chunk: Chunk) -> str:
     """Opening words of the text, without the article id it starts with ("B5.1.2 ...")."""
-    text = " ".join(chunk.text.split())
+    text = " ".join(without_table_marks(chunk.text).split())
     if text.upper().startswith(chunk.article_id.upper()):
         text = text[len(chunk.article_id) :].lstrip(" .:")
     if chunk.title and text.startswith(chunk.title):  # a heading line repeats the title
@@ -85,6 +97,11 @@ def lead(chunk: Chunk) -> str:
 
 def entry_id(chunk: Chunk) -> str:
     return chunk.chunk_id.split("#", 1)[0]
+
+
+def family(eid: str) -> str:
+    """The same id for every version of an entry: 'sporting:B2.5.2@2027' -> 'sporting:B2.5.2'."""
+    return _YEAR_IN_ID.sub("", eid)
 
 
 class Library:
@@ -120,16 +137,15 @@ class Library:
             title=first.title,
             page=first.page_start,
             applies_from=first.applies_from,
+            applies_until=first.applies_until,
             lead=lead(first),
         )
 
     @cached_property
-    def _by_article(self) -> dict[tuple[str, str], list[str]]:
-        out: dict[tuple[str, str], list[str]] = {}
-        for eid, parts in self._entries.items():
-            if _is_definition(eid):  # one article id per appendix: not versions of each other
-                continue
-            out.setdefault((parts[0].document, parts[0].article_id), []).append(eid)
+    def _versions(self) -> dict[str, list[str]]:
+        out: dict[str, list[str]] = {}
+        for eid in self._entries:
+            out.setdefault(family(eid), []).append(eid)
         return out
 
     def documents(self) -> list[Document]:
@@ -179,7 +195,7 @@ class Library:
         first, last = parts[0], parts[-1]
         order = self._order[first.document]
         i = order.index(eid)
-        siblings = self._by_article.get((first.document, first.article_id), [])
+        siblings = self._versions[family(eid)]
         url = self._pdf_urls.get(first.document)
         return Entry(
             **self._summary(eid).model_dump(),
@@ -187,9 +203,11 @@ class Library:
             issue=first.issue,
             heading_path=first.heading_path,
             page_end=last.page_end,
-            text="\n".join(p.text for p in parts),
+            text=join_parts([p.text for p in parts]),
             pdf_url=f"{url}#page={first.page_start}" if url else None,
             versions=[self._summary(s) for s in siblings if s != eid],
+            changes=first.changes,
+            same_as=first.same_as,
             previous=self._summary(order[i - 1]) if i > 0 else None,
             next=self._summary(order[i + 1]) if i + 1 < len(order) else None,
         )

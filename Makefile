@@ -38,10 +38,10 @@ atlas: ## Rebuild the web app's 3D map of the rulebook (web/public/atlas.json) f
 search: ## Compare retrieval setups: make search Q="your question"
 	uv run python -m pitwall.retrieval search "$(Q)"
 
-eval: ## Full eval (all setups, 100 questions, answers + judge) -> evals/results.md
+eval: ## Full eval (all setups and questions, answers + judge) -> evals/results.md
 	uv run python -m pitwall.evals run
 
-eval-ci: ## 20-question CI subset on the deployed setup; fails below evals/thresholds.json
+eval-ci: ## CI subset on the deployed setup; fails below evals/thresholds.json
 	uv run python -m pitwall.evals run --subset ci --setups hybrid --check evals/thresholds.json $(EVAL_ARGS)
 
 eval-retrieval: ## Retrieval metrics only (no LLM calls, no API key needed)

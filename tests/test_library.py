@@ -102,6 +102,47 @@ def test_entry_links_current_rule_and_future_change(library):
     assert [v.id for v in future.versions] == ["sporting:B5.2.2"]
 
 
+def test_amended_definition_is_a_version_of_that_definition():
+    now, later = (
+        make_chunk("Appendix B1", text, "Current Car", chunk_id=f"sporting:Appendix B1{suffix}")
+        for text, suffix in (("a car", ":current-car"), ("an F1 car", "@2027:current-car"))
+    )
+    other = make_chunk("Appendix B1", "x", "Fast Lane", chunk_id="sporting:Appendix B1:fast-lane")
+    later.applies_from = 2027
+    entry = Library([now, other, later]).entry("sporting:Appendix B1:current-car")
+    assert [v.id for v in entry.versions] == ["sporting:Appendix B1@2027:current-car"]
+
+
+def test_entry_says_what_changes_and_until_when():
+    from pitwall.ingest.changes import mark_changes
+
+    chunks = [
+        make_chunk("B2.5.2", "The distance is 305km."),
+        make_chunk("B2.5.2", "The distance is 290km.", chunk_id="sporting:B2.5.2@2027"),
+        make_chunk("B2.5.2", "The distance is 305km.", chunk_id="sporting:B2.5.2@2028"),
+    ]
+    chunks[1].applies_from, chunks[2].applies_from = 2027, 2028
+    mark_changes(chunks)
+    library = Library(chunks)
+    now = library.entry("sporting:B2.5.2")
+    assert now.applies_until == 2026
+    assert [(c.year, c.kind) for c in now.changes] == [(2027, "amended"), (2028, "restored")]
+    assert library.entry("sporting:B2.5.2@2028").same_as == "sporting:B2.5.2"
+
+
+def test_entry_with_a_split_table_shows_its_headings_once():
+    head = "| Tyre | Sets |\n|---|---|"
+    parts = [
+        make_chunk(
+            "B6.2.4", f"{head}\n| {row} |", chunk_id=f"sporting:B6.2.4#{n}", part=n, total_parts=2
+        )
+        for n, row in ((1, "Hard | 2"), (2, "Soft | 8"))
+    ]
+    entry = Library(parts).entry("sporting:B6.2.4")
+    assert entry.text == f"{head}\n| Hard | 2 |\n| Soft | 8 |"
+    assert entry.lead == "Tyre, Sets Hard, 2"
+
+
 def test_definitions_are_separate_entries_not_versions(library):
     car = library.entry("sporting:Appendix B1:current-car")
     assert car.title == "Current Car"

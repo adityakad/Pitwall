@@ -8,15 +8,18 @@ from pitwall.evals.records import JudgeVerdict
 from pitwall.retrieval.base import RetrievedChunk
 
 # Bump when the judge prompt or its inputs change, so cached verdicts are redone.
-JUDGE_VERSION = "2"
+JUDGE_VERSION = "3"
 
 SYSTEM = """\
 You grade answers about the FIA Formula 1 regulations for FAITHFULNESS to the cited passages.
 
 An answer is faithful when every factual claim in it is stated in, or directly implied by, \
 the passages. Judge only against the passages: a claim that is true in reality but absent \
-from the passages is unsupported. Ignore style, wording and article-number formatting. \
-Mentions of approved future changes are fine if a passage marked with that year says so.
+from the passages is unsupported. Ignore style, wording and article-number formatting.
+
+Be strict about later years. A claim that a rule changes, or that a value differs in a later \
+year, is backed only if an "APPROVED CHANGES" line or a passage approved for that year says \
+exactly that. If a passage has "no approved change", "no change has been approved" is backed.
 
 Verdicts:
 - "supported": every claim is backed by the passages.

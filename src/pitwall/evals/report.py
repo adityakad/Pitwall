@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from pitwall.evals.metrics import SetupMetrics
+from pitwall.evals.metrics import SetupMetrics, compute_metrics, everyday
 from pitwall.evals.records import EvalRecord
 
 
@@ -15,7 +15,7 @@ def _num(value: float | None, fmt: str = "{:.0f}") -> str:
 
 
 DEFINITIONS = """\
-**Definitions** (in-scope = questions the regulations answer; out-of-scope = the 15 that they don't)
+**Definitions** (in-scope = questions the regulations answer; out-of-scope = the ones they don't)
 
 - **Hit@5**: share of in-scope questions where an expected article is among the top 5 retrieved \
 chunks. An expected parent (e.g. `B5.11`) matches any clause under it (`B5.11.1`).
@@ -26,6 +26,8 @@ at least one expected article with a verified quote. A refusal counts as a miss.
 - **Faithfulness**: share of answered in-scope questions the LLM judge rates "supported": every \
 claim backed by the cited passages (partially supported counts as a fail).
 - **Refusal accuracy**: share of out-of-scope questions refused.
+- **False changes**: answers that bring up a later year which nothing they cite backs. Counted \
+in code from the approved changes, not by the judge.
 - **p50 latency**: median retrieval + generation time per question, measured from the eval \
 machine (CPU retrieval, Gemini over the network).
 - **Est. cost / 1k questions**: answer-model tokens priced at paid-tier list prices \
@@ -33,8 +35,34 @@ machine (CPU retrieval, Gemini over the network).
 
 **Caveat**: the questions were drafted from the regulation text by Claude and then \
 reviewed by a person (`reviewed` field in `questions.jsonl`). Questions written while reading an \
-article tend to share its vocabulary, so these scores are likely optimistic for real users.
+article tend to share its vocabulary, so the "everyday words" questions, which avoid it, are \
+the better guide to real use.
 """
+
+
+def _by_wording(records: dict[str, list[EvalRecord]]) -> list[str]:
+    """The same scores for questions in the rulebook's words and in everyday words."""
+    rows = []
+    for setup, recs in records.items():
+        for label, wanted in (("rulebook's words", False), ("everyday words", True)):
+            group = [r for r in recs if everyday(r) is wanted]
+            if not group:
+                continue
+            m = compute_metrics(setup, group)
+            rows.append(
+                f"| `{setup}` | {label} | {m.n_in_scope} + {m.n_out_of_scope} | {_pct(m.hit_at_5)} "
+                f"| {_pct(m.citation_accuracy)} | {_pct(m.answer_rate)} | {_pct(m.faithfulness)} "
+                f"| {_pct(m.refusal_accuracy)} |"
+            )
+    return [
+        "",
+        "## By wording of the question",
+        "",
+        "| Setup | Questions | In + out of scope | Hit@5 | Citation acc. | Answer rate "
+        "| Faithfulness | Refusal acc. |",
+        "|---|---|---|---|---|---|---|---|",
+        *rows,
+    ]
 
 
 def render(
@@ -52,11 +80,11 @@ def render(
         "",
         f"Generated {when}" + (f" from commit `{commit}`" if commit else "") + ".",
         f"Dataset: {dataset}. Answer model: `{model or 'n/a'}`. Judge: `{judge_model or 'n/a'}`.",
-        "Re-run with `make eval` (all questions) or `make eval-ci` (20-question CI subset).",
+        "Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).",
         "",
         "| Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Refusal acc. "
-        "| p50 latency | Avg tokens in / out | Est. cost / 1k questions |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| False changes | p50 latency | Avg tokens in / out | Est. cost / 1k questions |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for m in metrics:
         tokens = (
@@ -69,7 +97,8 @@ def render(
         lines.append(
             f"| `{m.setup}` | {_pct(m.hit_at_5)} | {_num(m.mrr_at_5, '{:.3f}')} "
             f"| {_pct(m.citation_accuracy)} | {_pct(m.answer_rate)} "
-            f"| {_pct(m.faithfulness)} | {_pct(m.refusal_accuracy)} | {lat} | {tokens} | {cost} |"
+            f"| {_pct(m.faithfulness)} | {_pct(m.refusal_accuracy)} "
+            f"| {_num(m.false_changes, '{:d}')} | {lat} | {tokens} | {cost} |"
         )
     if model is None:
         lines += ["", "_Answer metrics not run (`--retrieval-only`): no LLM calls were made._"]
@@ -83,6 +112,7 @@ def render(
     errors = sum(m.n_errors for m in metrics)
     if errors:
         lines.append(f"\n**{errors} question runs errored and are excluded**; re-run to retry.")
+    lines += _by_wording(records)
     lines += ["", DEFINITIONS]
 
     lines += ["## Misses", ""]
@@ -91,7 +121,8 @@ def render(
         wrongly_answered = [r for r in recs if not r.in_scope and r.refused is False]
         unfaithful = [r for r in recs if r.judge and r.judge.verdict != "supported"]
         retrieval_misses = [r for r in recs if r.in_scope and r.error is None and not r.hit_rank]
-        if not (misses or wrongly_answered or unfaithful or retrieval_misses):
+        false_changes = [r for r in recs if r.false_changes]
+        if not (misses or wrongly_answered or unfaithful or retrieval_misses or false_changes):
             continue
         lines += [f"<details><summary><code>{setup}</code></summary>", ""]
         for title, rows in (
@@ -99,6 +130,7 @@ def render(
             ("Citation misses", misses),
             ("Out-of-scope questions answered", wrongly_answered),
             ("Judged not fully supported", unfaithful),
+            ("False changes", false_changes),
         ):
             if not rows:
                 continue

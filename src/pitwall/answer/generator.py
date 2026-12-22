@@ -6,6 +6,10 @@ from pydantic import BaseModel
 
 from pitwall.answer.models import LLMAnswer, Usage
 
+# Per attempt. A normal answer takes 1-3 seconds; without a limit, a request that Gemini never
+# answers would hang forever.
+TIMEOUT_MS = 45_000
+
 
 def is_quota_error(exc: Exception) -> bool:
     """Gemini rate limit or quota exhaustion (HTTP 429 RESOURCE_EXHAUSTED), after retries."""
@@ -41,9 +45,8 @@ class GeminiJSON:
         retry = types.HttpRetryOptions(
             attempts=4, initial_delay=1.0, max_delay=8.0, http_status_codes=[429, 500, 503]
         )
-        self._client = genai.Client(
-            api_key=api_key, http_options=types.HttpOptions(retry_options=retry)
-        )
+        options = types.HttpOptions(retry_options=retry, timeout=TIMEOUT_MS)
+        self._client = genai.Client(api_key=api_key, http_options=options)
         self._thinking_budget = thinking_budget
         self._max_output_tokens = max_output_tokens
 

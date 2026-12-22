@@ -37,6 +37,17 @@ def test_normalise_centres_and_scales():
     assert count_lines(" a \n\n  \nb") == 2
 
 
+def test_table_rows_are_lines_and_their_headings_count_once():
+    head = "| Tyre | Sets |\n|---|---|"
+    chunks = [
+        make_chunk("B6.2.4", f"{head}\n| Hard | 2 |", chunk_id="sporting:B6.2.4#1"),
+        make_chunk("B6.2.4", f"{head}\n| Soft | 8 |", chunk_id="sporting:B6.2.4#2"),
+    ]
+    vectors = {c.chunk_id: [1.0, 0.0] for c in chunks}
+    atlas = build(chunks, vectors, {}, lambda means: np.zeros((len(means), 3)))
+    assert atlas["entries"][0][3] == 3  # the headings and two rows
+
+
 def test_committed_atlas_matches_the_pinned_documents():
     """The atlas is a build output: `make atlas` again after changing data/sources.json."""
     atlas = json.loads((ROOT / "web/public/atlas.json").read_text())
