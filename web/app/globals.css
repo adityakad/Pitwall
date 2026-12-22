@@ -1182,6 +1182,7 @@ a {
 
 .breadcrumbs > * + *::before {
   content: "›";
+  display: inline-block; /* outside the link's underline */
   margin: 0 8px;
 }
 

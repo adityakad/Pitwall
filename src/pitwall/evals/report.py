@@ -33,10 +33,10 @@ machine (CPU retrieval, Gemini over the network).
 - **Est. cost / 1k questions**: answer-model tokens priced at paid-tier list prices \
 (`src/pitwall/pricing.py`), excluding the judge. The free tier these runs used is billed $0.
 
-**Caveat**: the questions were drafted from the regulation text by Claude and then \
-reviewed by a person (`reviewed` field in `questions.jsonl`). Questions written while reading an \
-article tend to share its vocabulary, so the "everyday words" questions, which avoid it, are \
-the better guide to real use.
+**Caveat**: the questions were drafted from the regulation text by Claude; those marked \
+`"reviewed": true` in `questions.jsonl` have been checked by a person. Questions \
+written while reading an article tend to share its vocabulary, so the "everyday words" \
+questions, which avoid it, are the better guide to real use.
 """
 
 

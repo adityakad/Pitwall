@@ -50,3 +50,9 @@ def test_retriever_searches_with_the_expanded_question():
 
 def test_a_recovered_car_is_not_recovered_energy():
     assert "Recharge" not in expand("Can a recovered car rejoin the race?")
+
+
+def test_testing_means_current_cars_unless_the_question_names_others():
+    # The eval caught this: the extra words pushed the right article from 2nd place to 11th.
+    assert "Testing of Current Car" in expand("How many days of testing are there?")
+    assert "Current Car" not in expand("How many cars on a day of testing previous cars (TPC)?")

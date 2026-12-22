@@ -95,6 +95,11 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
     (r"demo(?: run)?s?|show runs?", "Demonstration Event"),
 )
 
+# A term is left out when the question says it is about something else.
+UNLESS = {
+    "Testing of Current Car TCC": re.compile(r"\b(?:previous|older|old|historic|mule|tpc)\b", re.I),
+}
+
 _RULES = tuple(
     (re.compile(rf"(?<![\w-])(?:{everyday})(?![\w-])", re.IGNORECASE), official)
     for everyday, official in GLOSSARY
@@ -106,6 +111,8 @@ def translations(question: str) -> dict[str, str]:
     asked = question.lower()
     found = {}
     for rule, official in _RULES:
+        if (unless := UNLESS.get(official)) and unless.search(question):
+            continue
         if (match := rule.search(question)) and official.lower() not in asked:
             found.setdefault(official, match[0])
     return {everyday: official for official, everyday in found.items()}

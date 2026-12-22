@@ -370,6 +370,17 @@ def test_thresholds_gate(tmp_path):
     ]
 
 
+def test_a_single_false_change_fails_the_gate():
+    from pitwall.evals.thresholds import Thresholds, check
+
+    t = Thresholds(setup="hybrid", min={}, max={"false_changes": 0})
+    assert check(t, [_metrics(setup="hybrid", false_changes=0)]) == []
+    assert check(t, [_metrics(setup="hybrid", false_changes=1)]) == [
+        "false_changes 1 is above the limit 0"
+    ]
+    assert "not measured" in check(t, [_metrics(setup="hybrid", false_changes=None)])[0]
+
+
 def test_thresholds_reject_unknown_metric(tmp_path):
     from pitwall.evals.thresholds import load_thresholds
 

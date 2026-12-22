@@ -103,7 +103,7 @@ jobs:
       - name: Start under Render's free-plan memory limit and check /health and the page
         # A placeholder key: the app starts and reports ready without calling Gemini.
         run: |
-          docker run -d --name pitwall --memory 512m -p 8000:8000 \
+          docker run -d --name pitwall --memory 512m --memory-swap 512m -p 8000:8000 \
             -e GEMINI_API_KEY=placeholder-not-used pitwall:ci
           for i in $(seq 60); do
             if curl -fsS localhost:8000/health; then break; fi
@@ -113,6 +113,15 @@ jobs:
           curl -fsS localhost:8000/health | grep -q '"status":"ok"'
           curl -fsS localhost:8000/ | grep -q 'id="ask-form"'
           docker stats --no-stream pitwall
+      - name: Ten searches at once stay within the memory limit
+        # Going over it kills the app. Searches need no key and load the most memory at once.
+        run: |
+          words="weight tyres curfew engine fuel penalty wheel halo brakes sprint"
+          for round in 1 2 3 4 5 6; do printf '%s\n' $words; done |
+            xargs -P 10 -I{} curl -fsS -o /dev/null "localhost:8000/regulations/search?q={}"
+          docker stats --no-stream pitwall
+          curl -fsS localhost:8000/health | grep -q '"status":"ok"'
+          test "$(docker inspect -f '{{.State.OOMKilled}} {{.RestartCount}}' pitwall)" = "false 0"
       - name: Container logs
         if: always()
         run: docker logs pitwall || true
