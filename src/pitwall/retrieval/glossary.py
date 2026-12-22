@@ -65,6 +65,7 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
     (r"engines?|motors?", "Power Unit engine ICE"),
     (r"pu'?s?", "Power Unit elements engine ICE"),
     (r"electric motors?|hybrid", "MGU-K ERS-K"),
+    (r"mgu-?ks?", "MGU-K"),
     (r"batter(?:y|ies)", "Energy Store ES ERS"),
     (r"turbos?", "turbocharger TC"),
     (r"horsepower|bhp|hp|powerful", "power kW"),
@@ -108,12 +109,12 @@ _RULES = tuple(
 
 def translations(question: str) -> dict[str, str]:
     """Everyday words in a question -> the rulebook's words, without those it already uses."""
-    asked = question.lower()
     found = {}
     for rule, official in _RULES:
+        already = re.search(rf"(?<![\w-]){re.escape(official)}(?![\w-])", question, re.IGNORECASE)
         if (unless := UNLESS.get(official)) and unless.search(question):
             continue
-        if (match := rule.search(question)) and official.lower() not in asked:
+        if not already and (match := rule.search(question)):
             found.setdefault(official, match[0])
     return {everyday: official for official, everyday in found.items()}
 
@@ -122,9 +123,16 @@ def official_terms(question: str) -> list[str]:
     return list(translations(question).values())
 
 
+# "MGU-Ks", "PU's", "ICEs": word search would not match them with MGU-K, PU and ICE
+_PLURAL_ABBREVIATION = re.compile(
+    r"\b([A-Z]{2,}(?:-[A-Z]+)*)(?:'|\N{RIGHT SINGLE QUOTATION MARK})?s\b"
+)
+
+
 def expand(question: str) -> str:
     """The question followed by the rulebook's words for what it asks about."""
     terms = official_terms(question)
+    question = _PLURAL_ABBREVIATION.sub(r"\1", question)
     return f"{question} ({', '.join(terms)})" if terms else question
 
 

@@ -4,12 +4,14 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 
+from pitwall.ingest.chunker import join_parts
 from pitwall.ingest.models import Chunk
 from pitwall.library import entry_id, family
 from pitwall.retrieval.base import RetrievedChunk
 
-NEIGHBOURS_OF_TOP = 3
+TOP = 4  # results important enough to be completed
 MAX_NEIGHBOURS = 2
+MAX_PARTS = 3  # longer articles (big tables) are only read by the part that was found
 
 
 def mentions(text: str, article_id: str) -> bool:
@@ -17,13 +19,16 @@ def mentions(text: str, article_id: str) -> bool:
 
 
 class Context:
-    """Adds what search leaves out but an answer needs: the articles next to a found one that
-    build on it, and the other years' text of an article that changes."""
+    """Adds what search leaves out but an answer needs: the rest of a long article, the articles
+    next to a found one that build on it, and the other years' text of an article that changes."""
 
     def __init__(self, chunks: Iterable[Chunk] = ()) -> None:
         self._versions: dict[str, list[Chunk]] = defaultdict(list)
+        self._parts: dict[str, list[Chunk]] = defaultdict(list)
         sections: dict[tuple[str, str], list[Chunk]] = defaultdict(list)
         for chunk in chunks:
+            if 1 < chunk.total_parts <= MAX_PARTS:
+                self._parts[entry_id(chunk)].append(chunk)
             if chunk.changes and chunk.same_as is None:
                 self._versions[family(entry_id(chunk))].append(chunk)
             if chunk.applies_from is None and chunk.article_id.count(".") >= 2:
@@ -39,7 +44,38 @@ class Context:
                 ]
 
     def complete(self, hits: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
-        return self._add_versions(self._add_neighbours(hits))
+        return self._add_versions(self._add_neighbours(self._whole_articles(hits)))
+
+    def _whole(self, chunk: Chunk) -> Chunk:
+        """The whole article, if it was split for searching into a few parts."""
+        parts = sorted(self._parts.get(entry_id(chunk), ()), key=lambda c: c.part)
+        if len(parts) < 2:
+            return chunk
+        return chunk.model_copy(
+            update={
+                "text": join_parts([p.text for p in parts]),
+                "page_start": parts[0].page_start,
+                "page_end": parts[-1].page_end,
+                "part": 1,
+                "total_parts": 1,
+            }
+        )
+
+    def _whole_articles(self, hits: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
+        """The best hits in full: Art. B8.2.2 is a list of seven limits, stored in two parts, and
+        an answer from the first part alone leaves out the last one."""
+        out: list[RetrievedChunk] = []
+        complete: set[str] = set()
+        for rank, hit in enumerate(hits):
+            eid = entry_id(hit.chunk)
+            if eid in complete:
+                continue
+            if rank < TOP and eid in self._parts:
+                complete.add(eid)
+                hit = hit.model_copy(update={"chunk": self._whole(hit.chunk)})
+                out = [h for h in out if entry_id(h.chunk) != eid]
+            out.append(hit)
+        return out
 
     def _add_neighbours(self, hits: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
         """Art. B8.2.2 allows two MGU-Ks; Art. B8.2.3 next to it adds one more in 2026. Only
@@ -49,7 +85,7 @@ class Context:
         added = 0
         for rank, hit in enumerate(hits):
             out.append(hit)
-            if rank >= NEIGHBOURS_OF_TOP:
+            if rank >= TOP:
                 continue
             for other in self._neighbours.get((hit.chunk.document, hit.chunk.article_id), ()):
                 if added < MAX_NEIGHBOURS and other.article_id not in present:
@@ -68,6 +104,8 @@ class Context:
                 same_part = other.part == min(hit.chunk.part, other.total_parts)
                 if other.chunk_id not in present and same_part:
                     present.add(other.chunk_id)
+                    if hit.chunk.total_parts == 1:
+                        other = self._whole(other)
                     out.append(RetrievedChunk(chunk=other, score=hit.score, scores=hit.scores))
         return out
 

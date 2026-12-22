@@ -53,6 +53,47 @@ def test_other_years_text_comes_with_an_article_both_ways():
     assert ids(context.complete(hits("B2.5.2@2027"))) == ["B2.5.2@2027", "B2.5.2"]
 
 
+def split(article_id: str, *texts: str, year: int | None = None):
+    base = version(article_id, "", year)
+    return [
+        base.model_copy(
+            update={
+                "chunk_id": f"{base.chunk_id}#{n}",
+                "text": text,
+                "part": n,
+                "total_parts": len(texts),
+            }
+        )
+        for n, text in enumerate(texts, start=1)
+    ]
+
+
+def test_a_long_article_near_the_top_is_read_whole():
+    # Seen live: the seventh limit of Art. B8.2.2, stored in its second part, was left out.
+    parts = split("B8.2.2", "B8.2.2 No more than:\na. 3 engines", "g. 5 ancillaries")
+    [found] = Context(parts).complete(
+        [RetrievedChunk(chunk=parts[1], score=2.0), RetrievedChunk(chunk=parts[0], score=1.0)]
+    )
+    assert found.chunk.text == "B8.2.2 No more than:\na. 3 engines\ng. 5 ancillaries"
+    assert found.score == 2.0
+
+
+def test_the_other_years_text_of_a_long_article_is_whole_too():
+    chunks = mark_changes(
+        split("B8.2.2", "B8.2.2 No more than:\na. 3 engines.", "g. 5 ancillaries.")
+        + split("B8.2.2", "B8.2.2 No more than:\na. 4 engines.", "g. 5 ancillaries.", year=2027)
+    )
+    found = Context(chunks).complete([RetrievedChunk(chunk=chunks[0], score=1.0)])
+    assert [h.chunk.applies_from for h in found] == [None, 2027]
+    assert all(h.chunk.text.endswith("g. 5 ancillaries.") for h in found)
+
+
+def test_a_very_long_article_is_only_read_by_the_part_found():
+    parts = split("C4", *(f"row {n}" for n in range(1, 6)))
+    [found] = Context(parts).complete([RetrievedChunk(chunk=parts[2], score=1.0)])
+    assert found.chunk == parts[2]
+
+
 def test_nothing_is_shown_twice():
     found = Context(CHUNKS).complete(hits("B2.5.2", "B2.5.2@2027", "B8.2.3", "B8.2.2"))
     assert ids(found) == ["B2.5.2", "B2.5.2@2027", "B8.2.3", "B8.2.2"]

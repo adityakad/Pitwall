@@ -139,29 +139,29 @@ Models run locally through [fastembed](https://github.com/qdrant/fastembed) (ONN
 
 ### Answering and refusals
 
-`POST /ask {"question": "..."}` retrieves the top 6 chunks, adds the versions of those articles for other years and up to two articles that add to or limit them, asks Gemini (temperature 0, structured JSON output) for an answer with a verbatim quote per citation, then checks it before returning.
+`POST /ask {"question": "..."}` retrieves the top 6 chunks, adds the rest of long articles, their versions for other years and up to two articles that add to or limit them, asks Gemini (temperature 0, structured JSON output) for an answer with a verbatim quote per citation, then checks it before returning.
 
-Real response from the live demo (`hybrid`, `gemini-3.5-flash-lite`), abridged:
+A real response (`hybrid`, answered by the second model), abridged:
 
 ```json
 {
-  "question": "When is the pit lane exit opened before the race for reconnaissance laps?",
-  "answer": "For each Race, the Pit Lane exit will be opened forty minutes before the scheduled start of the formation lap and shall remain open for ten minutes (Art. B5.2.2). From 2027 this changes to allow each driver to complete a minimum of one reconnaissance lap, and the FIA may define a maximum number of reconnaissance laps (Art. B5.2.2, from 2027).",
+  "question": "How many MGU-Ks can a driver use in a season?",
+  "answer": "In the 2026 Championship, each driver may use no more than 2 MGU-K (Art. B8.2.2f). Each driver is permitted to use one additional MGU-K unit in the 2026 Championship (Art. B8.2.3a).",
   "refused": false,
   "refusal_reason": null,
-  "cited_article_ids": ["B5.2.2"],
+  "cited_article_ids": ["B8.2.2", "B8.2.3"],
   "citations": [
-    {"article_id": "B5.2.2", "title": "Reconnaissance Lap(s)", "page": 35, "applies_from": null,
-     "quote": "For each Race, the Pit Lane exit will be opened forty (40) minutes before the scheduled start of"},
-    {"article_id": "B5.2.2", "title": "Reconnaissance Lap(s)", "page": 35, "applies_from": null,
-     "quote": "the formation lap and shall remain open for ten (10) minutes."},
-    {"article_id": "B5.2.2", "title": "Reconnaissance Lap(s)", "page": 96, "applies_from": 2027,
-     "quote": "i. Each driver may complete a minimum of one (1) reconnaissance lap."}
+    {"article_id": "B8.2.2", "title": "Power Unit Limitations & Usage", "page": 67, "applies_from": null, "applies_until": 2026,
+     "quote": "2 MGU-K: MGU-K, for the purposes of this Article, will be considered to be all the components respectively listed as “MGUK” and “INC” in the “PU Element” and “Sealed Perimeter” Columns in Appendix C4."},
+    {"article_id": "B8.2.3", "title": "Power Unit Limitations & Usage", "page": 68, "applies_from": null, "applies_until": 2026,
+     "quote": "Each driver will be permitted to use an additional unit for each of the Power Unit elements listed in Article B8.2.2 a. to g. in the following conditions: a. In the 2026 Championship"}
   ],
+  "dropped_claims": [],
+  "dropped_quotes": [],
   "retrieval_setup": "hybrid",
-  "usage": {"model": "gemini-3.5-flash-lite", "input_tokens": 1825, "output_tokens": 227, "cost_usd": 0.001115},
-  "latency_ms": 3743.5,
-  "timings_ms": {"bm25": 12.0, "vector": 98.0, "retrieval": 110.2, "generation": 3632.4, "verify": 0.8},
+  "usage": {"model": "gemini-3.1-flash-lite", "input_tokens": 3889, "output_tokens": 290, "cost_usd": 0.001407},
+  "latency_ms": 2403.9,
+  "timings_ms": {"retrieval": 41.3, "generation": 2360.1, "verify": 1.2},
   "cached": false
 }
 ```
@@ -174,7 +174,7 @@ The regulations also carry changes already approved for 2027 and 2028. Most repe
 - **"2027 only" is handled.** Some changes last a year: the minimum race distance is 290 km in 2027 and 305 km again from 2028.
 - **Checked afterwards.** A sentence that says a rule changes in a later year is removed unless that year's version is among the cited passages or the computed changes. Removals are listed in the response (`dropped_claims`), and the eval counts any that get through as *false changes*.
 
-An article that others add to or limit is given to the model together with them. "How many power units may a driver use?" needs Art. B8.2.2 for the limits *and* Art. B8.2.3 for the extra ones allowed in 2026.
+An article that others add to or limit is given to the model together with them. "How many power units may a driver use?" needs Art. B8.2.2 for the limits *and* Art. B8.2.3 for the extra ones allowed in 2026. A long article that is stored in two or three parts is given whole.
 
 ### When it refuses
 

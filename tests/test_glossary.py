@@ -1,3 +1,5 @@
+import re
+
 import pytest
 
 from pitwall.retrieval.glossary import GlossaryRetriever, expand, official_terms
@@ -56,3 +58,9 @@ def test_testing_means_current_cars_unless_the_question_names_others():
     # The eval caught this: the extra words pushed the right article from 2nd place to 11th.
     assert "Testing of Current Car" in expand("How many days of testing are there?")
     assert "Current Car" not in expand("How many cars on a day of testing previous cars (TPC)?")
+
+
+@pytest.mark.parametrize("asked", ["How many MGU-Ks?", "How many MGU-K's?", "how many mgu-ks?"])
+def test_plural_abbreviations_match_the_rulebooks(asked):
+    assert re.search(r"MGU-K(?![\w-])", expand(asked))
+    assert expand("Which PUs and DRS flaps?").startswith("Which PU and DRS flaps?")
