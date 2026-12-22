@@ -2,13 +2,11 @@ name: Smoke
 
 # After each production deploy of the web app, open the live site in a browser and ask one
 # real question. One Gemini call per deploy, inside the free quota. Also runnable by hand
-# from the Actions tab. Vercel announces deployments as repository_dispatch events
-# (vercel.deployment.success); older projects send deployment_status events instead.
+# from the Actions tab. Vercel reports to GitHub through a commit status called "Vercel"; it
+# is also green when a build was skipped, so the description tells a real deploy apart.
 
 on:
-  repository_dispatch:
-    types: [vercel.deployment.success]
-  deployment_status:
+  status:
   workflow_dispatch:
     inputs:
       url:
@@ -18,19 +16,19 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: smoke
-  cancel-in-progress: true
-
 jobs:
   smoke:
     name: Live site answers with a citation
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'repository_dispatch' &&
-       github.event.client_payload.environment != 'preview') ||
-      (github.event.deployment_status.state == 'success' &&
-       startsWith(github.event.deployment.environment, 'Production'))
+      (github.event.context == 'Vercel' &&
+       github.event.state == 'success' &&
+       github.event.description == 'Deployment has completed' &&
+       contains(github.event.branches.*.name, github.event.repository.default_branch))
+    # On the job, not the workflow: a skipped run (a pending status) must not cancel a real one.
+    concurrency:
+      group: smoke
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
