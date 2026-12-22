@@ -1,0 +1,19 @@
+import type { Look, Rgb } from "./renderer";
+
+/** The scene's colours, from the stylesheet: they follow the light or dark theme. */
+export function readLook(el: Element): Look {
+  const style = getComputedStyle(el);
+  const rgb = (name: string): Rgb => {
+    let hex = style.getPropertyValue(name).trim().slice(1);
+    if (hex.length === 3) hex = [...hex].map((c) => c + c).join(""); // the build shortens #ffffff to #fff
+    return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as Rgb;
+  };
+  return {
+    ink: rgb("--scene-ink"),
+    hot: rgb("--scene-hot"),
+    found: rgb("--scene-found"),
+    cited: rgb("--scene-cited"),
+    ground: rgb("--scene-ground"),
+    glow: Number(style.getPropertyValue("--scene-glow")),
+  };
+}

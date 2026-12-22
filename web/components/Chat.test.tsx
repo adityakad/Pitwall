@@ -14,6 +14,11 @@ vi.mock("./Scene", () => ({
   },
 }));
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(window.location.search),
+}));
+
 type Handler = (url: string, init?: RequestInit) => Response | Promise<Response>;
 
 function mockApi(ask: Handler) {
@@ -226,4 +231,24 @@ it("opens with a question ready to send from ?ask= and doesn't send it by itself
   );
   expect(window.location.search).toBe("");
   expect(calls).toHaveLength(0);
+});
+
+it("points at the part of the car that a link asks for", async () => {
+  mockApi(() => jsonResponse({}, 200));
+  window.history.replaceState(null, "", "/?part=gearbox");
+  render(<Chat />);
+  await waitFor(() => expect(scene.show).toBe("gearbox"));
+  expect(window.location.search).toBe("");
+});
+
+it("offers to share an answer that has a link", async () => {
+  const writeText = vi.fn(async () => {});
+  vi.stubGlobal("navigator", { ...navigator, platform: "Linux", clipboard: { writeText } });
+  vi.stubGlobal("matchMedia", () => ({ matches: false }));
+  mockApi(() => streamResponse(sseBody([{ event: "answer", data: answer({ share: "abc.def" }) }])));
+  render(<Chat />);
+  ask("When does the pit lane open?");
+  fireEvent.click(await screen.findByRole("button", { name: "Share answer" }));
+  expect(await screen.findByRole("button", { name: "Link copied" })).toBeTruthy();
+  expect(writeText).toHaveBeenCalledWith("http://localhost:3000/answer/abc.def");
 });

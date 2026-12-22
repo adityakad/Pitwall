@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, checkHealth, streamAsk } from "@/lib/api";
 import { RULE_LINES } from "@/lib/atlas";
+import { PARTS, type PartKey } from "@/lib/scene/parts";
 import {
   type AssistantMessage,
   type Conversation,
@@ -16,10 +17,12 @@ import {
   titleFrom,
 } from "@/lib/conversations";
 import { AnswerView } from "./AnswerView";
+import { CommandPalette } from "./CommandPalette";
 import { Composer } from "./Composer";
 import { History } from "./History";
 import { type PendingState, Progress } from "./Progress";
 import { SiteNav } from "./SiteNav";
+import { UrlRequest } from "./UrlRequest";
 
 const Scene = dynamic(() => import("./Scene"), { ssr: false });
 
@@ -50,21 +53,20 @@ export function Chat() {
   const [keys, setKeys] = useState(0); // key presses: the car's throttle
   const [freshId, setFreshId] = useState<string | null>(null); // the answer that just arrived
   const [hasScene, setHasScene] = useState(true);
+  const [part, setPart] = useState<PartKey | null>(null); // part of the car asked for by a link
   const endRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   // Stored conversations load after mount, so the server render and first paint agree. The open
   // conversation is in the URL (?c=...), so reloading, or coming back from an article, returns to
-  // it. "Ask about this article" links bring a question ready to send (?ask=...).
+  // it.
   useEffect(() => {
     const stored = load();
     setConversations(stored);
     const url = new URL(window.location.href);
     const open = url.searchParams.get("c");
-    const ask = url.searchParams.get("ask");
     if (open && stored.some((c) => c.id === open)) setActiveId(open);
-    if (ask) setPrefill(ask.slice(0, 1000));
-    setUrl(open && stored.some((c) => c.id === open) ? open : null);
+    else if (open) setUrl(null);
   }, []);
 
   const open = useCallback((id: string | null) => {
@@ -73,6 +75,17 @@ export function Chat() {
     setHovered(null);
     setUrl(id);
   }, []);
+
+  // Links from elsewhere bring a question ready to send (?ask=...), or point at a part of the car
+  // (?part=...). Both start from the front page, also when a conversation is open.
+  const onRequest = useCallback(
+    (asked: { ask: string | null; part: string | null }) => {
+      open(null);
+      if (asked.ask) setPrefill(asked.ask.slice(0, 1000));
+      setPart(PARTS.find((p) => p.key === asked.part)?.key ?? null);
+    },
+    [open],
+  );
 
   // The free API host sleeps when idle: wake it as soon as the page opens, and say so if slow.
   useEffect(() => {
@@ -213,13 +226,14 @@ export function Chat() {
 
   return (
     <div className={talking ? "app talking" : "app landing"}>
+      <UrlRequest onRequest={onRequest} />
       <header className="topbar">
         <Link href="/" className="brand" onClick={startNew}>
           Pit<span>Wall</span>
         </Link>
         {talking && (
           <button type="button" className="new-question" onClick={startNew}>
-            New question
+            New <span>question</span>
           </button>
         )}
         {conversations.length > 0 && (
@@ -227,6 +241,7 @@ export function Chat() {
             History
           </button>
         )}
+        <CommandPalette />
         <SiteNav current="ask" />
       </header>
 
@@ -329,6 +344,7 @@ export function Chat() {
           cited={cited}
           hovered={hovered}
           throttle={keys}
+          show={part}
           onHover={setHovered}
           onAsk={(q) => void send(q, null)}
           onUnavailable={() => setHasScene(false)}

@@ -1,5 +1,16 @@
-import { expect, it } from "vitest";
-import { describeChange, entryHref, entryIdFrom, entryLabel, listTitle, seasonLabel } from "./regulations";
+import { describe, expect, it } from "vitest";
+import {
+  type Entry,
+  type Season,
+  entryHref,
+  entryIdFrom,
+  entryLabel,
+  listTitle,
+  seasonHref,
+  seasonLabel,
+  seasonNote,
+  shownSeason,
+} from "./regulations";
 
 it("builds readable entry URLs and reads them back", () => {
   for (const id of [
@@ -43,15 +54,36 @@ it("says which seasons a text applies to", () => {
   expect(seasonLabel(2027, 2028)).toBe("2027 to 2028");
 });
 
-it("describes what an approved change does", () => {
-  const change = { year: 2027, until: 2027, entry_id: "sporting:B2.5.2@2027", summary: "“305km” becomes “290km”" };
-  expect(describeChange({ ...change, kind: "amended" })).toBe("In 2027 only: “305km” becomes “290km”");
-  expect(describeChange({ ...change, until: null, kind: "new" })).toBe("From 2027: a new article");
-  const back = { year: 2028, until: null, kind: "restored" as const, summary: "" };
-  expect(describeChange({ ...back, entry_id: "sporting:B2.5.2" })).toBe(
-    "From 2028: the current rule applies again, word for word",
-  );
-  expect(describeChange({ ...back, year: 2029, entry_id: "sporting:B2.5.2@2027" })).toBe(
-    "From 2029: the 2027 rule applies again, word for word",
-  );
+describe("seasons", () => {
+  const edit = { at: 3, added: 5, removed: "305km" };
+  const seasons: Season[] = [
+    { year: 2026, until: 2026, kind: "current", entry_id: "sporting:B2.5.2", edits: [] },
+    { year: 2027, until: 2027, kind: "amended", entry_id: "sporting:B2.5.2@2027", edits: [edit] },
+    { year: 2028, until: null, kind: "restored", entry_id: "sporting:B2.5.2", edits: [edit, edit] },
+  ];
+  const entry = (id: string, applies_from: number | null = null) => ({ id, applies_from, seasons }) as Entry;
+
+  it("open on the text's own season, or the one asked for", () => {
+    expect(shownSeason(entry("sporting:B2.5.2"))).toBe(0);
+    expect(shownSeason(entry("sporting:B2.5.2"), "2028")).toBe(2);
+    expect(shownSeason(entry("sporting:B2.5.2"), "2027")).toBe(0); // another text is in force then
+    expect(shownSeason(entry("sporting:B2.5.2@2027", 2027))).toBe(1);
+    expect(shownSeason(entry("sporting:B2.5.2@2028", 2028))).toBe(2); // a copy of the current text
+    expect(shownSeason({ ...entry("sporting:B2.5.2"), seasons: undefined })).toBe(0);
+  });
+
+  it("link to each text once by its own address", () => {
+    expect(seasons.map((s) => seasonHref(s, seasons))).toEqual([
+      "/regulations/sporting/B2.5.2",
+      "/regulations/sporting/B2.5.2@2027",
+      "/regulations/sporting/B2.5.2?season=2028",
+    ]);
+  });
+
+  it("say what happens to the text", () => {
+    expect(seasons.map((s) => seasonNote(s, seasons))).toEqual(["in force", "1 edit", "2026 text returns"]);
+    expect(seasonNote({ ...seasons[1], edits: [edit, edit] }, seasons)).toBe("2 edits");
+    expect(seasonNote({ ...seasons[2], entry_id: "sporting:B2.5.2@2027" }, seasons)).toBe("2027 text returns");
+    expect(seasonNote({ ...seasons[1], kind: "new" }, seasons)).toBe("new article");
+  });
 });

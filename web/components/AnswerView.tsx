@@ -11,6 +11,7 @@ import {
 } from "@/lib/answerText";
 import type { AskResponse } from "@/lib/types";
 import { CitationCard } from "./CitationCard";
+import { ShareButton } from "./ShareButton";
 import { StartLights } from "./StartLights";
 
 function jumpTo(id: string) {
@@ -29,12 +30,14 @@ export function AnswerView({
   fresh = false,
   hovered = null,
   onHover = () => {},
+  outdated = false,
 }: {
   response: AskResponse;
   messageId: string;
   fresh?: boolean; // just arrived: lights out, and the quotes are ticked off
   hovered?: string | null; // entry id pointed at on the map
   onHover?: (entryId: string | null) => void;
+  outdated?: boolean; // shared before the regulations were updated: the quotes may be gone
 }) {
   const articles = groupCitations(response.citations);
 
@@ -95,11 +98,19 @@ export function AnswerView({
               messageId={messageId}
               hovered={hovered === article.entry_id}
               onHover={onHover}
+              checked={!outdated}
             />
           ))}
         </ul>
       )}
-      {meta.length > 0 && <p className="meta">{meta.join(" · ")}</p>}
+      {(meta.length > 0 || response.share) && (
+        <div className="meta">
+          {response.share && (
+            <ShareButton token={response.share} question={response.standalone_question ?? response.question} />
+          )}
+          <span>{meta.join(" · ")}</span>
+        </div>
+      )}
     </div>
   );
 }

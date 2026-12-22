@@ -43,6 +43,7 @@ export interface AskResponse {
   latency_ms: number | null;
   timings_ms: Record<string, number>;
   standalone_question: string | null;
+  share?: string | null; // for a link to this answer; absent when the API can't sign one
   condense_usage: Usage | null;
   trace_id: string | null;
   cached: boolean;

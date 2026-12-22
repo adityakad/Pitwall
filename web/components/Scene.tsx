@@ -7,9 +7,10 @@ import { type Atlas, labelFor, loadAtlas, regions } from "@/lib/atlas";
 import { entryHref } from "@/lib/regulations";
 import { Engine, WIDE, columnWidth } from "@/lib/scene/engine";
 import { placeLabels } from "@/lib/scene/labels";
+import { readLook } from "@/lib/scene/look";
 import { PARTS, type PartKey } from "@/lib/scene/parts";
 import { buildPoints } from "@/lib/scene/points";
-import { type Look, Renderer, type Rgb } from "@/lib/scene/renderer";
+import { Renderer } from "@/lib/scene/renderer";
 
 export interface SceneProps {
   mode: "car" | "map";
@@ -19,6 +20,7 @@ export interface SceneProps {
   cited: string[]; // entry ids the answer cites
   hovered: string | null; // entry id pointed at, here or in the answer
   throttle: number; // changes with every key press in the question box
+  show?: PartKey | null; // a part of the car that a link asks for
   onHover: (entryId: string | null) => void;
   onAsk: (question: string) => void;
   onUnavailable: () => void;
@@ -32,25 +34,8 @@ const PAUSED_KEY = "pitwall:motion-paused";
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
-function readLook(el: Element): Look {
-  const style = getComputedStyle(el);
-  const rgb = (name: string): Rgb => {
-    let hex = style.getPropertyValue(name).trim().slice(1);
-    if (hex.length === 3) hex = [...hex].map((c) => c + c).join(""); // the build shortens #ffffff to #fff
-    return [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as Rgb;
-  };
-  return {
-    ink: rgb("--scene-ink"),
-    hot: rgb("--scene-hot"),
-    found: rgb("--scene-found"),
-    cited: rgb("--scene-cited"),
-    ground: rgb("--scene-ground"),
-    glow: Number(style.getPropertyValue("--scene-glow")),
-  };
-}
-
 export default function Scene(props: SceneProps) {
-  const { mode, searching, settled, found, cited, hovered, throttle, onHover, onAsk, onUnavailable } = props;
+  const { mode, searching, settled, found, cited, hovered, throttle, show, onHover, onAsk, onUnavailable } = props;
   const router = useRouter();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const linesRef = useRef<SVGPathElement>(null);
@@ -80,6 +65,8 @@ export default function Scene(props: SceneProps) {
   namesRef.current = names;
   const labelledRef = useRef(labelled);
   labelledRef.current = labelled;
+  const showRef = useRef(show);
+  showRef.current = show;
   const partRef = useRef(part);
   partRef.current = part;
 
@@ -102,7 +89,7 @@ export default function Scene(props: SceneProps) {
       engine.paused = engine.still || localStorage.getItem(PAUSED_KEY) === "1";
       setPaused(engine.paused);
       setAtlas(loaded);
-      if (!engine.paused) setTour(-1);
+      if (!engine.paused && !showRef.current) setTour(-1);
 
       const relook = () => {
         renderer!.setLook(readLook(canvas));
@@ -233,6 +220,12 @@ export default function Scene(props: SceneProps) {
       setPointed(null);
     }
   }, [mode]);
+
+  useEffect(() => {
+    if (!show) return;
+    setTour(null);
+    setPicked(show);
+  }, [show]);
 
   const pick = useCallback((key: PartKey | null) => {
     setTour(null);

@@ -53,6 +53,7 @@ interface Hit {
 export class Engine {
   still = false; // prefers-reduced-motion: every change is immediate
   paused = false; // no movement of its own; still reacts
+  compact = false; // a small picture beside a text: fill it, and draw finer points
   dirty = true; // something changed since the last frame was drawn
 
   private mode: "car" | "map" = "car";
@@ -114,7 +115,9 @@ export class Engine {
     this.part = part;
     this.dirty = true;
     if (!look) return;
-    if (part) {
+    if (part && this.compact) {
+      this.goal = { ...PART_VIEWS[part], zoom: 1 }; // the part, with the whole car around it
+    } else if (part) {
       const { anchor, ...view } = PART_VIEWS[part];
       this.goal = { ...view };
       this.focus = CENTRE.map((c, i) => c + (anchor[i] - c) * 0.42) as Vec3;
@@ -212,7 +215,7 @@ export class Engine {
     let rate = 2.6;
     if (onMap) {
       room = wide ? 1 - column : 1;
-      shift = wide ? [column, 0] : [0, -0.02];
+      shift = wide ? [column, 0] : [0, this.compact ? 0 : -0.02];
       need = [5.6, 5.4];
       const goals = this.hits.filter((h) => h.goal.found > 0);
       if (goals.length) {
@@ -220,7 +223,7 @@ export class Engine {
         const at = (h: Hit) => mapPosition(this.atlas.entries[h.index].position);
         target = [0, 1, 2].map((k) => goals.reduce((n, h) => n + at(h)[k] * (h.goal.cited ? 3 : 1), 0) / total) as Vec3;
         const reach = Math.max(...goals.map((h) => Math.hypot(...at(h).map((v, k) => v - target[k]))));
-        const across = Math.min(5.6, Math.max(2.9, reach * 2.1 + 0.9));
+        const across = Math.min(5.6, Math.max(this.compact ? 1.7 : 2.9, reach * 2.1 + 0.9));
         need = [across, across];
         rate = 1.6;
       }
@@ -228,8 +231,8 @@ export class Engine {
       if (!paused && !still && (wide || !this.settled)) this.goal.yaw += dt * 0.05;
     } else {
       room = wide ? 0.6 : 1;
-      shift = wide ? [0.36, 0.05] : [0, 0.08];
-      need = [5.4, 2.4];
+      shift = wide ? [0.36, 0.05] : [0, this.compact ? 0 : 0.08];
+      need = this.compact ? [6.5, 2.6] : [5.4, 2.4];
     }
     const seen = 2 / FOV; // metres of height seen per metre of distance
     const zoom = onMap ? 1 : 1 + (this.goal.zoom - 1) * (wide ? 1 : 0.6);
@@ -262,6 +265,7 @@ export class Engine {
       search: this.search,
       scan: this.scan,
       opacity: this.opacity,
+      fine: this.compact ? 0.5 + 0.25 * this.morph : 1,
     };
     this.view = viewMatrix(this.frame);
     this.dirty = false;

@@ -34,17 +34,51 @@ const S = {
   c2: summary("technical:C2.3.3", "C2.3.3", "Wheelbase", 12, null, "The distance between the planes XF = 0 and XR = 0 …"),
 };
 
+// Positions in a text are counted without whitespace, as the API does.
+const solid = (text) => text.replace(/\s/g, "").length;
+const edit = (text, added, removed = "") => ({
+  at: solid(text.slice(0, text.indexOf(added))),
+  added: solid(added),
+  removed,
+});
+
+const FUTURE_TEXT = `B5.2.2 Prior to the scheduled start of the formation lap the exit opens fifty (50)
+minutes early:\n${FUTURE_QUOTE}`;
+const CURRENT_TEXT = `B5.2.2 Prior to the scheduled start of the formation lap for each TTCS the Pit Lane exit will be
+opened and all F1 Cars will be permitted to leave the Pit Lane to cover reconnaissance lap(s), as
+described in Article B5.2.1:
+a. For each Sprint, the Pit Lane exit will be opened thirty (30) minutes before the scheduled start
+of the formation lap and shall remain open for five (5) minutes.
+b. For each Race, the Pit Lane exit will be opened forty (40) minutes before the scheduled start of
+the formation lap and shall remain open for ten (10) minutes.`;
+
 // The change is for one year: in 2028 the current text applies again.
-const CHANGES = [
+const SEASONS = [
+  { year: 2026, until: 2026, kind: "current", entry_id: S.b522.id, edits: [] },
   {
     year: 2027,
     until: 2027,
     kind: "amended",
     entry_id: S.b522f.id,
-    summary: "“complete one or more reconnaissance laps” becomes “complete a minimum of one (1) reconnaissance lap”",
+    edits: [edit(FUTURE_TEXT, "fifty (50)", "forty (40)"), edit(FUTURE_TEXT, FUTURE_QUOTE)],
   },
-  { year: 2028, until: null, kind: "restored", entry_id: S.b522.id, summary: "" },
+  {
+    year: 2028,
+    until: null,
+    kind: "restored",
+    entry_id: S.b522.id,
+    edits: [edit(CURRENT_TEXT, "forty (40)", "fifty (50)")],
+  },
 ];
+const CHANGES = [
+  { entry: S.b522f, chapter: "ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS (TTCS)", season: SEASONS[1], text: FUTURE_TEXT },
+  { entry: S.b522, chapter: "ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS (TTCS)", season: SEASONS[2], text: CURRENT_TEXT },
+];
+const PIT_LANE = {
+  entry_id: "sporting:Appendix B1:pit-lane",
+  forms: ["Pit Lane", "Pit Lanes"],
+  text: "“Pit Lane” is the section of track between the Pit Entry Road and the Pit Exit Road.",
+};
 
 const entry = (s, text, extra) => ({
   ...s,
@@ -55,7 +89,9 @@ const entry = (s, text, extra) => ({
   text,
   pdf_url: `${PDF}#page=${s.page}`,
   versions: [],
-  changes: [],
+  seasons: s.applies_from ? [] : [{ year: 2026, until: null, kind: "current", entry_id: s.id, edits: [] }],
+  terms: [],
+  references: {},
   same_as: null,
   previous: null,
   next: null,
@@ -66,19 +102,21 @@ const ENTRIES = {
   [S.b521.id]: entry(S.b521, "B5.2.1 The Pit Lane exit will be opened for reconnaissance laps.", { next: S.b522 }),
   [S.b522.id]: entry(
     S.b522,
-    `B5.2.2 Prior to the scheduled start of the formation lap for each TTCS the Pit Lane exit will be
-opened and all F1 Cars will be permitted to leave the Pit Lane to cover reconnaissance lap(s):
-a. For each Sprint, the Pit Lane exit will be opened thirty (30) minutes before the scheduled start
-of the formation lap and shall remain open for five (5) minutes.
-b. For each Race, the Pit Lane exit will be opened forty (40) minutes before the scheduled start of
-the formation lap and shall remain open for ten (10) minutes.`,
-    { versions: [S.b522f], changes: CHANGES, previous: S.b521, next: S.b523 },
+    CURRENT_TEXT,
+    {
+      versions: [S.b522f],
+      seasons: SEASONS,
+      terms: [PIT_LANE],
+      references: { "B5.2.1": S.b521.id },
+      previous: S.b521,
+      next: S.b523,
+    },
   ),
   [S.b523.id]: entry(S.b523, "B5.2.3 Any driver who does not complete a reconnaissance lap may start from the Pit Lane.", { previous: S.b522 }),
-  [S.b522f.id]: entry(S.b522f, `B5.2.2 Prior to the scheduled start of the formation lap:\n${FUTURE_QUOTE}`, {
+  [S.b522f.id]: entry(S.b522f, FUTURE_TEXT, {
     heading_path: ["APPENDIX B5: APPROVED CHANGES TO SECTION B FOR SUBSEQUENT YEARS", "Changes for 2027"],
     versions: [S.b522],
-    changes: CHANGES,
+    seasons: SEASONS,
   }),
   [S.b624.id]: entry(
     S.b624,
@@ -156,7 +194,14 @@ function answer(question, history) {
     condense_usage: followUp ? { model: "gemini-3.1-flash-lite", input_tokens: 200, output_tokens: 20, cost_usd: 0.0001 } : null,
     trace_id: null,
     cached: false,
+    share: SHARED_TOKEN,
   };
+}
+
+const SHARED_TOKEN = "hY47DsIwDIav.dPeERld8gIC-4EeyRW_SkQ";
+function shared() {
+  const { question, answer: text, citations } = answer("When is the pit lane exit opened before the race?", []);
+  return { question, answer: text, refused: false, refusal_reason: null, citations, answered_on: "2026-12-22", outdated: false };
 }
 
 function tableAnswer(question) {
@@ -254,6 +299,8 @@ const server = createServer(async (req, res) => {
     if (path === "/health") return json(res, 200, { status: "ok", version: "mock", retrieval_setup: "hybrid", detail: null });
     if (path === "/ask/stream" && req.method === "POST") return await askStream(req, res);
     if (path === "/regulations") return json(res, 200, DOCUMENTS);
+    if (path === "/regulations/changes") return json(res, 200, CHANGES);
+    if (path === `/shared/${SHARED_TOKEN}`) return json(res, 200, shared());
     if (path === "/regulations/search") return json(res, 200, search(url.searchParams.get("q") ?? ""));
     const contents = path.match(/^\/regulations\/([^/]+)\/contents$/);
     if (contents) return CONTENTS[contents[1]] ? json(res, 200, CONTENTS[contents[1]]) : json(res, 404, { detail: "No document" });

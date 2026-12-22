@@ -25,6 +25,8 @@ const config: NextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
         ],
       },
+      // shared answers are for the people they were sent to, not for search engines
+      { source: "/answer/:token", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
     ];
   },
 };

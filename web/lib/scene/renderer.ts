@@ -159,6 +159,7 @@ export interface Frame {
   search: number; // 0..1: the rest of the map steps back while results are shown
   scan: number; // radius of the wave of light while searching; 0 for none
   opacity: number;
+  fine: number; // size of the points; below 1 for a small picture
 }
 
 export const FOV = 1 / Math.tan((30 * Math.PI) / 180 / 2);
@@ -305,7 +306,7 @@ export class Renderer {
       uSpin: frame.spin,
       uTravel: frame.travel,
       uTime: frame.time,
-      uPixels: pixelRatio * Math.min(1.25, Math.max(0.85, height / 860)),
+      uPixels: pixelRatio * Math.min(1.25, Math.max(0.85, height / 860)) * frame.fine,
       uSelected: frame.selected,
       uSelect: frame.select,
       uSearch: frame.search,

@@ -13,13 +13,35 @@ export interface EntrySummary {
   lead?: string; // the text's opening words
 }
 
-/** What an approved change does to an article, worked out by the API from the two texts. */
-export interface Change {
+/** Where a text differs from the season before. Positions count characters without whitespace. */
+export interface Edit {
+  at: number;
+  added: number; // characters from there on that are new
+  removed: string; // what stood there before
+}
+
+/** The text of an article in force from one season on. */
+export interface Season {
   year: number;
   until: number | null;
-  kind: "amended" | "new" | "restored"; // restored: an earlier text applies again
-  entry_id: string; // the text in force from that year
-  summary: string;
+  kind: "current" | "amended" | "new" | "restored"; // restored: an earlier text applies again
+  entry_id: string;
+  edits: Edit[];
+}
+
+/** A definition the text relies on. */
+export interface Term {
+  entry_id: string;
+  forms: string[]; // how the text writes it
+  text: string;
+}
+
+/** An approved change: an article from the season it reads differently. */
+export interface ChangedEntry {
+  entry: EntrySummary;
+  chapter: string;
+  season: Season;
+  text: string;
 }
 
 export interface Entry extends EntrySummary {
@@ -30,7 +52,10 @@ export interface Entry extends EntrySummary {
   text: string;
   pdf_url: string | null;
   versions: EntrySummary[];
-  changes?: Change[];
+  // Optional: this app and the API deploy separately, and pages can outlive an API version.
+  seasons?: Season[];
+  terms?: Term[];
+  references?: Record<string, string>; // article id in the text -> entry id
   same_as?: string | null; // the version this one repeats word for word
   previous: EntrySummary | null;
   next: EntrySummary | null;
@@ -74,6 +99,13 @@ export const getContents = (document: string) =>
 export const getEntry = (id: string) =>
   get<Entry>(`/regulations/entries/${encodeURIComponent(id)}`);
 
+export async function getChanges(): Promise<ChangedEntry[]> {
+  const changes = await get<ChangedEntry[]>("/regulations/changes");
+  // An older API doesn't know this path. Saying that nothing changes would be wrong.
+  if (!changes) throw new ApiError(404, "The API has no list of changes.");
+  return changes;
+}
+
 export async function searchRegulations(q: string, limit = 20): Promise<SearchHit[]> {
   const params = new URLSearchParams({ q, limit: String(limit) });
   return (await get<SearchHit[]>(`/regulations/search?${params}`)) ?? [];
@@ -107,16 +139,29 @@ export function seasonLabel(from: number, until?: number | null): string {
   return until === from ? `${from} only` : `${from} to ${until}`;
 }
 
-/** One line for the box above an article that changes. */
-export function describeChange(change: Change): string {
-  const when =
-    change.until === change.year ? `In ${change.year} only` : seasonLabel(change.year, change.until);
-  if (change.kind === "new") return `${when}: a new article`;
-  if (change.kind === "restored") {
-    const year = change.entry_id.match(/@(\d{4})/)?.[1];
-    return `${when}: the ${year ?? "current"} rule applies again, word for word`;
+/** The season to show: the one asked for if this text is in force then, else the text's own. */
+export function shownSeason(entry: Entry, wanted?: string): number {
+  const seasons = entry.seasons ?? [];
+  const asked = seasons.findIndex((s) => String(s.year) === wanted && s.entry_id === entry.id);
+  if (asked !== -1) return asked;
+  const year = entry.applies_from;
+  return year ? seasons.findLastIndex((s) => s.year <= year) : 0;
+}
+
+/** Where a season of an article opens. A text that comes back later needs the year in the link. */
+export function seasonHref(season: Season, seasons: Season[]): string {
+  const first = seasons.find((s) => s.entry_id === season.entry_id);
+  return entryHref(season.entry_id) + (first === season ? "" : `?season=${season.year}`);
+}
+
+/** What a season does to the text, in two or three words. */
+export function seasonNote(season: Season, seasons: Season[]): string {
+  if (season.kind === "current") return "in force";
+  if (season.kind === "new") return "new article";
+  if (season.kind === "restored") {
+    return `${seasons.find((s) => s.entry_id === season.entry_id)?.year} text returns`;
   }
-  return `${when}: ${change.summary}`;
+  return season.edits.length === 1 ? "1 edit" : `${season.edits.length} edits`;
 }
 
 export function documentShortName(key: string): string {

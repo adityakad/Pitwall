@@ -17,6 +17,10 @@ export default async function RegulationsHome() {
         article number.
       </p>
       <SearchForm />
+      <Link href="/regulations/changes" className="changes-link">
+        <strong>What changes in 2027 and 2028</strong>
+        <span>Every change already approved, word by word</span>
+      </Link>
       <ul className="documents">
         {documents.map((doc) => (
           <li key={doc.key}>

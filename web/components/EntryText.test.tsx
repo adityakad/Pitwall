@@ -54,3 +54,19 @@ it("still highlights running text around a table", () => {
   const { container } = render(<EntryText text={TABLE} quote="Unused sets go back" />);
   expect(container.querySelector("mark#quote")?.textContent).toBe("Unused sets go back");
 });
+
+it("marks a changed table row, and can leave out what stays the same", () => {
+  const before = (words: string) => words.replace(/\s/g, "").length;
+  const at = before(TABLE.slice(0, TABLE.indexOf("| Soft")));
+  const edits = [{ at, added: before("| Soft | 8 | 6 |"), removed: "" }];
+  const { container } = render(<EntryText text={TABLE} edits={edits} onlyChanged />);
+  expect([...container.querySelectorAll("tr.added")].map((tr) => tr.textContent)).toEqual(["Soft86"]);
+  expect(container.querySelectorAll("p")).toHaveLength(0);
+});
+
+it("links the articles named in text and tables", () => {
+  const text = "As in Article B5.2:\n| Rule | See |\n|---|---|\n| Exit | B5.2 |";
+  render(<EntryText text={text} references={{ "B5.2": "sporting:B5.2.1" }} />);
+  const links = screen.getAllByRole("link", { name: "B5.2" });
+  expect(links.map((a) => a.getAttribute("href"))).toEqual(Array(2).fill("/regulations/sporting/B5.2.1"));
+});

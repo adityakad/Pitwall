@@ -19,13 +19,13 @@ test("browse from the documents to an article and between its versions", async (
     /sporting\.pdf#page=35$/,
   );
 
-  // the box says what changes and for how long; the text that returns in 2028 is this one
-  const changes = page.getByRole("complementary", { name: "Changes to this article" });
-  await expect(changes).toContainText("From 2028: the current rule applies again, word for word");
-  await changes.getByRole("link", { name: /In 2027 only: .* becomes/ }).click();
+  // the tabs go through the seasons; the text that returns in 2028 is this one
+  const seasons = page.getByRole("navigation", { name: "Seasons" });
+  await expect(seasons.getByRole("link")).toHaveText([/2026\s*in force/, /2027\s*2 edits/, /2028 on\s*2026 text returns/]);
+  await seasons.getByRole("link", { name: /2027/ }).click();
   await expect(page).toHaveURL(/\/regulations\/sporting\/B5\.2\.2@2027$/);
   await expect(page.locator(".badge.future")).toHaveText("Approved change: 2027 only");
-  await page.getByRole("link", { name: /rule currently in force/ }).click();
+  await seasons.getByRole("link", { name: /2026/ }).first().click();
 
   await page.getByRole("link", { name: /Art\. B5\.2\.3/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Art. B5.2.3");
@@ -86,7 +86,7 @@ test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
   test("pages fit the screen", async ({ page }) => {
-    for (const path of ["/", "/regulations", "/regulations/sporting", "/regulations/sporting/B5.2.2@2027", "/regulations/sporting/B6.2.4"]) {
+    for (const path of ["/", "/regulations", "/regulations/sporting", "/regulations/sporting/B5.2.2@2027", "/regulations/sporting/B6.2.4", "/regulations/changes"]) {
       await page.goto(path);
       await expect(page.locator("main")).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

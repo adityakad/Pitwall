@@ -14,11 +14,13 @@ export function CitationCard({
   messageId,
   hovered,
   onHover,
+  checked = true,
 }: {
   article: CitedArticle;
   messageId: string;
   hovered: boolean; // pointed at on the map
   onHover: (entryId: string | null) => void;
+  checked?: boolean;
 }) {
   return (
     <li
@@ -47,7 +49,7 @@ export function CitationCard({
         ),
       )}
       <div className="citation-meta">
-        <span className="verified">Checked word for word</span>
+        {checked && <span className="verified">Checked word for word</span>}
         <span>
           {documentLabel(article.document)}, {pagesLabel(article.quotes)}
         </span>

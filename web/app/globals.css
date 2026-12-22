@@ -191,6 +191,107 @@ a {
   box-shadow: inset 0 0 0 1px var(--text);
 }
 
+.topbar .jump {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jump svg {
+  width: 16px;
+  height: 16px;
+}
+
+kbd {
+  padding: 0 5px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 18px;
+}
+
+/* --- jump to anything ---------------------------------------------------------------- */
+
+.palette {
+  width: min(620px, calc(100vw - 24px));
+  max-width: none;
+  margin: 12vh auto auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 0.35);
+  overflow: hidden;
+}
+
+.palette::backdrop {
+  background: rgb(10 12 14 / 0.45);
+}
+
+.palette input {
+  width: 100%;
+  padding: 18px 20px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 19px;
+  outline: none; /* the caret is the only thing to focus here */
+}
+
+.palette input::placeholder {
+  color: var(--muted);
+}
+
+.palette ul {
+  max-height: min(440px, 58vh);
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.palette li {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 9px 14px;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.palette li[aria-selected="true"] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.palette .article-id {
+  flex: none;
+  min-width: 4em;
+}
+
+.palette-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.palette-detail {
+  flex: none;
+  margin-left: auto;
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.palette [aria-selected="true"] .article-id,
+.palette [aria-selected="true"] .palette-detail {
+  color: inherit;
+}
+
 /* --- the page and its scene --------------------------------------------------------- */
 
 .app {
@@ -785,9 +886,63 @@ a {
 }
 
 .meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
   margin: 14px 0 0;
   font-size: 13px;
   color: var(--muted);
+}
+
+.share {
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.share:hover {
+  border-color: var(--text);
+}
+
+.share-link {
+  width: min(24em, 100%);
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+}
+
+/* --- an answer opened from a link ---------------------------------------------------- */
+
+.shared h1 {
+  font-size: clamp(26px, 3.4vw, 38px);
+}
+
+.shared-from {
+  margin: 0 0 24px;
+  color: var(--muted);
+}
+
+.cta {
+  display: inline-block;
+  padding: 11px 20px;
+  border-radius: var(--radius);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.cta:hover {
+  filter: brightness(1.1);
 }
 
 /* An answer that has just arrived: the lights go out, then each quote is ticked off. */
@@ -1279,26 +1434,357 @@ a {
   color: var(--muted);
 }
 
-.versions {
+.page-main:has(.entry-aside) {
+  max-width: 1240px;
+}
+
+.entry-body {
+  display: grid;
+  grid-template-columns: minmax(0, 860px);
+  gap: 32px 40px;
+}
+
+@media (min-width: 640px) and (max-width: 1099px) {
+  .entry-aside {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 40px;
+  }
+}
+
+@media (min-width: 1100px) {
+  .entry-body:has(.entry-aside) {
+    grid-template-columns: minmax(0, 1fr) 320px;
+  }
+}
+
+/* --- the seasons of an article ---------------------------------------------------------- */
+
+.seasons ol {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-bottom: 20px;
-  padding: 10px 14px;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+}
+
+.seasons li > * {
+  display: block;
+  padding: 9px 18px 10px;
+  border: 1px solid var(--line);
+  border-top-width: 3px;
+  border-bottom: 0;
+  border-radius: var(--radius) var(--radius) 0 0;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.seasons strong {
+  display: block;
+  font-size: 22px;
+  font-stretch: 118%;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+}
+
+.seasons small {
+  font-size: 13px;
+}
+
+.seasons a:hover {
+  color: var(--text);
+}
+
+.seasons a[aria-current="page"] {
+  position: relative;
+  border-top-color: var(--verified);
+  background: var(--panel);
+  color: var(--text);
+}
+
+.seasons .later a[aria-current="page"] {
+  border-top-color: var(--future);
+}
+
+.seasons .none > * {
+  border-style: dashed;
+  border-top-width: 1px;
+  padding-top: 11px;
+}
+
+.with-seasons .compare,
+.with-seasons .entry-text {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
+.compare {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 11px 26px;
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  background: var(--panel);
+  font-size: 14.5px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.compare input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--future);
+}
+
+/* what is new since the season before, and what is gone */
+ins {
+  padding: 1px 0;
   background: var(--future-bg);
+  color: var(--text);
+  text-decoration: none;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}
+
+del {
+  white-space: pre-line; /* a list that is gone keeps its lines */
+  color: var(--muted);
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 1.5px;
+}
+
+.rule-table tr.added {
+  background: var(--future-bg);
+}
+
+.rule:has(.compare input:not(:checked)) ins,
+.rule:has(.compare input:not(:checked)) tr.added {
+  background: none;
+}
+
+.rule:has(.compare input:not(:checked)) del,
+.rule:has(.compare input:not(:checked)) .entry-text p:has(> del:only-child) {
+  display: none;
+}
+
+/* --- where a rule belongs ------------------------------------------------------------- */
+
+.entry-aside {
+  font-size: 15px;
+}
+
+.entry-aside h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.place {
+  margin-bottom: 26px;
+}
+
+.place-view {
+  position: relative;
+  height: 210px;
+  overflow: hidden;
+}
+
+.place canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.place canvas:active {
+  cursor: grabbing;
+}
+
+.place-labels {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.place-labels span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--bg) 82%, transparent);
+  font-size: 12.5px;
+  font-stretch: 85%;
+  font-weight: 600;
+  line-height: 18px;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.place-labels .here {
+  background: var(--cited);
+  color: var(--bg);
+}
+
+.place-note {
+  margin: 8px 0 10px;
+  color: var(--muted);
+}
+
+.place-note strong {
+  color: var(--text);
+}
+
+.place-switch {
+  display: inline-flex;
+  border: 1px solid var(--line);
   border-radius: var(--radius);
 }
 
-.versions p {
-  margin: 0;
-}
-
-.versions a {
-  color: var(--future);
+.place-switch button {
+  padding: 4px 14px;
+  border: 0;
+  border-radius: calc(var(--radius) - 1px);
+  background: none;
+  color: var(--muted);
+  font-size: 14px;
   font-weight: 600;
 }
 
+.place-switch button[aria-pressed="true"] {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.closest ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.closest a {
+  display: flex;
+  gap: 10px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  color: var(--text);
+  line-height: 1.35;
+  text-decoration: none;
+}
+
+.closest a:hover {
+  color: var(--accent);
+}
+
+.closest .article-id {
+  flex: none;
+  min-width: 4.4em;
+}
+
+.closest .article-id:only-child,
+.closest .article-id:has(+ span:empty) {
+  min-width: 0;
+}
+
+/* --- everything that changes ----------------------------------------------------------- */
+
+.changes-link {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin: 0 0 28px;
+  padding: 12px 16px;
+  border-left: 3px solid var(--future);
+  background: var(--future-bg);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.changes-link:hover strong {
+  text-decoration: underline;
+}
+
+.year-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 28px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.year-links a {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.year-links a:hover {
+  color: var(--text);
+}
+
+.year-links strong {
+  margin-right: 8px;
+  font-size: 34px;
+  font-stretch: 118%;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--future);
+}
+
+.year {
+  scroll-margin-top: 60px;
+}
+
+.year > h2 {
+  margin: 36px 0 18px;
+  font-size: 24px;
+  font-stretch: 112%;
+}
+
+.change {
+  margin-bottom: 30px;
+}
+
+.change header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 14px;
+  margin-bottom: 8px;
+}
+
+.change h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.change h3 a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.change h3 a:hover {
+  color: var(--accent);
+}
+
+.change header p {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--muted);
+}
+
+.no-changes {
+  color: var(--muted);
+}
+
 .entry-text {
+  position: relative; /* holds the card that explains a term */
   padding: 22px 26px;
   background: var(--panel);
   border: 1px solid var(--line);
@@ -1312,8 +1798,47 @@ a {
   overflow-wrap: anywhere;
 }
 
-.entry-text p:last-child {
+.entry-text > p:last-of-type {
   margin-bottom: 0;
+}
+
+.entry-text p a,
+.entry-text td a {
+  color: inherit;
+  text-decoration-color: color-mix(in srgb, currentColor 45%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.entry-text p .term {
+  text-decoration-style: dotted;
+  text-decoration-thickness: 1.5px;
+}
+
+.entry-text p a:hover,
+.entry-text td a:hover {
+  text-decoration-color: currentColor;
+}
+
+.term-card {
+  position: absolute;
+  z-index: 2;
+  width: min(400px, 100%);
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  box-shadow: 0 10px 34px rgb(0 0 0 / 0.2);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.term-card p {
+  margin: 0 0 8px;
+}
+
+.term-card a {
+  font-weight: 600;
 }
 
 .rule-table {
@@ -1359,13 +1884,14 @@ mark {
 }
 
 .ask-about {
-  margin: 20px 0 28px;
+  margin: 20px 0 0;
 }
 
 .prev-next {
   display: flex;
   justify-content: space-between;
   gap: 16px;
+  margin-top: 32px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
   font-size: 15px;
@@ -1602,6 +2128,16 @@ mark {
     display: none; /* "New question" takes its place */
   }
 
+  .new-question span {
+    position: absolute; /* still read out */
+    clip-path: inset(50%);
+  }
+
+  /* no room beside "History": it is the first place the jump button offers */
+  .history ~ .site-nav a[href="/regulations/changes"] {
+    display: none;
+  }
+
   /* while the answer is read, the map is only a backdrop */
   .talking::before {
     display: none;
@@ -1638,6 +2174,32 @@ mark {
 
   .entry-text {
     padding: 16px;
+  }
+
+  .compare {
+    padding: 11px 16px;
+  }
+
+  .seasons li > * {
+    padding-inline: 13px;
+  }
+
+  /* a finger, not a keyboard: the button is its icon */
+  .jump .jump-label,
+  .jump kbd {
+    display: none;
+  }
+
+  .topbar .jump {
+    padding: 10px;
+  }
+
+  .palette {
+    margin-top: 12px;
+  }
+
+  .palette-detail {
+    display: none;
   }
 
   .chapter .article-id {
