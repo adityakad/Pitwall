@@ -6,8 +6,8 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 |---|---|---|
 | 1. The living rulebook | A new interface: the rules as a car you can explore, and as a map | Done |
 | 2. Answers you can trust | No false "from 2027" claims, everyday words understood, tables read properly | Done |
-| 3. Explore the rules | Compare years word by word, jump to any article, share an answer | Next |
-| 4. Fast and always up | Instant example answers, no quota surprises, tracing on | |
+| 3. Explore the rules | Compare years word by word, jump to any article, share an answer | Done |
+| 4. Fast and always up | Instant example answers, no quota surprises, tracing on | Next |
 | 5. Show the work | Public eval results and a look inside each answer | |
 
 ## Phase 1: the living rulebook
@@ -52,15 +52,15 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 **Found:** the browser is a list of links. The 2027 and 2028 versions are separate pages with nothing to show what differs. There is no quick way to jump to an article, and an answer can't be shared.
 
-**Change**
+**Changed**
 
-1. A year switch on every article (2026, 2027, 2028) with added and removed words marked, and one page listing everything that changes.
-2. A command palette (Ctrl or Cmd + K) to jump to any article, part or definition.
-3. Links to an answer that anyone can open, storing only what the link itself carries.
-4. The car and the map on article pages: where this rule applies, and which rules are closest in meaning.
-5. Defined terms explained on hover, from the regulations' own definitions.
+- An article that changes has a tab for each season, with the words that are new and the words that go marked against the season before. [One page](https://pitwall-web-one.vercel.app/regulations/changes) lists all 17 approved changes. The Technical Regulations print none yet, and the page says so.
+- Ctrl or Cmd + K jumps to any article, chapter, definition or part of the car. It runs in the browser, so it works while the API is asleep.
+- A link to an answer carries the answer, with a signature so that nobody can make one up. Its quotes are checked again when it is opened, and the page says so if the rules have changed since.
+- Beside each article: its part of the car or its place on the map, and the five rules closest in meaning outside its own section.
+- Defined terms are explained in place, by pointer, keyboard or finger. Article numbers in the text became links on the way.
 
-**Done when:** you can go from "what changes in 2027?" to the exact words in two clicks.
+**Done when:** you can go from "what changes in 2027?" to the exact words in two clicks. It takes one: "Changes" in the top bar.
 
 ## Phase 4: fast and always up
 

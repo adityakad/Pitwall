@@ -6,11 +6,13 @@ Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get
 
 | | |
 |---|---|
-| Live demo | **[pitwall-web-one.vercel.app](https://pitwall-web-one.vercel.app)**: chat with follow-ups, and the [regulations browser](https://pitwall-web-one.vercel.app/regulations). The API is on Render's free plan, so the first question after 15 idle minutes waits for a cold start |
+| Live demo | **[pitwall-web-one.vercel.app](https://pitwall-web-one.vercel.app)**: chat with follow-ups, the [regulations browser](https://pitwall-web-one.vercel.app/regulations), and [what changes in 2027 and 2028](https://pitwall-web-one.vercel.app/regulations/changes), word by word. The API is on Render's free plan, so the first question after 15 idle minutes waits for a cold start |
 | API docs | [pitwall-r64n.onrender.com/docs](https://pitwall-r64n.onrender.com/docs) (`POST /ask`, `POST /ask/stream`, `GET /regulations/…`, `GET /health`) |
 | Eval results | [`evals/results.md`](evals/results.md): 97% hit@5, 96% citation accuracy, 98% faithfulness, 100% refusal accuracy and no false rule changes on the deployed setup |
 
 ![The opening page: a 3D open-wheel car drawn in points of light, one for each line of the regulations. Its engine is highlighted, with a card saying "Power unit, 1,503 lines of rules" and a question to ask](docs/screenshot.png)
+
+![The page of Art. B2.5.3 as it reads from 2027: tabs for the seasons, the words that go struck through and the new ones highlighted, and beside it the rule's place on the map with the rules closest in meaning](docs/screenshot-article.png)
 
 ![An answer: on the left the question, the answer and its quoted article marked "Checked word for word"; on the right the same rules as a map, with the articles that were read labelled and the cited one in purple](docs/screenshot-answer.png)
 
@@ -19,7 +21,8 @@ Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get
 - **Every citation is checked against the source.** The model must quote the passage it cites; quotes that aren't in that passage are dropped, and an answer with no verified quote becomes a refusal ([`answer/verify.py`](src/pitwall/answer/verify.py)).
 - **The search is visible.** Every point in the [web app](#web-app)'s 3D scene is one line of the regulations. Asking a question turns the car into a map drawn from the app's own embeddings, where you can see what the search found and what the answer cites.
 - **It reads the documents properly.** The FIA publishes with deleted rules still on the page, struck through. PitWall reads how each page is drawn, so a deleted rule is never quoted, and tables keep their row and column names ([Ingestion](#ingestion)).
-- **It doesn't invent rule changes.** What changes in 2027 and 2028 is worked out in code by comparing the texts, and a claim nothing backs is taken out of the answer ([Rules for later years](#rules-for-later-years)).
+- **It doesn't invent rule changes.** What changes in 2027 and 2028 is worked out in code by comparing the texts, and a claim nothing backs is taken out of the answer ([Rules for later years](#rules-for-later-years)). [One page](https://pitwall-web-one.vercel.app/regulations/changes) lists all 17 approved changes with the exact words that come and go.
+- **An answer is a link.** Share one and the link itself carries it: nothing is stored, and a signature proves PitWall wrote it ([Shared answers](#shared-answers)).
 - **A 135-question eval set**, 35 of them worded the way people ask rather than the way the rulebook writes, scored on retrieval, citations, faithfulness (LLM judge), refusals and false changes ([Evals](#evals)).
 - **CI runs the evals.** Every relevant push answers a 25-question subset with live Gemini calls and fails below a threshold in [`evals/thresholds.json`](evals/thresholds.json) ([CI](#ci)).
 - **Tracing and cost per request.** Each request is a Langfuse trace with per-stage spans, token counts and an estimated cost ([Observability](#observability)).
@@ -200,13 +203,23 @@ Citations whose quote isn't in the cited passage are dropped even when others su
 | `POST /ask/stream` | the same, as server-sent events: each stage as it starts, the retrieved articles, then the answer |
 | `GET /regulations` | the indexed documents, with links to the official PDFs |
 | `GET /regulations/{document}/contents` | chapters, sections and articles in reading order |
-| `GET /regulations/entries/{id}` | one article in full (parts joined), its other versions (current rule, 2027 change) and its neighbours |
+| `GET /regulations/entries/{id}` | one article in full (parts joined), its text in each season with the words that differ, the defined terms and articles it mentions, and its neighbours |
+| `GET /regulations/changes` | every change approved for a later season: the article, its new text and the words that differ |
 | `GET /regulations/search?q=` | an exact article id first ("B1.7.1", "Art. C3.10"), then hybrid retrieval; no LLM call |
+| `GET /shared/{token}` | the answer a share link carries |
 | `GET /health` | ready or not, and why |
 
 **Follow-ups.** Retrieval sees one query, so a follow-up like "and what if they use more than that?" is first rewritten into a standalone question by a second, smaller model call (`CONDENSE_MODEL`; a different model, so it draws on its own free quota). The rewrite only resolves references. The answer still comes from the retrieved passages and is still quote-checked. The response carries `standalone_question`, and the rewrite has its own trace span and cost. If the rewrite fails, the previous question is prefixed instead, so the request still goes through. Follow-ups are never served from the cache, because their meaning depends on the conversation.
 
 **Streaming.** The stream reports progress (`condensing`, `retrieving`, the articles found, `generating`, `verifying`). The answer text itself arrives whole, after its quotes are verified, because streaming tokens would show citations that might then be dropped. Rate limits give a 429 before the stream starts.
+
+#### Shared answers
+
+There is no database, so a link to an answer has to hold the answer. Each response carries `share`: the question, the answer and its quotes, compressed and signed (HMAC-SHA256 with `SHARE_SECRET`), typically 350 characters. `/answer/{token}` on the web app opens it.
+
+- **Nobody can make one up.** Without the signature, anyone could put words in PitWall's mouth on PitWall's own site. It is checked before anything in the link is unpacked.
+- **It is checked again when opened.** Titles, pages and seasons come from the regulations as they are now. If a quote is no longer in them, the page says the rules have been updated since.
+- Without `SHARE_SECRET` everything else works, and answers have no Share button.
 
 ## Evals
 
@@ -352,19 +365,22 @@ It's a conversation: follow-ups are sent with the earlier turns, and the page sh
 
 - **As a car:** every technical article is mapped to the part it governs ([`parts.ts`](web/lib/scene/parts.ts)), and its lines become points on that part. Rules about the whole car, such as materials and definitions, are spread over the bodywork. Sporting rules draw the grid, with the spacing Art. B5.1.2 sets. The car is a generic design, not a team's. Pick a part to see its rules or ask about it.
 - **As a map:** each article is placed by a 3D projection (t-SNE) of the same embeddings the search uses, so related rules sit together. Asking a question moves every point from the car to the map and lights up the articles that were read (`read_entry_ids` in the API's answer), then the ones cited.
-- **How it's built:** [`pitwall/atlas.py`](src/pitwall/atlas.py) writes the map to [`web/public/atlas.json`](web/public/atlas.json) (25 KB compressed) with `make atlas`; run it again after the documents change, as a test checks. The drawing is plain WebGL2 in [`web/lib/scene/`](web/lib/scene/), with no 3D library. It loads from the CDN, so it's alive while the API wakes.
+- **How it's built:** [`pitwall/atlas.py`](src/pitwall/atlas.py) writes the map to [`web/public/atlas.json`](web/public/atlas.json) (25 KB compressed) with `make atlas`, and the rules closest to each one to [`web/data/related.json`](web/data/related.json); run it again after the documents change, as a test checks. The drawing is plain WebGL2 in [`web/lib/scene/`](web/lib/scene/), with no 3D library. It loads from the CDN, so it's alive while the API wakes.
 - **For everyone:** the parts are also a list of buttons, motion can be paused and follows the system's reduced-motion setting, and without WebGL the page works as before.
+
+**Jump anywhere** (Ctrl or Cmd + K, or the button in the top bar): type an article number ("B5.2.2", or just "5.2"), a topic, a defined term or a part of the car. It runs in the browser on the map's own data, so it's instant and works while the API is asleep. The last two rows search the full text, or hand the words to PitWall as a question.
 
 **Regulations browser** (`/regulations`): both rulebooks as web pages.
 
 - **Pages:** a contents page per document (chapters, sections, clauses), one page per article, and search. Typing an article number such as "B5.2.2" or "Art. C3.10" jumps straight to it; anything else uses the same hybrid retrieval as answers, with no LLM call.
-- **Article pages:** the text with the PDF's line wrapping undone (list items stay separate), links to the article's other versions (current rule, 2027 and 2028 changes), the previous and next articles, the official PDF at the right page, and "Ask PitWall about this article".
-- **From a citation:** "Read the full article" on a citation card opens its article with the quote highlighted and scrolled into view (below). The highlight uses the same matching as the API's quote check (case, whitespace and typographic quotes ignored).
+- **Article pages:** the text with the PDF's line wrapping undone (list items stay separate), the previous and next articles, the official PDF at the right page, and "Ask PitWall about this article". Article numbers in the text are links.
+- **Seasons:** an article that changes has a tab for each season's text, with the words that are new and the words that go marked against the season before. The marks can be switched off. "2026 text returns" says so when a change lasts one year. In a rewritten passage, a few words that match by chance don't cut the marks to pieces.
+- **What changes** (`/regulations/changes`): every approved change on one page, showing only the paragraphs that differ. The API works the differences out ([`changes.py`](src/pitwall/ingest/changes.py)), from the same comparison the answers rely on.
+- **Defined terms** are underlined with dots. Point at one, focus it or tap it, and its definition from the regulations' own appendix appears beside it. The match is by exact name and season ([`annotations.py`](src/pitwall/annotations.py)); without JavaScript the term is a link to the definition.
+- **Where it belongs:** a small view of the car with the rule's part lit up, or of the map, and the five rules closest in meaning outside its own section.
+- **From a citation:** "Read the full article" on a citation card opens its article with the quote highlighted and scrolled into view. The highlight uses the same matching as the API's quote check (case, whitespace and typographic quotes ignored).
 - **Rendering:** pages are rendered on the server, so they work without JavaScript and every article has its own URL. API responses stay in Next's data cache for an hour, so most visits never wake the free API host; the catch is that a page can trail an API change by up to that hour. While the API wakes, a loading message explains the wait.
-
-![The article page for Art. B5.2.2 opened from a citation: the quoted sentence is highlighted, with links to the 2027 and 2028 versions and the official PDF](docs/screenshot-article.png)
-
-**Tests.** Unit and component tests (Vitest, Testing Library) cover the event-stream parser, conversation storage, reference linking, the chat itself against a mocked API (answers, follow-ups, refusals, errors and retry, saved conversations, citation links), the browser's text reflow, quote highlighting and URLs, and the scene: one point per line of the rules, the car's geometry, the camera and speed over time, what is under the pointer, and label placement.
+**Tests.** Unit and component tests (Vitest, Testing Library) cover the event-stream parser, conversation storage, reference linking, the chat itself against a mocked API (answers, follow-ups, refusals, errors and retry, saved conversations, citation links), the browser's text reflow, quotes, edits, terms and links marked in it, URLs, the ranking behind "Jump to", and the scene: one point per line of the rules, the car's geometry, the camera and speed over time, what is under the pointer, and label placement.
 
 End-to-end tests (Playwright, [`web/e2e/`](web/e2e/)) build the app and drive it in Chromium against a mock API ([`mock-api.mjs`](web/e2e/mock-api.mjs), the same routes and shapes with canned data), so they need no key and no index:
 
@@ -374,6 +390,10 @@ End-to-end tests (Playwright, [`web/e2e/`](web/e2e/)) build the app and drive it
 - refusals, a failed answer with Retry, and a rate limit without it;
 - browsing from the documents to an article, between its versions and neighbours; search by article number and by topic; "Ask PitWall about this article" fills in the question without sending it;
 - unknown articles and pages; no page scrolls sideways on a phone;
+- from the front page to the exact words that change in 2027, the marks switched off, and a text that returns in 2028;
+- jumping to an article, a part of the car, a search and a question with the keyboard;
+- a defined term explained to a pointer, a keyboard and a finger; an article's place and closest rules;
+- an answer shared, opened from its link, and refused when the link is altered;
 - a table quoted as a table with its row marked, and what a later year changes, on the answer and the article page;
 - picking a part of the car, from the list and in the scene, and asking its question; the tour of the parts and pausing it; the page without WebGL;
 - every test fails on a JavaScript or console error.
@@ -404,7 +424,8 @@ The eval job needs a `GEMINI_API_KEY` repository secret (Settings → Secrets an
 
 1. In the Render dashboard, choose **New → Blueprint** and pick this repository.
 2. Enter `GEMINI_API_KEY` when asked (and the Langfuse keys, or leave them empty to turn tracing off).
-3. Render builds the image and switches traffic once `GET /health` returns 200.
+3. `SHARE_SECRET`, which signs links to answers, is made up by Render. If the service existed before it was added to `render.yaml` and answers have no Share button, add it under **Environment**: any long random text.
+4. Render builds the image and switches traffic once `GET /health` returns 200.
 
 The free plan has no persistent disk, so the Docker build does the work up front:
 
@@ -452,6 +473,7 @@ All variables are read from the environment (or `.env`) and documented in [`.env
 | `MODEL_PRICES` | override the per-token prices used for the cost estimate (JSON) |
 | `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY`, `DAILY_REQUEST_CAP`, `ANSWER_CACHE_SIZE` | public demo limits (defaults 5, 50, 300, 256) |
 | `CORS_ORIGINS`, `CORS_ORIGIN_REGEX` | browser origins allowed to call the API (the web app) |
+| `SHARE_SECRET` | signs links to answers (unset = no Share button) |
 | `WEB_APP_URL` | redirect the API's own page at `/` to the web app (unset = serve it) |
 | `LOG_LEVEL`, `DATA_DIR` | logging (`INFO` logs one line per request) and data location |
 
@@ -464,14 +486,16 @@ src/pitwall/
   answer/          context, prompt, Gemini generator, follow-up rewrite, quote and change checks
   evals/           dataset, runner, metrics, LLM judge, report, threshold check
   static/          the original single-page UI (/ redirects to the web app when WEB_APP_URL is set)
-  api.py           FastAPI app: /ask, /ask/stream, /regulations, /health
-  library.py       regulations browser: documents, contents, entries, article lookup
-  atlas.py         builds the web app's map of the rulebook from the index (make atlas)
+  api.py           FastAPI app: /ask, /ask/stream, /regulations, /shared, /health
+  library.py       regulations browser: documents, contents, entries, seasons, article lookup
+  annotations.py   defined terms and article numbers found in a text
+  share.py         links that carry an answer, and their signature
+  atlas.py         builds the web app's map and closest rules from the index (make atlas)
   config.py        settings from env vars (pydantic-settings)
   limits.py        rate limiter and answer cache for the demo
   tracing.py       Langfuse wrapper
   pricing.py       per-token prices and cost estimate
-web/               Next.js app: chat (/), regulations browser (/regulations), API client, tests
+web/               Next.js app: chat (/), regulations browser (/regulations), shared answers (/answer)
   lib/scene/       the 3D scene: car geometry, points, camera and motion, WebGL renderer
   e2e/             Playwright tests, mock API, live smoke test
 tests/             unit tests (fakes for models and Gemini); integration tests marked
@@ -500,7 +524,7 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 **Retrieval and answers**
 
 - **The glossary is a hand-written list.** It covers the everyday words seen so far; a new one ("How long is the interval between sessions?") can still miss. Real questions from the live app are the best source of additions.
-- Broad questions ("what changes in 2027?") see at most six articles and what belongs with them, so the answer can be right but incomplete.
+- Broad questions ("what changes in 2027?") see at most six articles and what belongs with them, so the answer can be right but incomplete. For that one there is a [page with all of them](https://pitwall-web-one.vercel.app/regulations/changes).
 - The false-change check reads years and articles, not meaning: a claim that names the right article and year but words the change wrongly is left to the prompt and the judge.
 - Quote verification proves a snippet exists in the cited article, not that it supports the answer; faithfulness is measured separately by the LLM judge.
 - The retrieval-gate threshold (-8, `hybrid_rerank` only) is a first guess from a handful of questions. In-scope and out-of-scope scores overlap above it, so most refusals rely on the model and the quote check.
@@ -516,4 +540,5 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 **Cost and privacy**
 
 - **Cost figures are estimates.** The `gemini-3.5-flash-lite` price comes from third-party listings (Google's pricing page wasn't reachable when it was added), and prices change: check them against [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) and override with `MODEL_PRICES`. `output_tokens` includes any thinking tokens (`GEMINI_THINKING_BUDGET` caps them).
+- **A shared answer can't be taken back.** Anyone with the link can read the question and answer in it. Changing `SHARE_SECRET` stops all links at once, not one of them.
 - With tracing on, questions and answers are stored in the Langfuse project; the request log never includes the question text.
