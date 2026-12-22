@@ -4,6 +4,7 @@ import {
   REFUSAL_LABELS,
   citationAnchor,
   formatCost,
+  formatDay,
   formatSeconds,
   groupCitations,
   referencedCard,
@@ -44,15 +45,20 @@ export function AnswerView({
   const cost = formatCost(
     (response.usage?.cost_usd ?? 0) + (response.condense_usage?.cost_usd ?? 0) || null,
   );
+  const live = !response.cached && !response.prepared_on;
   const meta = [
-    response.cached ? "cached answer" : formatSeconds(response.latency_ms),
+    response.prepared_on
+      ? `prepared on ${formatDay(response.prepared_on)}`
+      : response.cached
+        ? "cached answer"
+        : formatSeconds(response.latency_ms),
     response.usage?.model,
-    !response.cached && response.usage
+    live && response.usage
       ? `${response.usage.input_tokens + (response.condense_usage?.input_tokens ?? 0)} in / ${
           response.usage.output_tokens + (response.condense_usage?.output_tokens ?? 0)
         } out tokens`
       : null,
-    !response.cached ? cost : null,
+    live ? cost : null,
   ].filter(Boolean);
 
   return (

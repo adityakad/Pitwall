@@ -47,6 +47,7 @@ export interface AskResponse {
   condense_usage: Usage | null;
   trace_id: string | null;
   cached: boolean;
+  prepared_on?: string | null; // YYYY-MM-DD: written ahead of time, for a suggested question
 }
 
 export interface Passage {

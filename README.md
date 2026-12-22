@@ -23,6 +23,7 @@ Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get
 - **It reads the documents properly.** The FIA publishes with deleted rules still on the page, struck through. PitWall reads how each page is drawn, so a deleted rule is never quoted, and tables keep their row and column names ([Ingestion](#ingestion)).
 - **It doesn't invent rule changes.** What changes in 2027 and 2028 is worked out in code by comparing the texts, and a claim nothing backs is taken out of the answer ([Rules for later years](#rules-for-later-years)). [One page](https://pitwall-web-one.vercel.app/regulations/changes) lists all 17 approved changes with the exact words that come and go.
 - **An answer is a link.** Share one and the link itself carries it: nothing is stored, and a signature proves PitWall wrote it ([Shared answers](#shared-answers)).
+- **Suggested questions answer at once.** The free host sleeps when nobody visits, so the 20 questions the page suggests are answered ahead of time by the same pipeline and shipped with the web app ([Prepared answers](#prepared-answers)).
 - **A 135-question eval set**, 35 of them worded the way people ask rather than the way the rulebook writes, scored on retrieval, citations, faithfulness (LLM judge), refusals and false changes ([Evals](#evals)).
 - **CI runs the evals.** Every relevant push answers a 25-question subset with live Gemini calls and fails below a threshold in [`evals/thresholds.json`](evals/thresholds.json) ([CI](#ci)).
 - **Tracing and cost per request.** Each request is a Langfuse trace with per-stage spans, token counts and an estimated cost ([Observability](#observability)).
@@ -221,6 +222,14 @@ There is no database, so a link to an answer has to hold the answer. Each respon
 - **It is checked again when opened.** Titles, pages and seasons come from the regulations as they are now. If a quote is no longer in them, the page says the rules have been updated since.
 - Without `SHARE_SECRET` everything else works, and answers have no Share button.
 
+#### Prepared answers
+
+The six example questions and the question for each of the 14 car parts ([`suggested.json`](web/data/suggested.json)) are what most visitors click first. `make answers` runs them through the same retrieval, model and quote check as any other question and writes [`answers.json`](web/data/answers.json), which is committed:
+
+- **The web app ships them**, so they appear in about a tenth of a second and work while the API is asleep. The answer says when it was prepared and by which model.
+- **The API serves them too**, without counting them towards any limit. At startup it checks every quote against the regulations it holds and leaves out an answer whose quotes are gone. A test does the same with the real PDFs, so new regulations can't ship with old answers.
+- **They cost quota only when they change.** An answer is made again when its question or the prompt changes, or on request: `make answers ANSWERS_ARGS="--again halo,fuel"`. One that refuses when it shouldn't, or loses a quote to the check, is reported and not saved.
+
 ## Evals
 
 [`evals/questions.jsonl`](evals/questions.jsonl) holds 135 questions, each with the article ids a correct answer should cite and a short reference answer for reviewers:
@@ -304,6 +313,8 @@ ask                         question in; answer, refusal reason, cited ids out
 ├── generation  (generation) model, prompt, JSON answer, input/output tokens, cost
 └── verify                  citations proposed vs. quote-verified, and repaired
 ```
+
+Each trace also gets an `outcome` score: `answered`, or why PitWall refused (`not_supported`, `unverified_citations` and so on). Filtering on anything but `answered` lists what people ask that it can't answer yet, which is where new eval questions should come from. `/health` reports `records_questions` while tracing is on, and the web app then says under the question box that questions are kept.
 
 Langfuse shows each span's latency. The generation span carries token counts and a cost estimate, so Langfuse's cost dashboards work without configuring model prices there. Spans are opened through [`tracing.py`](src/pitwall/tracing.py), a thin wrapper over the Langfuse SDK. It uses a context variable, so the retrievers add spans without a tracer being passed through them. Tracing can never fail a request: a Langfuse error is logged and the request carries on untraced. Without keys the same spans still time themselves.
 
@@ -395,6 +406,7 @@ End-to-end tests (Playwright, [`web/e2e/`](web/e2e/)) build the app and drive it
 - a defined term explained to a pointer, a keyboard and a finger; an article's place and closest rules;
 - an answer shared, opened from its link, and refused when the link is altered;
 - a table quoted as a table with its row marked, and what a later year changes, on the answer and the article page;
+- a suggested question answered within a second while the API doesn't reply, and its link;
 - picking a part of the car, from the list and in the scene, and asking its question; the tour of the parts and pausing it; the page without WebGL;
 - every test fails on a JavaScript or console error.
 
@@ -409,12 +421,12 @@ Three GitHub Actions workflows:
 | Workflow | Runs on | What it does |
 |---|---|---|
 | [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | `uv sync --locked`, `make lint` (ruff), `make test` (unit tests, and the parser on the real PDFs, which are cached between runs); the web app's `npm ci`, typecheck, tests and production build; its end-to-end tests in Chromium against the mock API; then builds the Docker image and starts it under a 512 MB memory limit to check `/health` and the page, and runs ten searches at once to check it stays within that limit |
-| [`eval.yml`](.github/workflows/eval.yml) | pushes that change `src/`, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 25-question subset on `hybrid` with fresh Gemini calls, and fails if a metric is outside the limits in [`evals/thresholds.json`](evals/thresholds.json) |
-| [`smoke.yml`](.github/workflows/smoke.yml) | each production deploy of the web app (Vercel's commit status); or by hand | opens the live site in Chromium, asks one real question, checks the answer cites the right article and that its share link opens, then opens an article and the changes page: one Gemini call per deploy |
+| [`eval.yml`](.github/workflows/eval.yml) | pushes that change code that can alter an answer, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 25-question subset on `hybrid` with fresh Gemini calls, asks a question again after one and three minutes if Gemini was overloaded or out of reach, and fails if a metric is outside the limits in [`evals/thresholds.json`](evals/thresholds.json) |
+| [`smoke.yml`](.github/workflows/smoke.yml) | each production deploy of the web app (Vercel's commit status); or by hand | opens the live site in Chromium, asks one real question, checks the answer cites the right article and that its share link opens, checks that a suggested question answers within a second, then opens an article and the changes page: one Gemini call per deploy |
 
 The gate is citation accuracy of at least 0.84 on the subset's 19 in-scope questions, at most one of the 6 out-of-scope questions answered, no false change, and no errored question. One in-scope question is worth 0.053, so the gate allows three misses: tight enough to catch a regression, loose enough that a single changed answer doesn't fail a build. The results table goes into the job summary and log, and the per-question records are uploaded as an artifact.
 
-The eval job needs a `GEMINI_API_KEY` repository secret (Settings → Secrets and variables → Actions). It spends about 45 free-tier calls per run, which is why it doesn't run on README or test-only changes.
+The eval job needs a `GEMINI_API_KEY` repository secret (Settings → Secrets and variables → Actions). It spends about 45 free-tier calls per run, from the same daily quota as the live app, which is why it doesn't run on README, web or test-only changes, or on code that only passes answers on.
 
 ## Deploy
 
@@ -423,7 +435,7 @@ The eval job needs a `GEMINI_API_KEY` repository secret (Settings → Secrets an
 [`render.yaml`](render.yaml) deploys the API to Render's free plan as a Docker web service:
 
 1. In the Render dashboard, choose **New → Blueprint** and pick this repository.
-2. Enter `GEMINI_API_KEY` when asked (and the Langfuse keys, or leave them empty to turn tracing off).
+2. Enter `GEMINI_API_KEY` when asked (and the Langfuse keys, or leave them empty to turn tracing off). To turn tracing on later, add `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` under **Environment**; Render restarts the app with them.
 3. `SHARE_SECRET`, which signs links to answers, is made up by Render. If the service existed before it was added to `render.yaml` and answers have no Share button, add it under **Environment**: any long random text.
 4. Render builds the image and switches traffic once `GET /health` returns 200.
 
@@ -434,17 +446,20 @@ The free plan has no persistent disk, so the Docker build does the work up front
 
 At startup the app loads the index and model before taking traffic, so `/health` means ready. It returns 503 with the reason if the Gemini key or the index is missing, which fails the deploy rather than serving errors.
 
-Measured locally in the built image with a 512 MB limit: ready 4 s after start, memory peaks at about 425 MB with ten searches at once (`hybrid_rerank` would peak near 560 MB and be killed), shutdown takes 1 s and flushes buffered traces.
+Measured locally in the built image with a 512 MB limit: ready 4 s after start, memory peaks at about 425 MB with ten searches at once (`hybrid_rerank` would peak near 560 MB and be killed), tracing adds about 13 MB, shutdown takes 1 s and flushes buffered traces.
 
 A public demo shares one free Gemini quota, so `/ask` has guards (in memory, per instance):
 
 | Guard | Default | Response |
 |---|---|---|
+| Prepared answers | the 20 suggested questions | never reach Gemini (`"prepared_on": "2026-12-22"`) |
 | Answer cache | 256 questions, case and whitespace ignored | repeat questions cost nothing (`"cached": true`) |
 | Per client | 5 a minute, 50 a day | 429 with a message |
 | Whole service | 300 a day | 429 with a message |
 | Second model | `gemini-3.1-flash-lite`, on its own free quota | answers while the first is out of quota or overloaded; each answer names the model that wrote it |
 | Both quotas used up | | 503 with a message |
+
+The limiter remembers only the requests it let through, so its memory is bounded by the daily cap: a test sends requests from 50,000 addresses and it keeps 300 entries.
 
 The API also serves its original single page at `/`: plain HTML, CSS and JavaScript in [`static/`](src/pitwall/static/), with no build step and nothing loaded from a CDN. Set `WEB_APP_URL` to redirect it to the web app instead.
 
@@ -473,6 +488,7 @@ All variables are read from the environment (or `.env`) and documented in [`.env
 | `MODEL_PRICES` | override the per-token prices used for the cost estimate (JSON) |
 | `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY`, `DAILY_REQUEST_CAP`, `ANSWER_CACHE_SIZE` | public demo limits (defaults 5, 50, 300, 256) |
 | `CORS_ORIGINS`, `CORS_ORIGIN_REGEX` | browser origins allowed to call the API (the web app) |
+| `PREPARED_ANSWERS_PATH` | the suggested questions' answers (default `web/data/answers.json`) |
 | `SHARE_SECRET` | signs links to answers (unset = no Share button) |
 | `WEB_APP_URL` | redirect the API's own page at `/` to the web app (unset = serve it) |
 | `LOG_LEVEL`, `DATA_DIR` | logging (`INFO` logs one line per request) and data location |
@@ -490,12 +506,14 @@ src/pitwall/
   library.py       regulations browser: documents, contents, entries, seasons, article lookup
   annotations.py   defined terms and article numbers found in a text
   share.py         links that carry an answer, and their signature
+  prepared.py      answers the suggested questions ahead of time (make answers)
   atlas.py         builds the web app's map and closest rules from the index (make atlas)
   config.py        settings from env vars (pydantic-settings)
   limits.py        rate limiter and answer cache for the demo
   tracing.py       Langfuse wrapper
   pricing.py       per-token prices and cost estimate
 web/               Next.js app: chat (/), regulations browser (/regulations), shared answers (/answer)
+  data/            suggested questions, their prepared answers, each rule's closest rules
   lib/scene/       the 3D scene: car geometry, points, camera and motion, WebGL renderer
   e2e/             Playwright tests, mock API, live smoke test
 tests/             unit tests (fakes for models and Gemini); integration tests marked
@@ -541,4 +559,4 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 
 - **Cost figures are estimates.** The `gemini-3.5-flash-lite` price comes from third-party listings (Google's pricing page wasn't reachable when it was added), and prices change: check them against [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) and override with `MODEL_PRICES`. `output_tokens` includes any thinking tokens (`GEMINI_THINKING_BUDGET` caps them).
 - **A shared answer can't be taken back.** Anyone with the link can read the question and answer in it. Changing `SHARE_SECRET` stops all links at once, not one of them.
-- With tracing on, questions and answers are stored in the Langfuse project; the request log never includes the question text.
+- **With tracing on, questions and answers are stored in the Langfuse project**, without the visitor's address, and the web app says so. The request log never includes the question text.

@@ -61,7 +61,8 @@ it("shows examples, then a cited answer with linked references", async () => {
   render(<Chat />);
   expect(screen.getByText(/made of rules/)).toBeTruthy();
   await waitFor(() => expect(scene.mode).toBe("car"));
-  fireEvent.click(screen.getByRole("button", { name: /pit lane exit opened/ }));
+  expect(within(screen.getByRole("list", { name: "Examples" })).getAllByRole("button")).toHaveLength(6);
+  ask("When does the pit lane open for the race?");
 
   const cited = await screen.findByRole("list", { name: "Cited articles" });
   expect(within(cited).getAllByRole("listitem")).toHaveLength(2);
@@ -86,7 +87,24 @@ it("shows examples, then a cited answer with linked references", async () => {
   const [stored] = JSON.parse(localStorage.getItem(STORAGE_KEY)!);
   expect(window.location.search).toBe(`?c=${stored.id}`);
   fireEvent.click(screen.getByRole("button", { name: "History" }));
-  expect(screen.getByRole("button", { name: "When is the pit lane exit opened before the race?" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "When does the pit lane open for the race?" })).toBeTruthy();
+});
+
+it("answers a suggested question at once, with the API asleep", async () => {
+  const calls = mockApi(() => Promise.reject(new Error("asleep")));
+  const { container } = render(<Chat />);
+  fireEvent.click(screen.getByRole("button", { name: /pit lane exit opened/ }));
+  const cited = await screen.findByRole("list", { name: "Cited articles" });
+  expect(within(cited).getAllByRole("listitem").length).toBeGreaterThan(0);
+  expect(container.querySelector(".meta")!.textContent).toMatch(/prepared on \d+ \w+ 20\d\d · gemini/);
+  expect(screen.getByRole("button", { name: "Share answer" })).toBeTruthy(); // /answer/pit-exit-before-race
+  expect(scene.found!.length).toBeGreaterThan(0); // and the map lights up as for any answer
+  expect(calls).toHaveLength(0);
+
+  // a follow-up is a live question, with the prepared answer as its history
+  ask("When is the pit lane exit opened before the race?");
+  await screen.findByRole("alert");
+  expect((calls[0].body as { history: unknown[] }).history).toHaveLength(2);
 });
 
 it("sends earlier turns with a follow-up and shows how it was read", async () => {
@@ -140,13 +158,25 @@ it("tells the scene about key presses and progress", async () => {
   expect(window.location.search).toBe("");
 });
 
+it("says so when questions are kept", async () => {
+  mockApi(() => streamResponse(""));
+  const quiet = render(<Chat />);
+  await waitFor(() => expect(fetch).toHaveBeenCalled());
+  expect(screen.queryByText(/Questions are kept/)).toBeNull();
+  quiet.unmount();
+  vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ status: "ok", records_questions: true }, 200)));
+  render(<Chat />);
+  expect(await screen.findByText(/Questions are kept, without who asked them/)).toBeTruthy();
+});
+
 it("asks about a part of the car", async () => {
   const calls = mockApi(() => streamResponse(sseBody([{ event: "answer", data: answer() }])));
   render(<Chat />);
   await waitFor(() => expect(scene).toBeTruthy());
   act(() => scene.onAsk("How thick must the plank be?"));
   await screen.findByRole("list", { name: "Cited articles" });
-  expect(calls[0].body).toMatchObject({ question: "How thick must the plank be?", history: [] });
+  expect(document.querySelector(".message.user")!.textContent).toBe("How thick must the plank be?");
+  expect(calls).toHaveLength(0); // prepared, as every part's question is
 });
 
 it("has a headline that makes sense without the scene", async () => {

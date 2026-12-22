@@ -7,8 +7,8 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 | 1. The living rulebook | A new interface: the rules as a car you can explore, and as a map | Done |
 | 2. Answers you can trust | No false "from 2027" claims, everyday words understood, tables read properly | Done |
 | 3. Explore the rules | Compare years word by word, jump to any article, share an answer | Done |
-| 4. Fast and always up | Instant example answers, no quota surprises, tracing on | Next |
-| 5. Show the work | Public eval results and a look inside each answer | |
+| 4. Fast and always up | Instant example answers, no quota surprises, tracing ready | Done, except the Langfuse keys |
+| 5. Show the work | Public eval results and a look inside each answer | Next |
 
 ## Phase 1: the living rulebook
 
@@ -71,15 +71,18 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - One failed Gemini call can fail the whole CI eval.
 - Tracing is built but off on the live API, because its Langfuse keys aren't set.
 
-**Change**
+**Changed**
 
-1. Build the example and car-part answers at deploy time, checked by the same quote verification, so they are instant and use no quota.
-2. Bound the limiter's memory, with a test that floods it.
-3. ~~Fall back to a second free model when the first is busy, and say so in the answer.~~ Done early: phase 2's evals used up the live app's quota for the day.
-4. Let the CI eval retry a question that failed for reasons outside the app.
-5. Turn on Langfuse (needs two keys on Render) and watch real questions for gaps.
+- The 20 suggested questions are answered ahead of time by the same pipeline and shipped with the web app. They were meant to be built on each deploy; they are committed instead, so a deploy needs no key and uses no quota, and a test checks their quotes against the current PDFs.
+- An answer that names none of the articles it cites now gets them added. The second model leaves them out sometimes; reading the prepared answers showed it.
+- The limiter remembers only the requests it let through: 50,000 made-up addresses leave 300 entries.
+- When Gemini is overloaded or out of reach, the CI eval asks again after one minute and after three. It no longer runs for code that can't change an answer.
+- The answers fall back to a second free model when the first is busy, and name it. Done early, in phase 2.
+- Tracing is ready: every trace says how it ended, so what PitWall couldn't answer can be listed, and the page tells visitors that questions are kept. It fits in the free plan's memory.
 
-**Done when:** every suggested question answers in under a second, even when the server was asleep.
+**Still open:** the two Langfuse keys have to be added on Render, then real questions can be watched for gaps.
+
+**Done when:** every suggested question answers in under a second, even when the server was asleep. In the browser tests, with an API that never replies, it takes about a tenth of a second.
 
 ## Phase 5: show the work
 

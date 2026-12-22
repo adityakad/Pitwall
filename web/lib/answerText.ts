@@ -96,6 +96,12 @@ export function formatCost(usd: number | null | undefined): string | null {
   return usd < 0.01 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(3)}`;
 }
 
+/** "2026-12-22" -> "22 December 2026" */
+export function formatDay(day: string): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  return date.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+}
+
 export function formatSeconds(ms: number | null | undefined): string | null {
   return ms == null ? null : `${(ms / 1000).toFixed(1)} s`;
 }

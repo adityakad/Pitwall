@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { ask, expect, test } from "./fixtures";
 
 test("browse from the documents to an article and between its versions", async ({ page }) => {
   await page.goto("/regulations");
@@ -33,8 +33,7 @@ test("browse from the documents to an article and between its versions", async (
 
 test("a cited table row keeps its column names, and opens marked in the table", async ({ page }) => {
   await page.goto("/");
-  await page.getByLabel("Question").fill("How many sets of softs on a sprint weekend?");
-  await page.getByLabel("Question").press("Enter");
+  await ask(page, "How many sets of softs on a sprint weekend?");
   const row = page.locator(".citation .quote-row");
   await expect(row.locator("strong")).toHaveText("Soft Specification");
   await expect(row.locator("dl > div").nth(1)).toHaveText(/Alternative Format Competition\s*6/);
@@ -96,7 +95,7 @@ test.describe("on a phone", () => {
 
   test("a conversation fits the screen", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("button", { name: "When is the pit lane exit opened before the race?" }).tap();
+    await ask(page);
     await expect(page.locator(".citation")).toHaveCount(2);
     await expect(page.getByRole("button", { name: "History" })).toBeVisible();
     // the page itself never scrolls, so look for anything past the right edge

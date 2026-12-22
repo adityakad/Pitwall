@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, checkHealth, streamAsk } from "@/lib/api";
 import { RULE_LINES } from "@/lib/atlas";
+import { EXAMPLES, loadPrepared, preparedAnswer } from "@/lib/prepared";
 import { PARTS, type PartKey } from "@/lib/scene/parts";
 import {
   type AssistantMessage,
@@ -26,15 +27,6 @@ import { UrlRequest } from "./UrlRequest";
 
 const Scene = dynamic(() => import("./Scene"), { ssr: false });
 
-export const EXAMPLES: { question: string; note?: string }[] = [
-  { question: "How many drivers can a team use in a season?" },
-  { question: "When is the pit lane exit opened before the race?" },
-  { question: "What is the maximum wheelbase of the car?" },
-  { question: "What happens if a driver enters a closed pit lane?" },
-  { question: "How many sets of dry tyres does each driver get?" },
-  { question: "Who won the 2023 Monaco Grand Prix?", note: "try to catch it out" },
-];
-
 type Health = "checking" | "ok" | "waking";
 
 interface Pending extends PendingState {
@@ -47,6 +39,7 @@ export function Chat() {
   const [activeId, setActiveId] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [health, setHealth] = useState<Health>("checking");
+  const [recorded, setRecorded] = useState(false); // the API keeps questions, to find gaps
   const [historyOpen, setHistoryOpen] = useState(false);
   const [prefill, setPrefill] = useState("");
   const [hovered, setHovered] = useState<string | null>(null); // entry id, in an answer or on the map
@@ -87,14 +80,18 @@ export function Chat() {
     [open],
   );
 
+  useEffect(() => void loadPrepared(), []); // so that a suggested question answers at once
+
   // The free API host sleeps when idle: wake it as soon as the page opens, and say so if slow.
   useEffect(() => {
     const controller = new AbortController();
     const slow = setTimeout(() => setHealth((h) => (h === "checking" ? "waking" : h)), 2500);
     (async () => {
       for (let attempt = 0; attempt < 30 && !controller.signal.aborted; attempt++) {
-        if (await checkHealth(controller.signal)) {
+        const up = await checkHealth(controller.signal);
+        if (up) {
           setHealth("ok");
+          setRecorded(!!up.records_questions);
           return;
         }
         await new Promise((r) => setTimeout(r, 3000));
@@ -173,7 +170,8 @@ export function Chat() {
           messages: c.messages.map((m) => (m.id === reply.id ? { ...m, ...patch } : m)),
         }));
       try {
-        const response = await streamAsk(
+        const ready = history.length ? null : await preparedAnswer(question);
+        const response = ready ?? await streamAsk(
           question,
           history,
           (ev) =>
@@ -188,7 +186,7 @@ export function Chat() {
         );
         finish({ response });
         setFreshId(reply.id);
-        setHealth("ok");
+        if (!ready) setHealth("ok");
       } catch (err) {
         if (controller.signal.aborted) return;
         const error =
@@ -248,8 +246,8 @@ export function Chat() {
       <main className="column">
         {health === "waking" && (
           <p className="wake" role="status">
-            Waking the server. The free host sleeps when idle, so the first answer can take up to a
-            minute.
+            Waking the server. The free host sleeps when idle, so your own question can take up to a
+            minute. The suggested ones answer at once.
           </p>
         )}
 
@@ -332,6 +330,7 @@ export function Chat() {
         )}
         <p className="disclaimer">
           Not affiliated with the FIA. Check the official documents before relying on an answer.
+          {recorded && " Questions are kept, without who asked them, to find what PitWall can't answer yet."}
         </p>
       </main>
 

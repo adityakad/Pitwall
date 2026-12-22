@@ -10,6 +10,8 @@ from pitwall.ingest.chunker import chunk_pages, strip_page_header
 from pitwall.ingest.download import download_sources
 from pitwall.ingest.models import Page
 from pitwall.ingest.pdf import detect_document, read_pages
+from pitwall.library import entry_id
+from pitwall.prepared import load_saved, quotes_hold
 
 RAW = Path(__file__).resolve().parents[1] / "data" / "raw"
 SOURCES = json.loads((RAW.parent / "sources.json").read_text())["documents"]
@@ -162,3 +164,14 @@ def test_known_articles(parsed):
     wheelbase = technical["technical:C2.3.3"]
     assert "3400mm" in wheelbase.text
     assert wheelbase.page_start == 11
+
+
+@needs_pdfs
+def test_prepared_answers_quote_the_current_issue(parsed):
+    """Fails when the PDFs moved on and `make answers` wasn't run."""
+    parts: dict[str, list] = {}
+    for _, chunks in parsed.values():
+        for chunk in chunks:
+            parts.setdefault(entry_id(chunk), []).append(chunk)
+    for saved in load_saved(RAW.parents[1] / "web/data/answers.json"):
+        assert quotes_hold(saved.response, lambda eid: parts.get(eid, [])), saved.slug

@@ -9,6 +9,7 @@ from pitwall.answer.context import (
     Context,
     check_references,
     drop_unbacked_changes,
+    name_articles,
     name_versions,
 )
 from pitwall.answer.generator import Generation, Generator
@@ -106,6 +107,8 @@ class Answerer:
                 },
                 metadata={"cost_usd": total_cost(response)},
             )
+            # filtering on anything but "answered" lists what people ask that PitWall can't answer
+            req.label("outcome", response.refusal_reason or "answered")
         response.latency_ms = req.timings_ms["ask"]
         response.timings_ms = {k: round(v, 1) for k, v in req.timings_ms.items() if k != "ask"}
         response.trace_id = req.trace_id
@@ -171,7 +174,8 @@ class Answerer:
                 llm.answer, [by_id[c.chunk_id] for c in citations]
             )
             text = check_references(text, list(by_id.values()))
-            text = name_versions(text, [by_id[c.chunk_id] for c in citations])
+            cited = [by_id[c.chunk_id] for c in citations]
+            text = name_versions(name_articles(text, cited), cited)
             obs.update(
                 output={
                     "verified": len(citations),

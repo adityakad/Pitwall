@@ -14,7 +14,7 @@ from pitwall.pricing import estimate_cost
 from pitwall.retrieval import RetrievalComponents
 from pitwall.retrieval.vector import QdrantIndex
 from pitwall.tracing import Tracer, make_tracer, span
-from test_answer import ScriptedGenerator, StubRetriever, llm
+from test_answer import DRIVERS_QUOTE, ScriptedGenerator, StubRetriever, llm
 
 IDS = [c.chunk_id for c in CORPUS]
 QUESTION = "How many drivers may a competitor use in races?"
@@ -107,6 +107,23 @@ def _hybrid_rerank():
         settings, chunks=CORPUS, embedder=HashEmbedder(), reranker=OverlapReranker(), index=index
     )
     return components.build("hybrid_rerank")
+
+
+@pytest.mark.parametrize(
+    ("answer", "outcome"),
+    [
+        (llm(citations=[(1, DRIVERS_QUOTE)]), "answered"),
+        (llm(supported=False), "not_supported"),
+        (llm(citations=[(1, "made up")]), "unverified_citations"),
+    ],
+)
+def test_traces_say_how_they_ended(langfuse, monkeypatch, answer, outcome):
+    client, _ = langfuse
+    scores = []
+    monkeypatch.setattr(client, "score_current_trace", lambda **kw: scores.append(kw))
+    retriever = StubRetriever(["sporting:B1.7.1"])
+    Answerer(retriever, ScriptedGenerator(answer), tracer=Tracer(client)).ask(QUESTION)
+    assert scores == [{"name": "outcome", "value": outcome, "data_type": "CATEGORICAL"}]
 
 
 def test_langfuse_trace_has_retrieval_rerank_and_generation_spans(langfuse):

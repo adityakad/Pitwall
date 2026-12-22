@@ -14,6 +14,7 @@ export function CommandPalette() {
   const [active, setActive] = useState(0);
   const [atlas, setAtlas] = useState<Atlas | null>(null);
   const [mac, setMac] = useState(false);
+  const [listening, setListening] = useState(false);
   const id = useId();
 
   const all = useMemo(() => destinations(atlas), [atlas]);
@@ -46,6 +47,7 @@ export function CommandPalette() {
       else open();
     };
     window.addEventListener("keydown", keys);
+    setListening(true);
     return () => window.removeEventListener("keydown", keys);
   }, []);
 
@@ -72,7 +74,7 @@ export function CommandPalette() {
 
   return (
     <>
-      <button type="button" className="jump" aria-label="Jump to an article" aria-haspopup="dialog" aria-keyshortcuts="Control+K Meta+K" onClick={open}>
+      <button type="button" className="jump" aria-label="Jump to an article" aria-haspopup="dialog" aria-keyshortcuts={listening ? "Control+K Meta+K" : undefined} onClick={open}>
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
           <circle cx="6.8" cy="6.8" r="4.8" />
           <path d="M10.5 10.5 14.5 14.5" />

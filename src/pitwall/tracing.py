@@ -42,6 +42,15 @@ class RequestTrace:
     def update(self, **fields: Any) -> None:
         self.root.update(**fields)
 
+    def label(self, name: str, value: str) -> None:
+        """A value to filter and count traces by in Langfuse (a categorical score)."""
+        if self.client is None:
+            return
+        try:
+            self.client.score_current_trace(name=name, value=value, data_type="CATEGORICAL")
+        except Exception:
+            logger.warning("langfuse score failed", exc_info=True)
+
 
 _current: ContextVar[RequestTrace | None] = ContextVar("pitwall_trace", default=None)
 

@@ -13,3 +13,6 @@ evals
 .cache
 data/qdrant
 data/processed
+# The API image needs only the prepared answers from the web app.
+web/*
+!web/data

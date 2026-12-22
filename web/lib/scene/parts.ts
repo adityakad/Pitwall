@@ -1,21 +1,22 @@
 // Which part of the car each technical article governs. This decides where an article's lines are
-// drawn on the car, and what a part links to when you pick it.
+// drawn on the car, and what a part links to when you pick it. The question offered about each part
+// is in data/suggested.json, under the part's key.
 
 export const PARTS = [
-  { key: "front-wing", label: "Front wing", ask: "How many sections can the front wing profiles have?" },
-  { key: "nose", label: "Nose", ask: "What load must the front impact structure withstand?" },
-  { key: "suspension", label: "Suspension & steering", ask: "Can the suspension be adjusted while the car is moving?" },
-  { key: "wheels", label: "Wheels, tyres & brakes", ask: "How many brake discs can each wheel have?" },
-  { key: "survival-cell", label: "Survival cell", ask: "What must the survival cell protect against?" },
-  { key: "halo", label: "Halo & roll hoop", ask: "What tests must the secondary roll structure pass?" },
-  { key: "electronics", label: "Electronics", ask: "Can teams use their own ECU?" },
-  { key: "sidepods", label: "Sidepods", ask: "What is the side impact structure for?" },
-  { key: "floor", label: "Floor & plank", ask: "How thick must the plank be?" },
-  { key: "fuel", label: "Fuel", ask: "How cold can the fuel in the car be?" },
-  { key: "power-unit", label: "Power unit", ask: "What is the engine's cubic capacity?" },
-  { key: "engine-cover", label: "Engine cover", ask: "Where must the exhaust tailpipe exit?" },
-  { key: "gearbox", label: "Gearbox", ask: "How many forward gears must the car have?" },
-  { key: "rear-wing", label: "Rear wing", ask: "What positions can the rear wing flap have?" },
+  { key: "front-wing", label: "Front wing" },
+  { key: "nose", label: "Nose" },
+  { key: "suspension", label: "Suspension & steering" },
+  { key: "wheels", label: "Wheels, tyres & brakes" },
+  { key: "survival-cell", label: "Survival cell" },
+  { key: "halo", label: "Halo & roll hoop" },
+  { key: "electronics", label: "Electronics" },
+  { key: "sidepods", label: "Sidepods" },
+  { key: "floor", label: "Floor & plank" },
+  { key: "fuel", label: "Fuel" },
+  { key: "power-unit", label: "Power unit" },
+  { key: "engine-cover", label: "Engine cover" },
+  { key: "gearbox", label: "Gearbox" },
+  { key: "rear-wing", label: "Rear wing" },
 ] as const;
 
 export type PartKey = (typeof PARTS)[number]["key"];

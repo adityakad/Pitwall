@@ -1,11 +1,11 @@
-import { expect, test } from "./fixtures";
+import { LIVE_QUESTION, ask, expect, test } from "./fixtures";
 
 const RACE_QUOTE = "For each Race, the Pit Lane exit will be opened forty (40) minutes";
 
-test("an example question streams progress, then a cited answer", async ({ page }) => {
+test("a question streams progress, then a cited answer", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /This car is made of rules/ })).toBeVisible();
-  await page.getByRole("button", { name: "When is the pit lane exit opened before the race?" }).click();
+  await ask(page);
 
   // the mock pauses on each stage, so the steps are visible while the answer is written
   await expect(page.getByRole("status")).toHaveText("Writing the answer");
@@ -32,9 +32,25 @@ test("an example question streams progress, then a cited answer", async ({ page 
   await expect(map.locator("li.hovered")).toHaveText(/B5\.2\.2.*Reconnaissance/);
 });
 
+test("a suggested question is answered at once, with the API asleep", async ({ page }) => {
+  await page.route(/:8787\/(health|ask)/, () => {}); // no reply, like a host that is waking up
+  await page.goto("/");
+  await expect(page.getByText("The suggested ones answer at once")).toBeVisible();
+  const start = Date.now();
+  await page.getByRole("button", { name: "When is the pit lane exit opened before the race?" }).click();
+  await expect(page.locator(".answer-text")).toContainText("(Art. B5.2.2)");
+  expect(Date.now() - start).toBeLessThan(1000);
+  await expect(page.locator(".citation .verified").first()).toHaveText("Checked word for word");
+  await expect(page.locator(".meta")).toContainText(/prepared on \d+ \w+ 20\d\d/);
+
+  await page.goto("/answer/pit-exit-before-race"); // its link
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("When is the pit lane exit opened before the race?");
+  await expect(page.locator(".citation")).not.toHaveCount(0);
+});
+
 test("a citation opens its article with the quote highlighted", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "When is the pit lane exit opened before the race?" }).click();
+  await ask(page);
   const card = page.locator(".citation").first();
   await card.getByRole("link", { name: "Read the full article" }).click();
 
@@ -52,8 +68,7 @@ test("a citation opens its article with the quote highlighted", async ({ page })
 test("follow-ups are rewritten, and conversations survive a reload", async ({ page }) => {
   await page.goto("/");
   const box = page.getByLabel("Question");
-  await box.fill("When is the pit lane exit opened before the race?");
-  await box.press("Enter");
+  await ask(page);
   await expect(page.locator(".answer-text")).toHaveCount(1);
 
   await expect(box).toHaveAttribute("placeholder", "Ask a follow-up…");
@@ -73,7 +88,7 @@ test("follow-ups are rewritten, and conversations survive a reload", async ({ pa
   await page.getByRole("button", { name: "History" }).click();
   const saved = page.getByRole("complementary", { name: "Conversations" });
   await expect(saved.getByRole("button", { name: "Close" })).toBeFocused();
-  await expect(saved.locator(".conversation")).toHaveText(["When is the pit lane exit opened before the race?"]);
+  await expect(saved.locator(".conversation")).toHaveText([LIVE_QUESTION]);
   await saved.locator(".conversation").click();
   await expect(page.locator(".message.user")).toHaveCount(2);
   await expect(page.locator(".interpreted")).toHaveCount(1);
@@ -89,7 +104,7 @@ test("follow-ups are rewritten, and conversations survive a reload", async ({ pa
 
 test("a question the rules don't cover is refused, without citations", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /Who won the 2023 Monaco Grand Prix/ }).click();
+  await ask(page, "Who won in Monaco in 2022?");
   await expect(page.locator(".refusal-label")).toHaveText("The regulations found don't answer this");
   await expect(page.locator(".citation")).toHaveCount(0);
 });

@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,18 +10,23 @@ from pitwall.answer import Answerer
 from pitwall.config import Settings
 from pitwall.library import Library
 from pitwall.limits import RateLimiter
+from pitwall.prepared import Suggested, prepare, write
+from pitwall.tracing import Tracer
 from test_answer import DRIVERS_QUOTE, ScriptedGenerator, StubRetriever, llm
 from test_followups import FakeCondenser
 
 client = TestClient(api.app)
+PREPARED_ANSWERS = api.prepared_answers
 
 
 @pytest.fixture(autouse=True)
 def fresh_limits():
-    """Each test gets its own answer cache and rate limiter."""
+    """Each test gets its own answer cache, without prepared answers, and rate limiter."""
     api.get_cache.cache_clear()
     api.get_limiter.cache_clear()
-    yield
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(api, "prepared_answers", list)
+        yield
     api.get_cache.cache_clear()
     api.get_limiter.cache_clear()
 
@@ -44,7 +50,14 @@ def test_health_ok_names_the_setup(with_answerer):
         "version": __version__,
         "retrieval_setup": "stub",
         "detail": None,
+        "records_questions": False,
     }
+
+
+def test_health_says_when_questions_are_recorded(with_answerer, monkeypatch):
+    with_answerer(Answerer(StubRetriever([]), ScriptedGenerator(llm())))
+    monkeypatch.setattr(api, "get_tracer", lambda: Tracer(client=object()))
+    assert client.get("/health").json()["records_questions"] is True
 
 
 def test_health_is_503_when_not_configured(monkeypatch):
@@ -410,6 +423,28 @@ def test_without_a_secret_nothing_can_be_shared(monkeypatch, with_answerer):
     assert ask_for_share(with_answerer) is None
     api.app.dependency_overrides[api.get_library] = lambda: Library(CORPUS)
     assert client.get("/shared/anything").status_code == 404
+
+
+def test_suggested_question_is_answered_without_gemini(monkeypatch, tmp_path, with_answerer):
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    answerer = Answerer(StubRetriever(["sporting:B1.7.1"]), gen)
+    path = tmp_path / "answers.json"
+    question = Suggested(slug="drivers", question="How many drivers?")
+    write(path, prepare([question], {}, answerer, date(2026, 12, 22))[0])
+    settings = Settings(
+        _env_file=None, prepared_answers_path=path, share_secret="secret", daily_request_cap=0
+    )
+    monkeypatch.setattr(api, "prepared_answers", PREPARED_ANSWERS)
+    monkeypatch.setattr(api, "get_settings", lambda: settings)
+    monkeypatch.setattr(api, "_library", lambda: Library(CORPUS))
+    with_answerer(answerer)
+    gen.prompts.clear()
+
+    body = client.post("/ask", json={"question": "how many drivers"}).json()  # no 429: not counted
+    assert (body["prepared_on"], body["cached"], gen.prompts) == ("2026-12-22", True, [])
+    api.app.dependency_overrides[api.get_library] = lambda: Library(CORPUS)
+    shared = client.get(f"/shared/{body['share']}").json()
+    assert (shared["answered_on"], shared["answer"]) == ("2026-12-22", body["answer"])
 
 
 def test_changes_endpoint(with_library):

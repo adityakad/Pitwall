@@ -20,7 +20,7 @@ from fastapi import Path as PathParam
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from pitwall import __version__
 from pitwall.answer import Answerer, AskRequest, AskResponse, Turn
@@ -37,6 +37,7 @@ from pitwall.library import (
     entry_id,
 )
 from pitwall.limits import AnswerCache, RateLimiter
+from pitwall.prepared import servable
 from pitwall.share import MAX_TOKEN_CHARS, SharedAnswer, make_token, read_token
 from pitwall.tracing import Tracer, make_tracer
 
@@ -61,6 +62,10 @@ class Health(BaseModel):
     version: str
     retrieval_setup: str | None = None
     detail: str | None = None
+    records_questions: bool = Field(
+        default=False,
+        description="Tracing is on: questions and answers are kept, without who asked them.",
+    )
 
 
 class SearchHit(BaseModel):
@@ -84,9 +89,22 @@ def get_limiter() -> RateLimiter:
     return RateLimiter(s.rate_limit_per_minute, s.rate_limit_per_day, s.daily_request_cap)
 
 
+def prepared_answers() -> list[AskResponse]:
+    """Answers to the suggested questions, each checked against the regulations and signed."""
+    settings = get_settings()
+    try:
+        answers = servable(settings.prepared_answers_path, _library().parts)
+    except FileNotFoundError:  # no regulations: nothing to check them against
+        return []
+    if secret := settings.share_secret:
+        for answer in answers:
+            answer.share = make_token(answer, secret.get_secret_value(), answer.prepared_on)
+    return answers
+
+
 @lru_cache
 def get_cache() -> AnswerCache:
-    return AnswerCache(get_settings().answer_cache_size)
+    return AnswerCache(get_settings().answer_cache_size, prepared_answers())
 
 
 def build_answerer(settings: Settings, tracer: Tracer | None = None) -> Answerer:
@@ -154,7 +172,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     try:  # load the index and models now, so the first visitor doesn't wait for them
         answerer = _answerer()
         answerer.retriever.search("warm-up", k=1)
-        logger.info("ready: %s, %d regulation entries", answerer.retriever.name, len(_library()))
+        logger.info(
+            "ready: %s, %d regulation entries, %d prepared answers",
+            answerer.retriever.name,
+            len(_library()),
+            get_cache().prepared,
+        )
     except (NotConfiguredError, FileNotFoundError) as exc:
         logger.error("not ready: %s", exc)
     yield
@@ -204,7 +227,12 @@ def health():
     except NotConfiguredError as exc:
         body = Health(status="unavailable", version=__version__, detail=str(exc))
         return JSONResponse(status_code=503, content=body.model_dump())
-    return Health(status="ok", version=__version__, retrieval_setup=answerer.retriever.name)
+    return Health(
+        status="ok",
+        version=__version__,
+        retrieval_setup=answerer.retriever.name,
+        records_questions=get_tracer().enabled,
+    )
 
 
 # --- answering ------------------------------------------------------------------------

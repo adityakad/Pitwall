@@ -34,6 +34,10 @@ RUN python -m pitwall.ingest download \
  && python -m pitwall.retrieval index \
  && rm -f data/raw/*.pdf
 
+# The suggested questions' answers, shared with the web app. After the index: a new answer
+# shouldn't rebuild it.
+COPY web/data/answers.json web/data/answers.json
+
 # glibc keeps separate memory pools per thread, up to 8 per core, and gives little back. Two are
 # plenty here and save about 60 MB under load (Render's free plan stops the app at 512 MB).
 ENV MALLOC_ARENA_MAX=2

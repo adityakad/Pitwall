@@ -61,6 +61,9 @@ class Settings(BaseSettings):
     rate_limit_per_day: int = 50  # per client
     daily_request_cap: int = 300  # all clients together
     answer_cache_size: int = 256
+    # Answers to the questions the web app suggests (`make answers`): served without a Gemini
+    # call, and never pushed out of the cache.
+    prepared_answers_path: Path = Path("web/data/answers.json")
 
     # Browsers on these origins may call the API (the web app on Vercel). Comma-separated,
     # e.g. "https://pitwall.vercel.app,http://localhost:3000". The regex also allows preview

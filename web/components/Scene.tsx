@@ -8,6 +8,7 @@ import { entryHref } from "@/lib/regulations";
 import { Engine, WIDE, columnWidth } from "@/lib/scene/engine";
 import { placeLabels } from "@/lib/scene/labels";
 import { readLook } from "@/lib/scene/look";
+import { questionAbout } from "@/lib/prepared";
 import { PARTS, type PartKey } from "@/lib/scene/parts";
 import { buildPoints } from "@/lib/scene/points";
 import { Renderer } from "@/lib/scene/renderer";
@@ -299,8 +300,8 @@ export default function Scene(props: SceneProps) {
         <div ref={cardRef} className="part-card">
           <p className="part-name">{info.label}</p>
           <p className="part-size">{rules.lines.toLocaleString("en")} lines of rules</p>
-          <button type="button" className="part-ask" onClick={() => onAsk(info.ask)}>
-            {info.ask}
+          <button type="button" className="part-ask" onClick={() => onAsk(questionAbout(info.key))}>
+            {questionAbout(info.key)}
           </button>
           <Link href={entryHref(rules.first)}>Read these rules</Link>
         </div>

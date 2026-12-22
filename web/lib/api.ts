@@ -87,12 +87,17 @@ export async function streamAsk(
   throw new ApiError(0, "The answer stream ended early. Please retry.");
 }
 
-/** GET /health: true once the API has its index and models loaded. */
-export async function checkHealth(signal?: AbortSignal): Promise<boolean> {
+export interface Health {
+  status: string;
+  records_questions?: boolean; // tracing is on: the page says so
+}
+
+/** GET /health: null until the API has its index and models loaded. */
+export async function checkHealth(signal?: AbortSignal): Promise<Health | null> {
   try {
     const response = await fetch(`${API_URL}/health`, { signal, cache: "no-store" });
-    return response.ok;
+    return response.ok ? await response.json() : null;
   } catch {
-    return false;
+    return null;
   }
 }

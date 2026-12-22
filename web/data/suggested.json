@@ -1,0 +1,26 @@
+{
+  "examples": [
+    { "slug": "drivers-per-season", "question": "How many drivers can a team use in a season?" },
+    { "slug": "pit-exit-before-race", "question": "When is the pit lane exit opened before the race?" },
+    { "slug": "maximum-wheelbase", "question": "What is the maximum wheelbase of the car?" },
+    { "slug": "closed-pit-lane", "question": "What happens if a driver enters a closed pit lane?" },
+    { "slug": "dry-tyre-sets", "question": "How many sets of dry tyres does each driver get?" },
+    { "slug": "monaco-2023", "question": "Who won the 2023 Monaco Grand Prix?", "note": "try to catch it out", "refused": true }
+  ],
+  "parts": [
+    { "slug": "front-wing", "question": "How many sections can the front wing profiles have?" },
+    { "slug": "nose", "question": "What load must the front impact structure withstand?" },
+    { "slug": "suspension", "question": "Can the suspension be adjusted while the car is moving?" },
+    { "slug": "wheels", "question": "How many brake discs can each wheel have?" },
+    { "slug": "survival-cell", "question": "What must the survival cell protect against?" },
+    { "slug": "halo", "question": "What tests must the secondary roll structure pass?" },
+    { "slug": "electronics", "question": "Can teams use their own ECU?" },
+    { "slug": "sidepods", "question": "What is the side impact structure for?" },
+    { "slug": "floor", "question": "How thick must the plank be?" },
+    { "slug": "fuel", "question": "How cold can the fuel in the car be?" },
+    { "slug": "power-unit", "question": "What is the engine's cubic capacity?" },
+    { "slug": "engine-cover", "question": "Where must the exhaust tailpipe exit?" },
+    { "slug": "gearbox", "question": "How many forward gears must the car have?" },
+    { "slug": "rear-wing", "question": "What positions can the rear wing flap have?" }
+  ]
+}

@@ -5,6 +5,7 @@ from pitwall.answer.context import (
     Context,
     check_references,
     drop_unbacked_changes,
+    name_articles,
     name_versions,
     unbacked_years,
 )
@@ -212,3 +213,21 @@ def test_article_that_was_never_shown_is_taken_out():
     # but one that a shown article names, or its section, is fine
     for known in ("Two (Art. B8.2.2).", "Two (Art. B8.2)."):
         assert check_references(known, shown) == known
+
+
+def test_an_answer_names_an_article_it_cites():
+    rule, term = make_chunk("C2.3.3", "3400mm"), make_chunk("Appendix C1", "")
+    assert name_articles("At most 3400mm.", [rule]) == "At most 3400mm (Art. C2.3.3)."
+    assert name_articles("At most 3400mm", [rule, rule, term]) == (
+        "At most 3400mm (Art. C2.3.3, Appendix C1)."
+    )
+    said = "At most 3400mm (Art. C2.3.3)."
+    assert name_articles(said, [rule, term]) == said  # naming one is enough
+    assert (name_articles("", [rule]), name_articles("Yes.", [])) == ("", "Yes.")
+
+
+def test_an_appendix_is_not_called_an_article():
+    passages = [make_chunk("Appendix C1", "“Engine Cubic Capacity”: The volume swept.")]
+    assert check_references("Swept volume (Art. Appendix C1).", passages) == (
+        "Swept volume (Appendix C1)."
+    )

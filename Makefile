@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-e2e atlas
+.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-e2e atlas answers
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -34,6 +34,9 @@ index: ## Embed chunks into Qdrant (embedded on disk unless QDRANT_URL is set)
 
 atlas: ## Rebuild the web app's map of the rulebook and its closest rules from the index
 	uv run --with scikit-learn python -m pitwall.atlas
+
+answers: ## Answer the web app's suggested questions ahead of time (Gemini calls only for what changed)
+	uv run python -m pitwall.prepared $(ANSWERS_ARGS)
 
 search: ## Compare retrieval setups: make search Q="your question"
 	uv run python -m pitwall.retrieval search "$(Q)"

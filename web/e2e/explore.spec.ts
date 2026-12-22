@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { ask, expect, pressJump, test } from "./fixtures";
 
 test("what changes: from the front page to the exact words, and to the article", async ({ page }) => {
   await page.goto("/");
@@ -34,7 +34,7 @@ test("the marks can be switched off, and a season that brings a text back says s
 
 test("the palette opens with the keyboard and goes to an article, a part or a search", async ({ page }) => {
   await page.goto("/regulations");
-  await page.keyboard.press("Control+k");
+  await pressJump(page);
   const box = page.getByRole("combobox");
   await expect(box).toBeFocused();
   await box.fill("b5.2.2");
@@ -53,21 +53,21 @@ test("the palette opens with the keyboard and goes to an article, a part or a se
   await expect(page.locator(".part-card")).toContainText("Gearbox");
   await expect(page).toHaveURL(/\/$/);
 
-  await page.keyboard.press("Control+k");
+  await pressJump(page);
   await box.fill("reconnaissance");
   await page.getByRole("option", { name: "Search the text for “reconnaissance”" }).click();
   await expect(page.locator(".results > li")).toHaveCount(2);
 
-  await page.keyboard.press("Control+k");
+  await pressJump(page);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toBeHidden();
 });
 
 test("asking from the palette fills the question in, also when a conversation is open", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "When is the pit lane exit opened before the race?" }).click();
+  await ask(page);
   await expect(page.locator(".citation")).toHaveCount(2);
-  await page.keyboard.press("Control+k");
+  await pressJump(page);
   await page.getByRole("combobox").fill("can a car reverse in the pit lane");
   await page.getByRole("option", { name: /^Ask PitWall/ }).click();
   await expect(page.getByLabel("Question")).toHaveValue("can a car reverse in the pit lane");
@@ -111,7 +111,7 @@ test("an article shows its links, its place and the rules closest to it", async 
 test("an answer can be shared as a link that anyone can open", async ({ page, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
-  await page.getByRole("button", { name: "When is the pit lane exit opened before the race?" }).click();
+  await ask(page);
   await page.getByRole("button", { name: "Share answer" }).click();
   await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
   const link = await page.evaluate(() => navigator.clipboard.readText());

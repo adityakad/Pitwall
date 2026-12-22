@@ -161,6 +161,18 @@ _VERSION = re.compile(r"\s*,\s*(?:from |in )?20\d\d")
 _EMPTY_BRACKETS = re.compile(r"\s*\((?:Art(?:icle)?\.?)?\s*\)")
 
 
+def name_articles(answer: str, cited: Sequence[Chunk]) -> str:
+    """An answer that names none of the articles it cites gets them at its end: "At most 3400mm."
+    -> "At most 3400mm (Art. C2.3.3)." The second model sometimes leaves them out."""
+    ids = list(dict.fromkeys(c.article_id for c in cited))
+    text = answer.rstrip()
+    if not text or not ids or any(article_id in text for article_id in ids):
+        return answer
+    names = ", ".join(i if i.startswith("Appendix") else f"Art. {i}" for i in ids)
+    end = text[-1] if text[-1] in ".!?" else "."
+    return f"{text.removesuffix(end)} ({names}){end}"
+
+
 def name_versions(answer: str, cited: Sequence[Chunk]) -> str:
     """Say which year's text a reference means when the only version cited is a future one:
     "(Art. B2.5.2)" -> "(Art. B2.5.2, 2027 version)"."""
@@ -202,4 +214,5 @@ def check_references(answer: str, passages: Sequence[Chunk]) -> str:
             return f"{word}{passages[int(number) - 1].article_id}"
         return ""
 
-    return _EMPTY_BRACKETS.sub("", _REFERENCE.sub(fix, answer))
+    checked = _EMPTY_BRACKETS.sub("", _REFERENCE.sub(fix, answer))
+    return re.sub(r"\bArt(?:icle)?\.?\s+(?=Appendix\b)", "", checked)  # "(Art. Appendix C1)"

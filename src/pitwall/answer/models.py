@@ -1,3 +1,4 @@
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
@@ -97,6 +98,10 @@ class AskResponse(BaseModel):
     )
     trace_id: str | None = Field(default=None, description="Langfuse trace id, when tracing.")
     cached: bool = Field(default=False, description="Served from the answer cache (no LLM call).")
+    prepared_on: date | None = Field(
+        default=None,
+        description="Set when the answer was written ahead of time, for a suggested question.",
+    )
     share: str | None = Field(
         default=None,
         description="Signed copy of the answer for a link: GET /shared/{share} opens it.",

@@ -3,13 +3,18 @@ import Link from "next/link";
 import { cache } from "react";
 import { AnswerView } from "@/components/AnswerView";
 import { PageHeader } from "@/components/PageHeader";
+import { formatDay } from "@/lib/answerText";
+import { preparedShare } from "@/lib/prepared";
 import { asResponse, getShared } from "@/lib/shared";
 
 export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ token: string }> };
 
-const open = cache(getShared);
+/** A prepared answer by its name, or the answer the link carries: those are signed, "text.signature". */
+const open = cache(async (token: string) =>
+  token.includes(".") ? getShared(token) : preparedShare(token),
+);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const shared = await open((await params).token);
@@ -22,20 +27,16 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function SharedAnswerPage({ params }: Props) {
   const shared = await open((await params).token);
-  const day = shared && new Date(`${shared.answered_on}T00:00:00Z`);
   return (
     <div className="page">
       <PageHeader />
       <main className="page-main shared">
-        {shared && day ? (
+        {shared ? (
           <>
             <h1>{shared.question}</h1>
             <p className="shared-from">
               Answered by PitWall on{" "}
-              <time dateTime={shared.answered_on}>
-                {day.toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" })}
-              </time>
-              .
+              <time dateTime={shared.answered_on}>{formatDay(shared.answered_on)}</time>.
               {shared.outdated && " The regulations have been updated since: some quotes below are no longer in them."}
             </p>
             <AnswerView response={asResponse(shared)} messageId="shared" outdated={shared.outdated} />
