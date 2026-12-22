@@ -30,12 +30,12 @@ services:
       - key: DAILY_REQUEST_CAP
         value: "300"
       # The web app (Vercel). Browsers there call this API directly, so it must be an allowed
-      # origin. Set CORS_ORIGINS to its address, e.g. https://pitwall.vercel.app; the regex
-      # also covers a "pitwall" project's generated and preview addresses.
+      # origin. The regex allows https://pitwall-web-one.vercel.app and the project's generated
+      # and preview addresses; CORS_ORIGINS can list other exact origins.
       - key: CORS_ORIGINS
         sync: false
       - key: CORS_ORIGIN_REGEX
         value: https://pitwall(-[a-z0-9-]+)?\.vercel\.app
-      # Optional: send visitors of this API's own page (/) to the web app instead.
+      # Send visitors of this API's own page (/) to the web app. Remove to serve the old page.
       - key: WEB_APP_URL
-        sync: false
+        value: https://pitwall-web-one.vercel.app

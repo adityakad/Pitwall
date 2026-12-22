@@ -1,10 +1,13 @@
 name: Smoke
 
-# After each production deploy of the web app (Vercel reports deployments to GitHub), open
-# the live site in a browser and ask one real question. One Gemini call per deploy, inside
-# the free quota. Also runnable by hand from the Actions tab.
+# After each production deploy of the web app, open the live site in a browser and ask one
+# real question. One Gemini call per deploy, inside the free quota. Also runnable by hand
+# from the Actions tab. Vercel announces deployments as repository_dispatch events
+# (vercel.deployment.success); older projects send deployment_status events instead.
 
 on:
+  repository_dispatch:
+    types: [vercel.deployment.success]
   deployment_status:
   workflow_dispatch:
     inputs:
@@ -24,6 +27,8 @@ jobs:
     name: Live site answers with a citation
     if: >-
       github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'repository_dispatch' &&
+       github.event.client_payload.environment != 'preview') ||
       (github.event.deployment_status.state == 'success' &&
        startsWith(github.event.deployment.environment, 'Production'))
     runs-on: ubuntu-latest
@@ -32,9 +37,9 @@ jobs:
       run:
         working-directory: web
     env:
-      # The production domain (public). A deployment's own generated URL can sit behind
-      # Vercel's deployment protection, so it is only the fallback.
-      E2E_BASE_URL: ${{ inputs.url || vars.WEB_APP_URL || github.event.deployment_status.environment_url }}
+      # The production address (public), not the deployment's own generated URL, which can
+      # sit behind Vercel's deployment protection. The WEB_APP_URL repository variable overrides it.
+      E2E_BASE_URL: ${{ inputs.url || vars.WEB_APP_URL || 'https://pitwall-web-one.vercel.app' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5

@@ -6,11 +6,11 @@ Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get
 
 | | |
 |---|---|
-| Live demo | **[pitwall-r64n.onrender.com](https://pitwall-r64n.onrender.com)** (free plan: the first question after 15 idle minutes waits for a cold start) |
-| API docs | [pitwall-r64n.onrender.com/docs](https://pitwall-r64n.onrender.com/docs) (`POST /ask`, `GET /health`) |
+| Live demo | **[pitwall-web-one.vercel.app](https://pitwall-web-one.vercel.app)**: chat with follow-ups, and the [regulations browser](https://pitwall-web-one.vercel.app/regulations). The API is on Render's free plan, so the first question after 15 idle minutes waits for a cold start |
+| API docs | [pitwall-r64n.onrender.com/docs](https://pitwall-r64n.onrender.com/docs) (`POST /ask`, `POST /ask/stream`, `GET /regulations/…`, `GET /health`) |
 | Eval results | [`evals/results.md`](evals/results.md): 94% hit@5, 93% citation accuracy, 95% faithfulness, 100% refusal accuracy on the deployed setup |
 
-![PitWall answering a question about tyre rules, citing Art. B6.3.6 with the quoted text](docs/screenshot.png)
+![PitWall answering when the pit lane exit opens before a race: Art. B5.2.2 is cited with the quoted text, and its approved 2027 change is cited with a "From 2027" badge](docs/screenshot.png)
 
 **What to look at**
 
@@ -287,8 +287,10 @@ It's a conversation: follow-ups are sent with the earlier turns, and the page sh
 
 - **Pages:** a contents page per document (chapters, sections, clauses), one page per article, and search. Typing an article number such as "B5.2.2" or "Art. C3.10" jumps straight to it; anything else uses the same hybrid retrieval as answers, with no LLM call.
 - **Article pages:** the text with the PDF's line wrapping undone (list items stay separate), links to the article's other versions (current rule, 2027 and 2028 changes), the previous and next articles, the official PDF at the right page, and "Ask PitWall about this article".
-- **From a citation:** "Read the full article" on a citation card opens its article with the quote highlighted and scrolled into view. The highlight uses the same matching as the API's quote check (case, whitespace and typographic quotes ignored).
+- **From a citation:** "Read the full article" on a citation card opens its article with the quote highlighted and scrolled into view (below). The highlight uses the same matching as the API's quote check (case, whitespace and typographic quotes ignored).
 - **Rendering:** pages are rendered on the server, so they work without JavaScript and every article has its own URL. API responses stay in Next's data cache for an hour, so most visits never wake the free API host; the catch is that a page can trail an API change by up to that hour. While the API wakes, a loading message explains the wait.
+
+![The article page for Art. B5.2.2 opened from a citation: the quoted sentence is highlighted, with links to the 2027 and 2028 versions and the official PDF](docs/screenshot-article.png)
 
 **Tests.** Unit and component tests (Vitest, Testing Library) cover the event-stream parser, conversation storage, reference linking, the chat itself against a mocked API (answers, follow-ups, refusals, errors and retry, saved conversations, citation links), and the browser's text reflow, quote highlighting and URLs.
 
@@ -314,7 +316,7 @@ Three GitHub Actions workflows:
 |---|---|---|
 | [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | `uv sync --locked`, `make lint` (ruff), `make test` (unit tests, no network); the web app's `npm ci`, typecheck, tests and production build; its end-to-end tests in Chromium against the mock API; then builds the Docker image and starts it under a 512 MB memory limit to check `/health` and the page |
 | [`eval.yml`](.github/workflows/eval.yml) | pushes that change `src/`, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 20-question subset on `hybrid` with fresh Gemini calls, and fails if a metric is below [`evals/thresholds.json`](evals/thresholds.json) |
-| [`smoke.yml`](.github/workflows/smoke.yml) | each production deploy of the web app (Vercel reports deployments to GitHub); or by hand | opens the live site in Chromium, asks one real question and checks the answer cites the right article, then opens an article page: one Gemini call per deploy |
+| [`smoke.yml`](.github/workflows/smoke.yml) | each production deploy of the web app (Vercel announces it to GitHub); or by hand | opens the live site in Chromium, asks one real question and checks the answer cites the right article, then opens an article page: one Gemini call per deploy |
 
 The gate is citation accuracy of at least 0.80 on the subset's 15 in-scope questions, with no errored questions. One question is worth 0.067, so the gate allows three misses: tight enough to catch a regression, loose enough that a single changed answer doesn't fail a build. The results table goes into the job summary and log, and the per-question records are uploaded as an artifact.
 
@@ -355,10 +357,10 @@ The API also serves its original single page at `/`: plain HTML, CSS and JavaScr
 The web app deploys to Vercel's free Hobby plan with no settings beyond the root folder:
 
 1. On [vercel.com](https://vercel.com), sign in with GitHub, choose **Add New → Project** and import this repository.
-2. Set **Root Directory** to `web`. Vercel detects Next.js; leave the build settings and environment variables as they are.
-3. Deploy. On Render, set `CORS_ORIGINS` to the site's address (e.g. `https://pitwall.vercel.app`) so browsers there may call the API. `CORS_ORIGIN_REGEX` in `render.yaml` already allows the project's generated and preview addresses.
+2. Name the project (this one is `pitwall-web`, served at `pitwall-web-one.vercel.app`) and set **Root Directory** to `web`. Vercel detects Next.js; leave the build settings and environment variables as they are.
+3. Deploy. Browsers on the site call the API directly, so its address must be an allowed origin: `CORS_ORIGIN_REGEX` in `render.yaml` allows addresses starting `https://pitwall` on `vercel.app`; for another name, add the address to `CORS_ORIGINS` on Render.
 
-Builds on Vercel point at the Render API by default ([`next.config.ts`](web/next.config.ts)); set `NEXT_PUBLIC_API_URL` in the project to use another. Every push to the default branch redeploys, but [`vercel.json`](web/vercel.json) skips the build when nothing under `web/` changed. Vercel reports each deployment to GitHub, which starts the [smoke test](#ci); set the `WEB_APP_URL` repository variable (Settings → Secrets and variables → Actions → Variables) to the production address so it tests that, not the deployment's own URL, which may require a Vercel login.
+Builds on Vercel point at the Render API by default ([`next.config.ts`](web/next.config.ts)); set `NEXT_PUBLIC_API_URL` in the project to use another. Every push to the default branch redeploys, but [`vercel.json`](web/vercel.json) skips the build when nothing under `web/` changed. Vercel announces each deployment to GitHub (a `repository_dispatch` event, or `deployment_status` on older projects), which starts the [smoke test](#ci) against the production address in [`smoke.yml`](.github/workflows/smoke.yml); the `WEB_APP_URL` repository variable overrides it. `WEB_APP_URL` in `render.yaml` sends visitors of the API's own page to the web app.
 
 ## Configuration
 
@@ -386,7 +388,7 @@ src/pitwall/
   retrieval/       BM25, vector (Qdrant), hybrid fusion + rerank, factory
   answer/          prompt, Gemini generator, follow-up rewrite, quote verification/repair
   evals/           dataset, runner, metrics, LLM judge, report, threshold check
-  static/          the original single-page UI served by the API at /
+  static/          the original single-page UI (/ redirects to the web app when WEB_APP_URL is set)
   api.py           FastAPI app: /ask, /ask/stream, /regulations, /health
   library.py       regulations browser: documents, contents, entries, article lookup
   config.py        settings from env vars (pydantic-settings)
@@ -398,7 +400,7 @@ web/               Next.js app: chat (/), regulations browser (/regulations), AP
 tests/             unit tests (fakes for models and Gemini); integration tests marked
 evals/             questions.jsonl, thresholds.json, results.md
 data/sources.json  pinned regulation PDFs (URLs and sha256); PDFs and index not committed
-docs/              screenshot
+docs/              screenshots of the live app
 Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 .github/workflows/ ci.yml, eval.yml, smoke.yml
 ```
