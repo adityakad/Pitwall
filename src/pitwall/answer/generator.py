@@ -26,6 +26,13 @@ def is_overload(exc: Exception) -> bool:
     return getattr(exc, "code", None) in (500, 503, 504) or "Timeout" in type(exc).__name__
 
 
+def is_outside_failure(exc: Exception) -> bool:
+    """Nothing wrong with the question or this code: the model or the network wasn't there, so
+    the same request may well succeed later."""
+    network = any(c.__name__ == "TransportError" for c in type(exc).__mro__)  # httpx's, or httpx2's
+    return network or is_quota_error(exc) or is_overload(exc)
+
+
 class Generation(BaseModel):
     answer: LLMAnswer
     usage: Usage

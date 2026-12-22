@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 
+import httpx2
 import pytest
 
 from fakes import CORPUS
@@ -195,6 +196,78 @@ def test_run_setup_records_errors_and_retries_them(tmp_path):
     gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
     [r, _] = run_setup(retriever, questions(), out, Answerer(retriever, gen))
     assert r.error is None and r.citation_correct
+
+
+class Flaky(ScriptedGenerator):
+    """Fails the first `failures` calls."""
+
+    def __init__(self, exc, failures):
+        super().__init__(llm(citations=[(1, DRIVERS_QUOTE)]))
+        self.exc, self.failures = exc, failures
+
+    def generate(self, system, prompt):
+        if self.failures:
+            self.failures -= 1
+            raise self.exc
+        return super().generate(system, prompt)
+
+
+class Overloaded(Exception):
+    code = 503
+
+
+def run_flaky(tmp_path, gen, judge=None):
+    retriever, pauses = StubRetriever(["sporting:B1.7.1"]), []
+    out = tmp_path / "stub.jsonl"
+    records = run_setup(
+        retriever,
+        questions(),
+        out,
+        Answerer(retriever, gen),
+        judge,
+        retry_after=(60, 180),
+        sleep=pauses.append,
+    )
+    return records, pauses, load_cached(out)
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [
+        Overloaded("high demand"),
+        RuntimeError("429 RESOURCE_EXHAUSTED PerMinute"),
+        httpx2.ConnectError("no route"),
+    ],
+)
+def test_a_failure_outside_the_app_is_tried_again(tmp_path, exc):
+    records, pauses, saved = run_flaky(tmp_path, Flaky(exc, failures=1))
+    assert [(r.id, r.error) for r in records] == [("s1", None), ("o1", None)]
+    assert pauses == [60]  # one pause was enough
+    assert set(saved) == {"s1", "o1"}
+
+
+def test_a_failure_that_lasts_stays_an_error(tmp_path):
+    records, pauses, _ = run_flaky(tmp_path, Flaky(Overloaded("high demand"), failures=99))
+    assert all(r.error for r in records) and pauses == [60, 180]
+
+
+def test_our_own_errors_are_not_tried_again(tmp_path):
+    records, pauses, _ = run_flaky(tmp_path, Flaky(KeyError("bug"), failures=1))
+    assert records[0].error == "KeyError: 'bug'" and pauses == []
+
+
+def test_when_only_the_judge_failed_the_answer_is_kept(tmp_path):
+    class FlakyJudge(FakeJudge):
+        def judge(self, *args):
+            if not self.calls:
+                self.calls.append("failed")
+                raise Overloaded("high demand")
+            return super().judge(*args)
+
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    records, _, _ = run_flaky(tmp_path, gen, FlakyJudge())
+    assert records[0].error is None and records[0].judge.verdict == "supported"
+    assert len(gen.prompts) == 2  # one per question: the answer wasn't written twice
 
 
 def test_retrieval_only_then_generation_invalidates_cache(tmp_path):

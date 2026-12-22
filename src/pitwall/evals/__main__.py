@@ -14,6 +14,8 @@ from pitwall.evals.thresholds import check, load_thresholds
 from pitwall.retrieval import SETUPS, RetrievalComponents
 
 EVALS = Path("evals")
+# One overloaded call used to fail the whole gate: give such questions two more chances.
+RETRY_AFTER = (60.0, 180.0)
 
 
 def _commit() -> str | None:
@@ -93,6 +95,7 @@ def main() -> None:
                 throttle=throttle,
                 judge_throttle=judge_throttle,
                 k=settings.answer_k,
+                retry_after=RETRY_AFTER,
                 progress=lambda msg: print(msg, file=sys.stderr, flush=True),
             )
         except QuotaExhaustedError as exc:

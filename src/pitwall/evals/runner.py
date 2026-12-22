@@ -2,10 +2,11 @@
 
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from pathlib import Path
 
 from pitwall.answer.context import unbacked_years
+from pitwall.answer.generator import is_outside_failure
 from pitwall.answer.prompt import prompt_sha
 from pitwall.answer.service import Answerer
 from pitwall.evals.dataset import EvalQuestion
@@ -116,8 +117,13 @@ def run_setup(
     judge_throttle: Throttle | None = None,
     k: int = 6,
     progress: Callable[[str], None] = lambda _: None,
+    retry_after: Sequence[float] = (),
+    sleep: Callable[[float], None] = time.sleep,
 ) -> list[EvalRecord]:
     """Evaluate every question; reuse valid cached records from `out_path` and rewrite it.
+
+    Questions that failed because the model or the network wasn't there are asked again after
+    each pause in `retry_after` (seconds). Any other error is ours, and stays an error.
 
     `throttle` spaces the answer model's calls and `judge_throttle` the judge's: they are
     different models with separate rate limits."""
@@ -137,7 +143,9 @@ def run_setup(
         ordered = sorted(rows.values(), key=lambda r: r.id)
         out_path.write_text("".join(r.model_dump_json() + "\n" for r in ordered))
 
-    for n, q in enumerate(questions, start=1):
+    def evaluate(q: EvalQuestion) -> tuple[EvalRecord, bool, bool]:
+        """The question's record, whether it was reused as it was, and whether it failed for a
+        reason outside the app."""
         rec = EvalRecord(
             id=q.id,
             setup=retriever.name,
@@ -145,7 +153,7 @@ def run_setup(
             in_scope=q.in_scope,
             expected_article_ids=q.expected_article_ids,
         )
-        reused = False
+        reused = outside = False
         try:
             start = time.perf_counter()
             hits = retriever.search(q.question, k=max(k, 5))
@@ -184,11 +192,35 @@ def run_setup(
                 flush()
                 raise QuotaExhaustedError(quota_summary(exc), records) from exc
             rec.error = f"{type(exc).__name__}: {exc}"[:500]
-        records.append(rec)
-        if reused:
-            continue
-        flush()
+            reused, outside = False, is_outside_failure(exc)
+        return rec, reused, outside
+
+    def report(note: str, rec: EvalRecord) -> None:
         status = "ERR" if rec.error else ("hit" if rec.hit_rank else "miss")
-        progress(f"[{retriever.name}] {n}/{len(questions)} {q.id} {status}")
+        progress(f"[{retriever.name}] {note} {rec.id} {status}")
+
+    again: list[int] = []  # positions of the questions worth another try
+    for n, q in enumerate(questions):
+        rec, reused, outside = evaluate(q)
+        records.append(rec)
+        if outside:
+            again.append(n)
+        if not reused:
+            flush()
+            report(f"{n + 1}/{len(questions)}", rec)
+    for pause in retry_after:
+        if not again:
+            break
+        progress(f"[{retriever.name}] {len(again)} failed outside the app: again in {pause:g} s")
+        sleep(pause)
+        failed, again = again, []
+        for n in failed:
+            if records[n].refused is not None:  # answered, only the judge failed: keep that
+                cached[records[n].id] = records[n].model_copy(update={"error": None})
+            records[n], _, outside = evaluate(questions[n])
+            if outside:
+                again.append(n)
+            flush()
+            report("again", records[n])
     flush()
     return records
