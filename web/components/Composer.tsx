@@ -8,12 +8,14 @@ export function Composer({
   onSend,
   busy,
   followUp,
+  initial = "",
 }: {
   onSend: (question: string) => void;
   busy: boolean;
   followUp: boolean;
+  initial?: string;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(initial);
   const ref = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -50,6 +52,7 @@ export function Composer({
         value={text}
         maxLength={MAX_CHARS}
         placeholder={followUp ? "Ask a follow-up…" : "Ask about the 2026 F1 regulations…"}
+        autoFocus={!!initial}
         onChange={(e) => setText(e.target.value)}
         onKeyDown={(e) => {
           if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {

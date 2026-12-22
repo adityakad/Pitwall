@@ -1,4 +1,6 @@
+import Link from "next/link";
 import { citationAnchor, documentLabel } from "@/lib/answerText";
+import { entryHref } from "@/lib/regulations";
 import type { Citation } from "@/lib/types";
 
 export function CitationCard({
@@ -26,7 +28,8 @@ export function CitationCard({
       </div>
       <blockquote className="quote">{citation.quote}</blockquote>
       <div className="citation-meta">
-        {documentLabel(citation.document)} · page {citation.page}
+        {documentLabel(citation.document)} · page {citation.page} ·{" "}
+        <Link href={entryHref(citation.entry_id, citation.quote)}>Read the full article</Link>
       </div>
     </li>
   );

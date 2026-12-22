@@ -15,6 +15,7 @@ import {
 import { AnswerView } from "./AnswerView";
 import { Composer } from "./Composer";
 import { type PendingState, Progress } from "./Progress";
+import { SiteNav } from "./SiteNav";
 
 export const EXAMPLES: { question: string; note?: string }[] = [
   { question: "How many drivers can a team use in a season?" },
@@ -38,11 +39,22 @@ export function Chat() {
   const [pending, setPending] = useState<Pending | null>(null);
   const [health, setHealth] = useState<Health>("checking");
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [prefill, setPrefill] = useState("");
   const endRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   // Stored conversations load after mount, so the server render and first paint agree.
   useEffect(() => setConversations(load()), []);
+
+  // "Ask about this article" links open the chat with a question ready to send (?ask=...).
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const ask = url.searchParams.get("ask");
+    if (!ask) return;
+    setPrefill(ask.slice(0, 1000));
+    url.searchParams.delete("ask");
+    window.history.replaceState(null, "", url.pathname + url.search);
+  }, []);
 
   // The free API host sleeps when idle: wake it as soon as the page opens, and say so if slow.
   useEffect(() => {
@@ -223,6 +235,7 @@ export function Chat() {
             Pit<span>Wall</span>
           </span>
           <span className="topbar-note">2026 FIA F1 Sporting &amp; Technical Regulations</span>
+          <SiteNav current="ask" />
         </header>
 
         {health === "waking" && (
@@ -293,6 +306,8 @@ export function Chat() {
 
         <div className="composer-wrap">
           <Composer
+            key={prefill}
+            initial={prefill}
             busy={!!pending}
             followUp={messages.length > 0}
             onSend={(q) => void send(q, active)}

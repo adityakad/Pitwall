@@ -272,7 +272,14 @@ make web-check          # typecheck, tests, production build
 
 It's a conversation: follow-ups are sent with the earlier turns, and the page shows each stage as the API reports it (rewriting the follow-up, the articles found, writing, checking quotes). Answers show the question as the API read it, references link to their citation cards, and approved future changes carry a "From 2027" badge. Conversations are saved in the browser's localStorage only. When it opens, the page pings `/health` to wake the free API host and says so if that's slow. `NEXT_PUBLIC_API_URL` sets the API address (see [`web/.env.example`](web/.env.example)). The API needs that origin in `CORS_ORIGINS`.
 
-Its tests (Vitest, Testing Library) cover the event-stream parser, conversation storage, reference linking, and the chat itself against a mocked API: answers, follow-ups, refusals, errors and retry, and saved conversations.
+**Regulations browser** (`/regulations`): both rulebooks as web pages.
+
+- **Pages:** a contents page per document (chapters, sections, clauses), one page per article, and search. Typing an article number such as "B5.2.2" or "Art. C3.10" jumps straight to it; anything else uses the same hybrid retrieval as answers, with no LLM call.
+- **Article pages:** the text with the PDF's line wrapping undone (list items stay separate), links to the article's other versions (current rule, 2027 and 2028 changes), the previous and next articles, the official PDF at the right page, and "Ask PitWall about this article".
+- **From a citation:** "Read the full article" on a citation card opens its article with the quote highlighted and scrolled into view. The highlight uses the same matching as the API's quote check (case, whitespace and typographic quotes ignored).
+- **Rendering:** pages are rendered on the server, so they work without JavaScript and every article has its own URL. API responses stay in Next's data cache for an hour, so most visits never wake the free API host; the catch is that a page can trail an API change by up to that hour. While the API wakes, a loading message explains the wait.
+
+Its tests (Vitest, Testing Library) cover the event-stream parser, conversation storage, reference linking, the chat itself against a mocked API (answers, follow-ups, refusals, errors and retry, saved conversations, citation links), and the browser's text reflow, quote highlighting and URLs.
 
 ## CI
 
@@ -347,7 +354,7 @@ src/pitwall/
   limits.py        rate limiter and answer cache for the demo
   tracing.py       Langfuse wrapper
   pricing.py       per-token prices and cost estimate
-web/               Next.js chat app: app/, components/, lib/ (API client, storage), tests
+web/               Next.js app: chat (/), regulations browser (/regulations), API client, tests
 tests/             unit tests (fakes for models and Gemini); integration tests marked
 evals/             questions.jsonl, thresholds.json, results.md
 data/sources.json  pinned regulation PDFs (URLs and sha256); PDFs and index not committed

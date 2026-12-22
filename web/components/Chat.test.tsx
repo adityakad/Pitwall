@@ -55,6 +55,11 @@ it("shows examples, then a cited answer with linked references", async () => {
   fireEvent.click(refs[1]);
   expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
   expect(screen.getByText(/gemini-3\.5-flash-lite/)).toBeTruthy();
+  // each card links to its article in the regulations browser, with the quote to highlight
+  const links = within(cited).getAllByRole("link", { name: "Read the full article" });
+  expect(links[1].getAttribute("href")).toBe(
+    `/regulations/sporting/B5.2.2@2027?quote=${encodeURIComponent(answer().citations[1].quote)}`,
+  );
   // saved in this browser, and listed in the sidebar
   expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toHaveLength(1);
   expect(screen.getByRole("button", { name: "When is the pit lane exit opened before the race?" })).toBeTruthy();
@@ -146,4 +151,15 @@ it("restores saved conversations and deletes them", async () => {
   fireEvent.click(screen.getByRole("button", { name: /Delete/ }));
   await waitFor(() => expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual([]));
   expect(screen.getByText(/Ask the rulebook/)).toBeTruthy();
+});
+
+it("opens with a question ready to send from ?ask= and doesn't send it by itself", async () => {
+  const calls = mockApi(() => streamResponse(sseBody([{ event: "answer", data: answer() }])));
+  window.history.replaceState(null, "", "/?ask=Explain%20Art.%20B5.2.2");
+  render(<Chat />);
+  await waitFor(() =>
+    expect((screen.getByLabelText("Question") as HTMLTextAreaElement).value).toBe("Explain Art. B5.2.2"),
+  );
+  expect(window.location.search).toBe("");
+  expect(calls).toHaveLength(0);
 });

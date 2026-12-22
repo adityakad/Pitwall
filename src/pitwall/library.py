@@ -25,6 +25,9 @@ class EntrySummary(BaseModel):
     title: str | None
     page: int
     applies_from: int | None = None
+    lead: str = Field(
+        default="", description="The text's opening words, for clauses without their own heading."
+    )
 
 
 class Entry(EntrySummary):
@@ -65,6 +68,21 @@ class Contents(BaseModel):
     chapters: list[Chapter]
 
 
+LEAD_CHARS = 90
+
+
+def lead(chunk: Chunk) -> str:
+    """Opening words of the text, without the article id it starts with ("B5.1.2 ...")."""
+    text = " ".join(chunk.text.split())
+    if text.upper().startswith(chunk.article_id.upper()):
+        text = text[len(chunk.article_id) :].lstrip(" .:")
+    if chunk.title and text.startswith(chunk.title):  # a heading line repeats the title
+        text = text[len(chunk.title) :].lstrip(" .:")
+    if len(text) <= LEAD_CHARS:
+        return text
+    return text[:LEAD_CHARS].rsplit(" ", 1)[0] + " …"
+
+
 def entry_id(chunk: Chunk) -> str:
     return chunk.chunk_id.split("#", 1)[0]
 
@@ -102,6 +120,7 @@ class Library:
             title=first.title,
             page=first.page_start,
             applies_from=first.applies_from,
+            lead=lead(first),
         )
 
     @cached_property

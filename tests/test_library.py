@@ -177,3 +177,14 @@ def test_find_article_heading_gives_its_clauses():
     ]
     found = Library(chunks).find_article("Art. C3.10")
     assert [e.id for e in found] == ["technical:C3.10.1", "technical:C3.10.2"]
+
+
+def test_lead_drops_the_article_id_and_repeated_title(library):
+    toc = library.contents("sporting")
+    b562 = next(
+        e for c in toc.chapters for s in c.sections for e in s.entries if e.id == "sporting:B5.2.2"
+    )
+    assert b562.lead == "The Pit Lane exit will be opened forty (40) minutes before the start."
+    long = make_chunk("B9.9.9", "B9.9.9 Heading Title\n" + "word " * 60, "Heading Title")
+    text = Library([long]).entry("sporting:B9.9.9").lead
+    assert text.startswith("word word") and text.endswith(" …") and len(text) <= 92
