@@ -26,6 +26,17 @@ Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get
 
 ## Architecture
 
+Two deployments, both on free plans: the web app on Vercel and the API on Render.
+
+```mermaid
+flowchart LR
+  browser(["Browser"]) -- "pages" --> web["Next.js on Vercel<br/>chat, regulations browser"]
+  web -- "regulations JSON,<br/>cached for an hour" --> api["FastAPI on Render<br/>retrieval, Gemini, quote check"]
+  browser -- "questions and follow-ups,<br/>answers streamed back" --> api
+```
+
+The browser sends questions straight to the API (CORS), so the API's per-client limits see each visitor's own address and the answer streams without a hop through Vercel. Inside the API:
+
 ```mermaid
 flowchart TD
   subgraph build["Build time: make download ingest index, or the Docker build"]
@@ -279,16 +290,31 @@ It's a conversation: follow-ups are sent with the earlier turns, and the page sh
 - **From a citation:** "Read the full article" on a citation card opens its article with the quote highlighted and scrolled into view. The highlight uses the same matching as the API's quote check (case, whitespace and typographic quotes ignored).
 - **Rendering:** pages are rendered on the server, so they work without JavaScript and every article has its own URL. API responses stay in Next's data cache for an hour, so most visits never wake the free API host; the catch is that a page can trail an API change by up to that hour. While the API wakes, a loading message explains the wait.
 
-Its tests (Vitest, Testing Library) cover the event-stream parser, conversation storage, reference linking, the chat itself against a mocked API (answers, follow-ups, refusals, errors and retry, saved conversations, citation links), and the browser's text reflow, quote highlighting and URLs.
+**Tests.** Unit and component tests (Vitest, Testing Library) cover the event-stream parser, conversation storage, reference linking, the chat itself against a mocked API (answers, follow-ups, refusals, errors and retry, saved conversations, citation links), and the browser's text reflow, quote highlighting and URLs.
+
+End-to-end tests (Playwright, [`web/e2e/`](web/e2e/)) build the app and drive it in Chromium against a mock API ([`mock-api.mjs`](web/e2e/mock-api.mjs), the same routes and shapes with canned data), so they need no key and no index:
+
+- an answer streams its stages, then shows verified citations; a reference jumps to its card;
+- a citation opens its article with the quote highlighted and in view;
+- a follow-up is shown as the API rewrote it, and conversations survive a reload and can be deleted;
+- refusals, a failed answer with Retry, and a rate limit without it;
+- browsing from the documents to an article, between its versions and neighbours; search by article number and by topic; "Ask PitWall about this article" fills in the question without sending it;
+- unknown articles and pages; no page scrolls sideways on a phone;
+- every test fails on a JavaScript or console error.
+
+```bash
+make web-e2e            # builds against the mock API on :8787, serves on :3100, runs the browser tests
+```
 
 ## CI
 
-Two GitHub Actions workflows:
+Three GitHub Actions workflows:
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | `uv sync --locked`, `make lint` (ruff), `make test` (unit tests, no network); the web app's `npm ci`, typecheck, tests and production build; then builds the Docker image and starts it under a 512 MB memory limit to check `/health` and the page |
+| [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | `uv sync --locked`, `make lint` (ruff), `make test` (unit tests, no network); the web app's `npm ci`, typecheck, tests and production build; its end-to-end tests in Chromium against the mock API; then builds the Docker image and starts it under a 512 MB memory limit to check `/health` and the page |
 | [`eval.yml`](.github/workflows/eval.yml) | pushes that change `src/`, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 20-question subset on `hybrid` with fresh Gemini calls, and fails if a metric is below [`evals/thresholds.json`](evals/thresholds.json) |
+| [`smoke.yml`](.github/workflows/smoke.yml) | each production deploy of the web app (Vercel reports deployments to GitHub); or by hand | opens the live site in Chromium, asks one real question and checks the answer cites the right article, then opens an article page: one Gemini call per deploy |
 
 The gate is citation accuracy of at least 0.80 on the subset's 15 in-scope questions, with no errored questions. One question is worth 0.067, so the gate allows three misses: tight enough to catch a regression, loose enough that a single changed answer doesn't fail a build. The results table goes into the job summary and log, and the per-question records are uploaded as an artifact.
 
@@ -296,7 +322,9 @@ The eval job needs a `GEMINI_API_KEY` repository secret (Settings → Secrets an
 
 ## Deploy
 
-[`render.yaml`](render.yaml) deploys PitWall to Render's free plan as a Docker web service:
+### API on Render
+
+[`render.yaml`](render.yaml) deploys the API to Render's free plan as a Docker web service:
 
 1. In the Render dashboard, choose **New → Blueprint** and pick this repository.
 2. Enter `GEMINI_API_KEY` when asked (and the Langfuse keys, or leave them empty to turn tracing off).
@@ -320,7 +348,17 @@ A public demo shares one free Gemini quota, so `/ask` has guards (in memory, per
 | Whole service | 300 a day | 429 with a message |
 | Gemini quota used up anyway | | 503 with a message |
 
-The page itself is plain HTML, CSS and JavaScript in [`static/`](src/pitwall/static/), with no build step and nothing loaded from a CDN. Every value from the API is inserted as text, never as HTML. It works on phones and follows the system dark mode.
+The API also serves its original single page at `/`: plain HTML, CSS and JavaScript in [`static/`](src/pitwall/static/), with no build step and nothing loaded from a CDN. Set `WEB_APP_URL` to redirect it to the web app instead.
+
+### Web app on Vercel
+
+The web app deploys to Vercel's free Hobby plan with no settings beyond the root folder:
+
+1. On [vercel.com](https://vercel.com), sign in with GitHub, choose **Add New → Project** and import this repository.
+2. Set **Root Directory** to `web`. Vercel detects Next.js; leave the build settings and environment variables as they are.
+3. Deploy. On Render, set `CORS_ORIGINS` to the site's address (e.g. `https://pitwall.vercel.app`) so browsers there may call the API. `CORS_ORIGIN_REGEX` in `render.yaml` already allows the project's generated and preview addresses.
+
+Builds on Vercel point at the Render API by default ([`next.config.ts`](web/next.config.ts)); set `NEXT_PUBLIC_API_URL` in the project to use another. Every push to the default branch redeploys, but [`vercel.json`](web/vercel.json) skips the build when nothing under `web/` changed. Vercel reports each deployment to GitHub, which starts the [smoke test](#ci); set the `WEB_APP_URL` repository variable (Settings → Secrets and variables → Actions → Variables) to the production address so it tests that, not the deployment's own URL, which may require a Vercel login.
 
 ## Configuration
 
@@ -337,6 +375,7 @@ All variables are read from the environment (or `.env`) and documented in [`.env
 | `MODEL_PRICES` | override the per-token prices used for the cost estimate (JSON) |
 | `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY`, `DAILY_REQUEST_CAP`, `ANSWER_CACHE_SIZE` | public demo limits (defaults 5, 50, 300, 256) |
 | `CORS_ORIGINS`, `CORS_ORIGIN_REGEX` | browser origins allowed to call the API (the web app) |
+| `WEB_APP_URL` | redirect the API's own page at `/` to the web app (unset = serve it) |
 | `LOG_LEVEL`, `DATA_DIR` | logging (`INFO` logs one line per request) and data location |
 
 ## Project layout
@@ -355,12 +394,13 @@ src/pitwall/
   tracing.py       Langfuse wrapper
   pricing.py       per-token prices and cost estimate
 web/               Next.js app: chat (/), regulations browser (/regulations), API client, tests
+  e2e/             Playwright tests, mock API, live smoke test
 tests/             unit tests (fakes for models and Gemini); integration tests marked
 evals/             questions.jsonl, thresholds.json, results.md
 data/sources.json  pinned regulation PDFs (URLs and sha256); PDFs and index not committed
 docs/              screenshot
-Dockerfile, render.yaml, docker-compose.yml, Makefile
-.github/workflows/ ci.yml, eval.yml
+Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
+.github/workflows/ ci.yml, eval.yml, smoke.yml
 ```
 
 ## Known limits
@@ -368,6 +408,7 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile
 **Hosting and the demo**
 
 - **Free hosting sleeps.** Render's free plan stops the service after 15 idle minutes, so the first question after that waits for a cold start (the page says so after a few seconds). The memory figures above come from local tests of the same image under a 512 MB limit.
+- **Unknown article pages return HTTP 200.** They say "Not in the regulations" and tell search engines not to index them, but the loading message (shown while a sleeping API wakes) starts the response before the page knows the article is missing. Other unknown pages return 404.
 - **The demo's limits are best-effort.** They live in memory, reset on restart and assume one instance. Client IPs come from proxy headers, which can be spoofed; the daily cap is what actually protects the quota.
 - **Gemini free-tier quota.** `gemini-3.5-flash` allows just 20 requests per day, so answers use `gemini-3.5-flash-lite` and the judge `gemini-3.1-flash-lite`; each model has its own daily quota. A full eval is about 740 calls and doesn't fit in one day's quota; the runner stops on a daily-quota error and resumes on the next run. Many CI eval runs in one day can also exhaust it; re-run the next day.
 

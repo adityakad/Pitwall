@@ -1,0 +1,20 @@
+// Run against a deployed site: E2E_BASE_URL=https://… npx playwright test
+// Uses the real API, so it makes one real Gemini call (inside the free quota). The first
+// request may wake the API host, which can take a minute: the timeouts allow for that.
+import { expect, test } from "./fixtures";
+
+test("the live site answers a question with a verified citation", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "What is the maximum wheelbase of the car?" }).click();
+  const cards = page.getByRole("list", { name: "Cited articles" }).locator(".citation");
+  await expect(cards.first()).toBeVisible();
+  await expect(page.locator(".refusal-label")).toHaveCount(0);
+  await expect(cards.locator(".article-id")).toContainText(["Art. C2.3.3"]);
+  await expect(page.locator(".answer-text")).toContainText(/3[,. ]?400\s?mm|3\.4\s?m/);
+});
+
+test("the live regulations browser serves an article", async ({ page }) => {
+  await page.goto("/regulations/sporting/B5.2.2");
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Art. B5.2.2");
+  await expect(page.locator(".entry-text")).toContainText("reconnaissance");
+});

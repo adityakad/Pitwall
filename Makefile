@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-retrieval run up down logs docker-build clean web-install web-dev web-check
+.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-e2e
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -70,3 +70,6 @@ web-check: ## Typecheck, test and build the web app (what CI runs)
 
 clean: ## Remove caches
 	rm -rf .pytest_cache .ruff_cache **/__pycache__
+
+web-e2e: ## Browser tests of the web app against a mock API (Playwright; builds the app)
+	cd web && npm run e2e

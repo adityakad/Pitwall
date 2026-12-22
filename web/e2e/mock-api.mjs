@@ -1,0 +1,225 @@
+// A stand-in for the PitWall API, for the end-to-end tests: same routes and response shapes,
+// canned data, no Gemini, no index. Run: node e2e/mock-api.mjs [port]
+
+import { createServer } from "node:http";
+
+const PORT = Number(process.argv[2] ?? process.env.MOCK_API_PORT ?? 8787);
+const SPORTING = "2026 F1 Regulations - Section B [Sporting]";
+const PDF = "https://www.fia.com/system/files/documents/sporting.pdf";
+
+const RACE_QUOTE =
+  "For each Race, the Pit Lane exit will be opened forty (40) minutes before the scheduled start of the formation lap and shall remain open for ten (10) minutes.";
+const FUTURE_QUOTE = "i. Each driver may complete a minimum of one (1) reconnaissance lap.";
+
+const summary = (id, article_id, title, page, applies_from = null, lead = "") => ({
+  id,
+  document: id.split(":")[0],
+  article_id,
+  title,
+  page,
+  applies_from,
+  lead,
+});
+
+const S = {
+  b521: summary("sporting:B5.2.1", "B5.2.1", "Reconnaissance Lap(s)", 35, null, "The Pit Lane exit will be opened for reconnaissance laps …"),
+  b522: summary("sporting:B5.2.2", "B5.2.2", "Reconnaissance Lap(s)", 35, null, "Prior to the scheduled start of the formation lap for each TTCS …"),
+  b523: summary("sporting:B5.2.3", "B5.2.3", "Reconnaissance Lap(s)", 36, null, "Any driver who does not complete a reconnaissance lap …"),
+  b522f: summary("sporting:B5.2.2@2027", "B5.2.2", "Reconnaissance Lap(s)", 96, 2027, "Prior to the scheduled start …"),
+  c2: summary("technical:C2.3.3", "C2.3.3", "Wheelbase", 12, null, "The distance between the planes XF = 0 and XR = 0 …"),
+};
+
+const entry = (s, text, extra) => ({
+  ...s,
+  document_title: s.document === "sporting" ? SPORTING : "2026 F1 Regulations - Section C [Technical]",
+  issue: s.document === "sporting" ? "Issue 09" : "Issue 21",
+  heading_path: ["ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS (TTCS)", "B5.2 Reconnaissance Lap(s)"],
+  page_end: s.page,
+  text,
+  pdf_url: `${PDF}#page=${s.page}`,
+  versions: [],
+  previous: null,
+  next: null,
+  ...extra,
+});
+
+const ENTRIES = {
+  [S.b521.id]: entry(S.b521, "B5.2.1 The Pit Lane exit will be opened for reconnaissance laps.", { next: S.b522 }),
+  [S.b522.id]: entry(
+    S.b522,
+    `B5.2.2 Prior to the scheduled start of the formation lap for each TTCS the Pit Lane exit will be
+opened and all F1 Cars will be permitted to leave the Pit Lane to cover reconnaissance lap(s):
+a. For each Sprint, the Pit Lane exit will be opened thirty (30) minutes before the scheduled start
+of the formation lap and shall remain open for five (5) minutes.
+b. For each Race, the Pit Lane exit will be opened forty (40) minutes before the scheduled start of
+the formation lap and shall remain open for ten (10) minutes.`,
+    { versions: [S.b522f], previous: S.b521, next: S.b523 },
+  ),
+  [S.b523.id]: entry(S.b523, "B5.2.3 Any driver who does not complete a reconnaissance lap may start from the Pit Lane.", { previous: S.b522 }),
+  [S.b522f.id]: entry(S.b522f, `B5.2.2 Prior to the scheduled start of the formation lap:\n${FUTURE_QUOTE}`, {
+    heading_path: ["APPENDIX B5: APPROVED CHANGES TO SECTION B FOR SUBSEQUENT YEARS", "Changes for 2027"],
+    versions: [S.b522],
+  }),
+  [S.c2.id]: entry(S.c2, "C2.3.3 The distance between the planes XF = 0 and XR = 0 must be less than or equal to 3400mm.", {
+    heading_path: ["ARTICLE C2: CONVENTIONS AND FUNDAMENTAL DIMENSIONS"],
+  }),
+};
+
+const DOCUMENTS = [
+  { key: "sporting", title: SPORTING, issue: "Issue 09", entries: 4, pdf_url: PDF },
+  { key: "technical", title: "2026 F1 Regulations - Section C [Technical]", issue: "Issue 21", entries: 1, pdf_url: null },
+];
+
+const CONTENTS = {
+  sporting: {
+    document: DOCUMENTS[0],
+    chapters: [
+      {
+        heading: "ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS (TTCS)",
+        sections: [{ heading: "B5.2 Reconnaissance Lap(s)", entries: [S.b521, S.b522, S.b523] }],
+      },
+      {
+        heading: "APPENDIX B5: APPROVED CHANGES TO SECTION B FOR SUBSEQUENT YEARS",
+        sections: [{ heading: "Changes for 2027", entries: [S.b522f] }],
+      },
+    ],
+  },
+  technical: {
+    document: DOCUMENTS[1],
+    chapters: [{ heading: "ARTICLE C2: CONVENTIONS AND FUNDAMENTAL DIMENSIONS", sections: [{ heading: null, entries: [S.c2] }] }],
+  },
+};
+
+const citation = (s, quote) => ({
+  article_id: s.article_id,
+  chunk_id: s.id,
+  entry_id: s.id,
+  document: s.document,
+  document_title: SPORTING,
+  title: s.title,
+  page: s.page,
+  applies_from: s.applies_from,
+  quote,
+});
+
+function answer(question, history) {
+  const followUp = history.length > 0;
+  return {
+    question,
+    answer: followUp
+      ? "From 2027 each driver may complete at least one reconnaissance lap (Art. B5.2.2, from 2027)."
+      : "For each Race, the pit lane exit opens forty minutes before the formation lap and stays open for ten minutes (Art. B5.2.2). From 2027 each driver may complete at least one reconnaissance lap (Art. B5.2.2, from 2027).",
+    refused: false,
+    refusal_reason: null,
+    citations: followUp
+      ? [citation(S.b522f, FUTURE_QUOTE)]
+      : [citation(S.b522, RACE_QUOTE), citation(S.b522f, FUTURE_QUOTE)],
+    cited_article_ids: ["B5.2.2"],
+    retrieval_setup: "hybrid",
+    usage: { model: "gemini-3.5-flash-lite", input_tokens: 1825, output_tokens: 227, cost_usd: 0.001115 },
+    latency_ms: 1234.5,
+    timings_ms: { retrieval: 40.1, generation: 1190.2, verify: 0.5 },
+    standalone_question: followUp ? "When is the pit lane exit opened for reconnaissance laps from 2027?" : null,
+    condense_usage: followUp ? { model: "gemini-3.1-flash-lite", input_tokens: 200, output_tokens: 20, cost_usd: 0.0001 } : null,
+    trace_id: null,
+    cached: false,
+  };
+}
+
+function refusal(question) {
+  return {
+    ...answer(question, []),
+    answer: "The regulations provided do not cover race results.",
+    refused: true,
+    refusal_reason: "not_supported",
+    citations: [],
+    cited_article_ids: [],
+  };
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
+
+function json(res, status, body) {
+  res.writeHead(status, { "Content-Type": "application/json", ...CORS });
+  res.end(JSON.stringify(body));
+}
+
+async function readJson(req) {
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+  return raw ? JSON.parse(raw) : {};
+}
+
+async function askStream(req, res) {
+  const { question = "", history = [] } = await readJson(req);
+  if (/limit/i.test(question)) {
+    return json(res, 429, { detail: "You're asking quickly: please wait a minute and try again." });
+  }
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", ...CORS });
+  const send = async (event, data, pause = 120) => {
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+    await sleep(pause);
+  };
+  if (history.length) {
+    await send("stage", { stage: "condensing" });
+    await send("rewritten", { question: answer(question, history).standalone_question });
+  }
+  await send("stage", { stage: "retrieving" });
+  await send("sources", {
+    passages: [S.b522, S.b522f].map((s) => ({
+      entry_id: s.id, article_id: s.article_id, title: s.title, document: s.document, page: s.page, applies_from: s.applies_from,
+    })),
+  });
+  await send("stage", { stage: "generating" }, 400);
+  if (/fail/i.test(question)) {
+    await send("error", { status: 502, detail: "Answer generation failed" }, 0);
+  } else if (/monaco/i.test(question)) {
+    await send("answer", refusal(question), 0);
+  } else {
+    await send("stage", { stage: "verifying" });
+    await send("answer", answer(question, history), 0);
+  }
+  res.end();
+}
+
+function search(q) {
+  const id = q.trim().replace(/^art(icle)?\.?\s*/i, "").toUpperCase();
+  const exact = Object.values(S).filter((s) => s.article_id.toUpperCase() === id);
+  const hits = exact.length
+    ? exact.map((s) => ({ entry: s, snippet: ENTRIES[s.id].text.slice(0, 120), exact: true }))
+    : /reconnaissance|pit lane/i.test(q)
+      ? [S.b522, S.b521].map((s) => ({ entry: s, snippet: ENTRIES[s.id].text.slice(0, 120), exact: false }))
+      : [];
+  return hits;
+}
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
+  const path = decodeURIComponent(url.pathname);
+  try {
+    if (req.method === "OPTIONS") {
+      res.writeHead(204, CORS);
+      return res.end();
+    }
+    if (path === "/health") return json(res, 200, { status: "ok", version: "mock", retrieval_setup: "hybrid", detail: null });
+    if (path === "/ask/stream" && req.method === "POST") return await askStream(req, res);
+    if (path === "/regulations") return json(res, 200, DOCUMENTS);
+    if (path === "/regulations/search") return json(res, 200, search(url.searchParams.get("q") ?? ""));
+    const contents = path.match(/^\/regulations\/([^/]+)\/contents$/);
+    if (contents) return CONTENTS[contents[1]] ? json(res, 200, CONTENTS[contents[1]]) : json(res, 404, { detail: "No document" });
+    if (path.startsWith("/regulations/entries/")) {
+      const found = ENTRIES[path.slice("/regulations/entries/".length)];
+      return found ? json(res, 200, found) : json(res, 404, { detail: "No entry" });
+    }
+    json(res, 404, { detail: "Not found" });
+  } catch (err) {
+    json(res, 500, { detail: String(err) });
+  }
+});
+
+server.listen(PORT, () => console.log(`mock PitWall API on http://localhost:${PORT}`));

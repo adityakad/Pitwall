@@ -1,0 +1,79 @@
+import { expect, test } from "./fixtures";
+
+test("browse from the documents to an article and between its versions", async ({ page }) => {
+  await page.goto("/regulations");
+  await expect(page.getByRole("heading", { name: "2026 F1 Regulations" })).toBeVisible();
+  await page.getByRole("link", { name: /Sporting Regulations/ }).click();
+
+  await expect(page).toHaveURL(/\/regulations\/sporting$/);
+  await page.getByText("ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS (TTCS)").click();
+  // clauses without their own heading are listed by their opening words
+  await page.getByRole("link", { name: /B5\.2\.2\s+Prior to the scheduled start/ }).click();
+
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Art\. B5\.2\.2\s*Reconnaissance Lap\(s\)/);
+  await expect(page.locator(".badge.current")).toHaveText("Current rule");
+  // the PDF's line wrapping is undone, list items stay separate
+  await expect(page.locator(".entry-text p")).toHaveCount(3);
+  await expect(page.getByRole("link", { name: /Open in the official PDF/ })).toHaveAttribute(
+    "href",
+    /sporting\.pdf#page=35$/,
+  );
+
+  await page.getByRole("link", { name: /changes from 2027/ }).click();
+  await expect(page).toHaveURL(/\/regulations\/sporting\/B5\.2\.2@2027$/);
+  await expect(page.locator(".badge.future")).toHaveText("Approved change, applies from 2027");
+  await page.getByRole("link", { name: /rule currently in force/ }).click();
+
+  await page.getByRole("link", { name: /Art\. B5\.2\.3/ }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toContainText("Art. B5.2.3");
+});
+
+test("search jumps to article numbers and finds topics", async ({ page }) => {
+  await page.goto("/regulations");
+  const box = page.getByRole("searchbox");
+  await box.fill("Art. B5.2.2");
+  await box.press("Enter");
+  await expect(page).toHaveURL(/\/regulations\/search\?q=Art\.\+B5\.2\.2/);
+  const first = page.locator(".results > li").first();
+  await expect(first.locator(".badge.current")).toHaveText("Article number");
+
+  await page.getByRole("searchbox").fill("reconnaissance");
+  await page.getByRole("button", { name: "Search" }).click();
+  await expect(page.getByRole("status")).toHaveText("Results for “reconnaissance”");
+  await expect(page.locator(".results > li")).toHaveCount(2);
+
+  await page.goto("/regulations/search?q=qwertyuiop");
+  await expect(page.getByRole("status")).toHaveText("Nothing found for “qwertyuiop”.");
+});
+
+test("an article page hands its question to the chat without sending it", async ({ page }) => {
+  await page.goto("/regulations/sporting/B5.2.2");
+  await page.getByRole("link", { name: "Ask PitWall about this article" }).click();
+  await expect(page).toHaveURL(/\/$/); // ?ask= is cleared once read
+  await expect(page.getByLabel("Question")).toHaveValue("Explain Art. B5.2.2 of the Sporting Regulations.");
+  await expect(page.getByLabel("Question")).toBeFocused();
+  await expect(page.locator(".message")).toHaveCount(0);
+});
+
+test("unknown articles and pages say so", async ({ page }) => {
+  await page.goto("/regulations/sporting/B99.1");
+  await expect(page.getByRole("heading", { name: "Not in the regulations" })).toBeVisible();
+  await expect(page.locator('head meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+
+  const response = await page.goto("/no-such-page");
+  expect(response?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+
+  test("pages fit the screen", async ({ page }) => {
+    for (const path of ["/", "/regulations", "/regulations/sporting", "/regulations/sporting/B5.2.2@2027"]) {
+      await page.goto(path);
+      await expect(page.locator("main")).toBeVisible();
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(overflow, `${path} scrolls sideways`).toBeLessThanOrEqual(0);
+    }
+  });
+});

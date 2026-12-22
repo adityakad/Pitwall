@@ -29,6 +29,13 @@ services:
       # Keep a public demo inside the free Gemini quota (see .env.example).
       - key: DAILY_REQUEST_CAP
         value: "300"
-      # The web app's address (Vercel), so browsers there may call this API. Comma-separated.
+      # The web app (Vercel). Browsers there call this API directly, so it must be an allowed
+      # origin. Set CORS_ORIGINS to its address, e.g. https://pitwall.vercel.app; the regex
+      # also covers a "pitwall" project's generated and preview addresses.
       - key: CORS_ORIGINS
+        sync: false
+      - key: CORS_ORIGIN_REGEX
+        value: https://pitwall(-[a-z0-9-]+)?\.vercel\.app
+      # Optional: send visitors of this API's own page (/) to the web app instead.
+      - key: WEB_APP_URL
         sync: false

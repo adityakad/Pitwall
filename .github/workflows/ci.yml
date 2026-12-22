@@ -55,6 +55,35 @@ jobs:
           NEXT_TELEMETRY_DISABLED: "1"
           NEXT_PUBLIC_API_URL: https://pitwall-r64n.onrender.com
 
+  e2e:
+    name: Web app end-to-end (Playwright, mock API)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Build against the mock API and run the browser tests
+        run: npm run e2e
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+      - name: Screenshots of failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-failures
+          path: web/test-results/
+          retention-days: 7
+
   docker:
     name: Docker image builds and starts
     runs-on: ubuntu-latest

@@ -323,3 +323,47 @@ def test_cors_allows_listed_origins_and_preview_regex():
         },
     )
     assert preflight.status_code == 200
+
+
+def test_index_redirects_to_the_web_app_when_configured(monkeypatch):
+    monkeypatch.setattr(
+        api,
+        "get_settings",
+        lambda: Settings(_env_file=None, web_app_url="https://pitwall.vercel.app"),
+    )
+    response = client.get("/", follow_redirects=False)
+    assert response.status_code == 307
+    assert response.headers["location"] == "https://pitwall.vercel.app"
+
+
+def test_render_cors_regex_allows_the_vercel_project_only():
+    """The pattern in render.yaml: the project's production, generated and preview addresses."""
+    import re
+    from pathlib import Path
+
+    from fastapi import FastAPI
+
+    render = Path(__file__).parents[1] / "render.yaml"
+    pattern = re.search(r"CORS_ORIGIN_REGEX\s+value: (\S+)", render.read_text()).group(1)
+    demo = FastAPI()
+    demo.get("/ping")(lambda: {"ok": True})
+    api.add_cors(demo, Settings(_env_file=None, cors_origin_regex=pattern))
+    c = TestClient(demo)
+
+    def allowed(origin: str) -> bool:
+        r = c.get("/ping", headers={"Origin": origin})
+        return r.headers.get("access-control-allow-origin") == origin
+
+    for origin in (
+        "https://pitwall.vercel.app",
+        "https://pitwall-r64n.vercel.app",
+        "https://pitwall-git-main-adityakad.vercel.app",
+    ):
+        assert allowed(origin), origin
+    for origin in (
+        "https://evilpitwall.vercel.app",
+        "https://pitwall.vercel.app.evil.com",
+        "http://pitwall.vercel.app",
+        "https://pitwall.vercel.app:8443",
+    ):
+        assert not allowed(origin), origin

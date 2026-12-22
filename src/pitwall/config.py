@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     # deploys, e.g. "https://pitwall-[a-z0-9-]+\.vercel\.app".
     cors_origins: str = ""
     cors_origin_regex: str | None = None
+    # Where the web app runs. When set, the API's own simple page at / redirects there, so
+    # old links to the API host land on the full app. Unset: / serves the simple page.
+    web_app_url: str | None = None
 
     # Cost estimate (USD per 1M tokens, input and output), merged over pitwall.pricing's
     # table. JSON in the env var: MODEL_PRICES='{"gemini-3.5-flash-lite": [0.30, 2.50]}'.

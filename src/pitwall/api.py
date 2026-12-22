@@ -16,7 +16,7 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -170,7 +170,10 @@ add_cors(app, get_settings())
 
 
 @app.get("/", include_in_schema=False)
-def index() -> FileResponse:
+def index() -> Response:
+    """The simple built-in page, or a redirect to the web app when WEB_APP_URL is set."""
+    if url := get_settings().web_app_url:
+        return RedirectResponse(url, status_code=307)
     return FileResponse(STATIC_DIR / "index.html")
 
 
