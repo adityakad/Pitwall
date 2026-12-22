@@ -22,7 +22,7 @@ test("an example question streams progress, then a cited answer", async ({ page 
   await expect(answer.locator(".meta")).toContainText("1.2 s");
 
   // an inline reference jumps to its card
-  await answer.locator(".ref", { hasText: "Art. B5.2.2, from 2027" }).click();
+  await answer.locator(".ref", { hasText: "Art. B5.2.2, 2027 version" }).click();
   await expect(cards.nth(1)).toBeFocused();
 
   // the map names what was read, and pointing at a card lights it up there

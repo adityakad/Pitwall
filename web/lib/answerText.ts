@@ -1,4 +1,4 @@
-// Find article references in an answer ("(Art. B5.2.2)", "(Art. B5.2.2, from 2027)") so they
+// Find article references in an answer ("(Art. B5.2.2)", "(Art. B5.2.2, 2027 version)") so they
 // can link to their citation cards.
 
 import type { Citation } from "./types";
@@ -7,9 +7,10 @@ export type Segment =
   | { kind: "text"; text: string }
   | { kind: "article"; text: string; articleId: string; year: number | null };
 
-// The model sometimes adds the clause: "Art. B1.6.2.b.i" links to B1.6.2 as a whole.
+// The model sometimes adds the clause: "Art. B1.6.2.b.i" and "Art. B8.2.2 f." link to the whole
+// article. A year names which version is meant: "2027 version", "from 2027", "in 2027".
 const REFERENCE =
-  /\bArt(?:icle)?s?\.?\s+((?:Appendix\s+)?[BC]\d+(?:\.\d+)*)(?:\.[a-z]{1,4}\b)*(?:,\s*from\s+(\d{4}))?/g;
+  /\bArt(?:icle)?s?\.?\s+((?:Appendix\s+)?[BC]\d+(?:\.\d+)*)(?:\.?[a-z]\b\.?|\.[a-z]{1,4}\b|\s[a-z]\b\.?(?=[,;)]))*(?:,\s*(?:from\s+|in\s+)?(\d{4})(?:\s+version)?)?/g;
 
 export function segments(answer: string): Segment[] {
   const out: Segment[] = [];
@@ -36,18 +37,39 @@ export function citationAnchor(messageId: string, articleId: string, year: numbe
 }
 
 /** One card per article version, with all its quotes in the order they were cited. */
-export interface CitedArticle extends Omit<Citation, "quote" | "page" | "chunk_id"> {
-  quotes: { text: string; page: number }[];
+export interface CitedArticle extends Omit<Citation, "quote" | "page" | "chunk_id" | "table_heading"> {
+  quotes: Quote[];
+}
+
+export interface Quote {
+  text: string;
+  page: number;
+  heading?: string[] | null; // column names, when the quote is a table row
 }
 
 export function groupCitations(citations: Citation[]): CitedArticle[] {
   const groups = new Map<string, CitedArticle>();
-  for (const { quote, page, chunk_id: _, ...article } of citations) {
+  for (const { quote, page, table_heading: heading, chunk_id: _, ...article } of citations) {
     const group = groups.get(article.entry_id) ?? { ...article, quotes: [] };
-    if (!group.quotes.some((q) => q.text === quote)) group.quotes.push({ text: quote, page });
+    if (!group.quotes.some((q) => q.text === quote)) group.quotes.push({ text: quote, page, heading });
     groups.set(article.entry_id, group);
   }
   return [...groups.values()];
+}
+
+/** The card a reference points at: the version it names, or else the current rule's card, or
+ * whichever version of the article was cited. */
+export function referencedCard(
+  articles: CitedArticle[],
+  articleId: string,
+  year: number | null,
+): CitedArticle | undefined {
+  const versions = articles.filter((a) => a.article_id === articleId);
+  return (
+    versions.find((a) => a.applies_from === year) ??
+    versions.find((a) => a.applies_from === null) ??
+    versions[0]
+  );
 }
 
 /** "page 35", "pages 35 and 36" */

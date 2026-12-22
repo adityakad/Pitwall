@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { entryHref, entryIdFrom, entryLabel, listTitle } from "./regulations";
+import { describeChange, entryHref, entryIdFrom, entryLabel, listTitle, seasonLabel } from "./regulations";
 
 it("builds readable entry URLs and reads them back", () => {
   for (const id of [
@@ -35,4 +35,23 @@ it("lists clauses by their opening words when the title is inherited", () => {
   expect(listTitle({ ...inherited, title: "Safety Car" }, "B5.13 Safety Car (SC)")).toBe("Safety Car");
   expect(listTitle({ ...inherited, title: "Own Heading" }, "B5.1 General Provisions")).toBe("Own Heading");
   expect(listTitle({ ...base, title: null }, null)).toBe("B5.1.2");
+});
+
+it("says which seasons a text applies to", () => {
+  expect(seasonLabel(2027)).toBe("From 2027");
+  expect(seasonLabel(2027, 2027)).toBe("2027 only");
+  expect(seasonLabel(2027, 2028)).toBe("2027 to 2028");
+});
+
+it("describes what an approved change does", () => {
+  const change = { year: 2027, until: 2027, entry_id: "sporting:B2.5.2@2027", summary: "“305km” becomes “290km”" };
+  expect(describeChange({ ...change, kind: "amended" })).toBe("In 2027 only: “305km” becomes “290km”");
+  expect(describeChange({ ...change, until: null, kind: "new" })).toBe("From 2027: a new article");
+  const back = { year: 2028, until: null, kind: "restored" as const, summary: "" };
+  expect(describeChange({ ...back, entry_id: "sporting:B2.5.2" })).toBe(
+    "From 2028: the current rule applies again, word for word",
+  );
+  expect(describeChange({ ...back, year: 2029, entry_id: "sporting:B2.5.2@2027" })).toBe(
+    "From 2029: the 2027 rule applies again, word for word",
+  );
 });

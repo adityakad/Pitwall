@@ -33,3 +33,24 @@ it("renders without a quote", () => {
   expect(container.querySelector("mark")).toBeNull();
   expect(screen.queryByText(/couldn't be located/)).toBeNull();
 });
+
+const TABLE = `Sets for each driver:
+| Tyre | Normal | Sprint |
+|---|---|---|
+| Hard | 2 | 2 |
+| Soft | 8 | 6 |
+Unused sets go back.`;
+
+it("shows a table as a table and marks the cited row", () => {
+  const { container } = render(<EntryText text={TABLE} quote="| Soft | 8 | 6 |" />);
+  expect(screen.getAllByRole("columnheader").map((th) => th.textContent)).toEqual(["Tyre", "Normal", "Sprint"]);
+  expect(container.querySelector("tr#quote")?.textContent).toBe("Soft86");
+  expect(container.querySelectorAll("tr.quoted")).toHaveLength(1);
+  expect(container.textContent).not.toContain("|");
+  expect(screen.queryByText(/couldn't be located/)).toBeNull();
+});
+
+it("still highlights running text around a table", () => {
+  const { container } = render(<EntryText text={TABLE} quote="Unused sets go back" />);
+  expect(container.querySelector("mark#quote")?.textContent).toBe("Unused sets go back");
+});

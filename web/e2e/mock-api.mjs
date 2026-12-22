@@ -11,23 +11,40 @@ const RACE_QUOTE =
   "For each Race, the Pit Lane exit will be opened forty (40) minutes before the scheduled start of the formation lap and shall remain open for ten (10) minutes.";
 const FUTURE_QUOTE = "i. Each driver may complete a minimum of one (1) reconnaissance lap.";
 
-const summary = (id, article_id, title, page, applies_from = null, lead = "") => ({
+const SOFT_ROW = "| Soft Specification | 8 | 6 |";
+const TYRE_COLUMNS = ["", "Standard Format Competition", "Alternative Format Competition"];
+
+const summary = (id, article_id, title, page, applies_from = null, lead = "", applies_until = null) => ({
   id,
   document: id.split(":")[0],
   article_id,
   title,
   page,
   applies_from,
+  applies_until,
   lead,
 });
 
 const S = {
   b521: summary("sporting:B5.2.1", "B5.2.1", "Reconnaissance Lap(s)", 35, null, "The Pit Lane exit will be opened for reconnaissance laps …"),
-  b522: summary("sporting:B5.2.2", "B5.2.2", "Reconnaissance Lap(s)", 35, null, "Prior to the scheduled start of the formation lap for each TTCS …"),
+  b522: summary("sporting:B5.2.2", "B5.2.2", "Reconnaissance Lap(s)", 35, null, "Prior to the scheduled start of the formation lap for each TTCS …", 2026),
   b523: summary("sporting:B5.2.3", "B5.2.3", "Reconnaissance Lap(s)", 36, null, "Any driver who does not complete a reconnaissance lap …"),
-  b522f: summary("sporting:B5.2.2@2027", "B5.2.2", "Reconnaissance Lap(s)", 96, 2027, "Prior to the scheduled start …"),
+  b522f: summary("sporting:B5.2.2@2027", "B5.2.2", "Reconnaissance Lap(s)", 96, 2027, "Prior to the scheduled start …", 2027),
+  b624: summary("sporting:B6.2.4", "B6.2.4", "Tyre Allocation", 52, null, "Each driver will be allocated …"),
   c2: summary("technical:C2.3.3", "C2.3.3", "Wheelbase", 12, null, "The distance between the planes XF = 0 and XR = 0 …"),
 };
+
+// The change is for one year: in 2028 the current text applies again.
+const CHANGES = [
+  {
+    year: 2027,
+    until: 2027,
+    kind: "amended",
+    entry_id: S.b522f.id,
+    summary: "“complete one or more reconnaissance laps” becomes “complete a minimum of one (1) reconnaissance lap”",
+  },
+  { year: 2028, until: null, kind: "restored", entry_id: S.b522.id, summary: "" },
+];
 
 const entry = (s, text, extra) => ({
   ...s,
@@ -38,6 +55,8 @@ const entry = (s, text, extra) => ({
   text,
   pdf_url: `${PDF}#page=${s.page}`,
   versions: [],
+  changes: [],
+  same_as: null,
   previous: null,
   next: null,
   ...extra,
@@ -53,13 +72,24 @@ a. For each Sprint, the Pit Lane exit will be opened thirty (30) minutes before 
 of the formation lap and shall remain open for five (5) minutes.
 b. For each Race, the Pit Lane exit will be opened forty (40) minutes before the scheduled start of
 the formation lap and shall remain open for ten (10) minutes.`,
-    { versions: [S.b522f], previous: S.b521, next: S.b523 },
+    { versions: [S.b522f], changes: CHANGES, previous: S.b521, next: S.b523 },
   ),
   [S.b523.id]: entry(S.b523, "B5.2.3 Any driver who does not complete a reconnaissance lap may start from the Pit Lane.", { previous: S.b522 }),
   [S.b522f.id]: entry(S.b522f, `B5.2.2 Prior to the scheduled start of the formation lap:\n${FUTURE_QUOTE}`, {
     heading_path: ["APPENDIX B5: APPROVED CHANGES TO SECTION B FOR SUBSEQUENT YEARS", "Changes for 2027"],
     versions: [S.b522],
+    changes: CHANGES,
   }),
+  [S.b624.id]: entry(
+    S.b624,
+    `B6.2.4 Each driver will be allocated the following sets of tyres:
+| ${TYRE_COLUMNS.join(" | ")} |
+|---|---|---|
+| Hard Specification | 2 | 2 |
+${SOFT_ROW}
+Any set that is not used must be returned.`,
+    { heading_path: ["ARTICLE B6: TYRES", "B6.2 Tyre Allocation"] },
+  ),
   [S.c2.id]: entry(S.c2, "C2.3.3 The distance between the planes XF = 0 and XR = 0 must be less than or equal to 3400mm.", {
     heading_path: ["ARTICLE C2: CONVENTIONS AND FUNDAMENTAL DIMENSIONS"],
   }),
@@ -90,7 +120,7 @@ const CONTENTS = {
   },
 };
 
-const citation = (s, quote) => ({
+const citation = (s, quote, table_heading = null) => ({
   article_id: s.article_id,
   chunk_id: s.id,
   entry_id: s.id,
@@ -99,7 +129,9 @@ const citation = (s, quote) => ({
   title: s.title,
   page: s.page,
   applies_from: s.applies_from,
+  applies_until: s.applies_until,
   quote,
+  table_heading,
 });
 
 function answer(question, history) {
@@ -107,8 +139,8 @@ function answer(question, history) {
   return {
     question,
     answer: followUp
-      ? "From 2027 each driver may complete at least one reconnaissance lap (Art. B5.2.2, from 2027)."
-      : "For each Race, the pit lane exit opens forty minutes before the formation lap and stays open for ten minutes (Art. B5.2.2). From 2027 each driver may complete at least one reconnaissance lap (Art. B5.2.2, from 2027).",
+      ? "In 2027 only, each driver may complete at least one reconnaissance lap (Art. B5.2.2, 2027 version)."
+      : "For each Race, the pit lane exit opens forty minutes before the formation lap and stays open for ten minutes (Art. B5.2.2). In 2027 only, each driver may complete at least one reconnaissance lap (Art. B5.2.2, 2027 version).",
     refused: false,
     refusal_reason: null,
     citations: followUp
@@ -124,6 +156,16 @@ function answer(question, history) {
     condense_usage: followUp ? { model: "gemini-3.1-flash-lite", input_tokens: 200, output_tokens: 20, cost_usd: 0.0001 } : null,
     trace_id: null,
     cached: false,
+  };
+}
+
+function tableAnswer(question) {
+  return {
+    ...answer(question, []),
+    answer: "Six sets on a sprint weekend, eight otherwise (Art. B6.2.4).",
+    citations: [citation(S.b624, SOFT_ROW, TYRE_COLUMNS)],
+    cited_article_ids: ["B6.2.4"],
+    read_entry_ids: [S.b624.id],
   };
 }
 
@@ -181,6 +223,8 @@ async function askStream(req, res) {
     await send("error", { status: 502, detail: "Answer generation failed" }, 0);
   } else if (/monaco/i.test(question)) {
     await send("answer", refusal(question), 0);
+  } else if (/softs/i.test(question)) {
+    await send("answer", tableAnswer(question), 0);
   } else {
     await send("stage", { stage: "verifying" });
     await send("answer", answer(question, history), 0);

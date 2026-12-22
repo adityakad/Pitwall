@@ -1,6 +1,13 @@
 import Link from "next/link";
-import { type CitedArticle, citationAnchor, documentLabel, pagesLabel } from "@/lib/answerText";
-import { entryHref } from "@/lib/regulations";
+import {
+  type CitedArticle,
+  type Quote,
+  citationAnchor,
+  documentLabel,
+  pagesLabel,
+} from "@/lib/answerText";
+import { cells } from "@/lib/regulationText";
+import { entryHref, seasonLabel } from "@/lib/regulations";
 
 export function CitationCard({
   article,
@@ -26,15 +33,19 @@ export function CitationCard({
         {article.title && <span className="citation-title">{article.title}</span>}
         {article.applies_from && (
           <span className="badge future" title="Approved change, not yet in force">
-            From {article.applies_from}
+            {seasonLabel(article.applies_from, article.applies_until)}
           </span>
         )}
       </div>
-      {article.quotes.map(({ text }) => (
-        <blockquote key={text} className="quote">
-          <span>{text}</span>
-        </blockquote>
-      ))}
+      {article.quotes.map((quote) =>
+        quote.heading ? (
+          <TableRow key={quote.text} quote={quote} heading={quote.heading} />
+        ) : (
+          <blockquote key={quote.text} className="quote">
+            <span>{quote.text}</span>
+          </blockquote>
+        ),
+      )}
       <div className="citation-meta">
         <span className="verified">Checked word for word</span>
         <span>
@@ -43,5 +54,27 @@ export function CitationCard({
         <Link href={entryHref(article.entry_id, article.quotes[0].text)}>Read the full article</Link>
       </div>
     </li>
+  );
+}
+
+/** A quoted table row, each value under the name of its column. Cells whose column has no name
+ * say what the row is about. */
+function TableRow({ quote, heading }: { quote: Quote; heading: string[] }) {
+  const row = cells(quote.text).map((value, i) => ({ name: heading[i] ?? "", value }));
+  const title = row.filter((cell) => !cell.name && cell.value).map((cell) => cell.value);
+  return (
+    <blockquote className="quote-row">
+      {title.length > 0 && <strong>{title.join(", ")}</strong>}
+      <dl>
+        {row
+          .filter((cell) => cell.name && cell.value)
+          .map((cell, i) => (
+            <div key={i}>
+              <dt>{cell.name}</dt>
+              <dd>{cell.value}</dd>
+            </div>
+          ))}
+      </dl>
+    </blockquote>
   );
 }

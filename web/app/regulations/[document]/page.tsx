@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SearchForm } from "@/components/SearchForm";
-import { documentShortName, entryHref, getContents, listTitle } from "@/lib/regulations";
+import { documentShortName, entryHref, getContents, listTitle, seasonLabel } from "@/lib/regulations";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +54,9 @@ export default async function ContentsPage({ params }: Props) {
                         </span>
                         <span>{listTitle(entry, section.heading)}</span>
                         {entry.applies_from && (
-                          <span className="badge future">From {entry.applies_from}</span>
+                          <span className="badge future">
+                            {seasonLabel(entry.applies_from, entry.applies_until)}
+                          </span>
                         )}
                       </Link>
                     </li>

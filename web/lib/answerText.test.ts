@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { answer } from "@/test/fixtures";
-import { citationAnchor, formatCost, groupCitations, pagesLabel, segments } from "./answerText";
+import {
+  citationAnchor,
+  formatCost,
+  groupCitations,
+  pagesLabel,
+  referencedCard,
+  segments,
+} from "./answerText";
 
 describe("segments", () => {
   it("finds article references, with the year of approved changes", () => {
@@ -32,6 +39,27 @@ it("links a clause to its article", () => {
   ]);
   // a sentence that starts right after the reference is not a clause
   expect(segments("See Art. B5.2.2. Then stop.")[1].text).toBe("Art. B5.2.2");
+});
+
+it("reads which version a reference means, however it is written", () => {
+  const read = (text: string) =>
+    segments(text).flatMap((p) => (p.kind === "article" ? [[p.text, p.articleId, p.year]] : []));
+  expect(read("290km (Art. B2.5.2, 2027 version).")).toEqual([["Art. B2.5.2, 2027 version", "B2.5.2", 2027]]);
+  expect(read("290km (Art. B2.5.2, in 2027).")).toEqual([["Art. B2.5.2, in 2027", "B2.5.2", 2027]]);
+  expect(read("Two (Art. B8.2.2 f.).")).toEqual([["Art. B8.2.2 f.", "B8.2.2", null]]);
+  expect(read("Two (Art. B8.2.2f, 2027 version).")).toEqual([["Art. B8.2.2f, 2027 version", "B8.2.2", 2027]]);
+  // words after a reference are not clauses
+  expect(read("Art. B1.7.1 allows a change.")).toEqual([["Art. B1.7.1", "B1.7.1", null]]);
+});
+
+it("finds the card a reference points at", () => {
+  const cards = groupCitations(answer().citations); // the current rule and the 2027 change
+  const from = (year: number | null) => referencedCard(cards, "B5.2.2", year)?.applies_from;
+  expect(from(null)).toBeNull();
+  expect(from(2027)).toBe(2027);
+  expect(from(2026)).toBeNull(); // "2026 version": the current rule
+  expect(referencedCard([cards[1]], "B5.2.2", null)?.applies_from).toBe(2027); // the only one cited
+  expect(referencedCard(cards, "B9.9.9", null)).toBeUndefined();
 });
 
 it("groups quotes by article version", () => {

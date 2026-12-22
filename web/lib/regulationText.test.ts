@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findQuote, highlight, reflow } from "./regulationText";
+import { blocks, findQuote, highlight, isQuotedRow, reflow } from "./regulationText";
 
 const B5_2_2 = `B5.2.2 Prior to the scheduled start of the formation lap for each TTCS the Pit Lane exit will be opened and
 all F1 Cars will be permitted to leave the Pit Lane to cover reconnaissance lap(s):
@@ -61,4 +61,54 @@ describe("highlight", () => {
     expect(highlight(["a b c"], undefined)).toEqual([[{ text: "a b c", marked: false }]]);
     expect(highlight(["a b c"], "nothing like this")).toEqual([[{ text: "a b c", marked: false }]]);
   });
+});
+
+const TABLE = `Sets for each driver:
+| Tyre | Normal | Sprint |
+|---|---|---|
+| Hard | 2 | |
+| Soft | 8 | 6 |
+Unused sets go back.`;
+
+it("separates tables from running text", () => {
+  expect(blocks(TABLE)).toEqual([
+    { kind: "text", text: "Sets for each driver:" },
+    {
+      kind: "table",
+      table: { heading: ["Tyre", "Normal", "Sprint"], rows: [["Hard", "2", ""], ["Soft", "8", "6"]] },
+    },
+    { kind: "text", text: "Unused sets go back." },
+  ]);
+  expect(blocks("No table here.\nJust text.")).toEqual([
+    { kind: "text", text: "No table here.\nJust text." },
+  ]);
+});
+
+it("starts a new table at each row of column headings", () => {
+  const two = "| A | B |\n|---|---|\n| 1 | 2 |\n| C | D |\n|---|---|\n| 3 | 4 |";
+  expect(blocks(two).map((b) => b.kind === "table" && b.table)).toEqual([
+    { heading: ["A", "B"], rows: [["1", "2"]] },
+    { heading: ["C", "D"], rows: [["3", "4"]] },
+  ]);
+});
+
+it("knows the row a citation quotes", () => {
+  expect(isQuotedRow(["Soft", "8", "6"], "| Soft | 8 | 6 |")).toBe(true);
+  expect(isQuotedRow(["Soft", "8", "6"], "| Soft | 8 | 7 |")).toBe(false);
+  expect(isQuotedRow(["Soft", "8", "6"], "Soft 8 6")).toBe(false);
+  expect(isQuotedRow(["Soft"], undefined)).toBe(false);
+});
+
+it("closes a compound word cut at its hyphen by the end of a line", () => {
+  expect(reflow("submitted to the FIA-\nnominated laboratory")).toEqual([
+    "submitted to the FIA-nominated laboratory",
+  ]);
+});
+
+it("finds a quote whether or not it kept the break", () => {
+  const text = "Samples go to the FIA-nominated laboratory.";
+  for (const quote of ["the FIA-nominated laboratory", "the FIA-\nnominated laboratory"]) {
+    const [start, end] = findQuote(text, quote) ?? [0, 0];
+    expect(text.slice(start, end)).toBe("the FIA-nominated laboratory");
+  }
 });

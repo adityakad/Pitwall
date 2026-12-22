@@ -11,7 +11,7 @@ test("browse from the documents to an article and between its versions", async (
   await page.getByRole("link", { name: /B5\.2\.2\s+Prior to the scheduled start/ }).click();
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Art\. B5\.2\.2\s*Reconnaissance Lap\(s\)/);
-  await expect(page.locator(".badge.current")).toHaveText("Current rule");
+  await expect(page.locator(".badge.current")).toHaveText("Current rule, until the end of 2026");
   // the PDF's line wrapping is undone, list items stay separate
   await expect(page.locator(".entry-text p")).toHaveCount(3);
   await expect(page.getByRole("link", { name: /Open in the official PDF/ })).toHaveAttribute(
@@ -19,13 +19,30 @@ test("browse from the documents to an article and between its versions", async (
     /sporting\.pdf#page=35$/,
   );
 
-  await page.getByRole("link", { name: /changes from 2027/ }).click();
+  // the box says what changes and for how long; the text that returns in 2028 is this one
+  const changes = page.getByRole("complementary", { name: "Changes to this article" });
+  await expect(changes).toContainText("From 2028: the current rule applies again, word for word");
+  await changes.getByRole("link", { name: /In 2027 only: .* becomes/ }).click();
   await expect(page).toHaveURL(/\/regulations\/sporting\/B5\.2\.2@2027$/);
-  await expect(page.locator(".badge.future")).toHaveText("Approved change, applies from 2027");
+  await expect(page.locator(".badge.future")).toHaveText("Approved change: 2027 only");
   await page.getByRole("link", { name: /rule currently in force/ }).click();
 
   await page.getByRole("link", { name: /Art\. B5\.2\.3/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Art. B5.2.3");
+});
+
+test("a cited table row keeps its column names, and opens marked in the table", async ({ page }) => {
+  await page.goto("/");
+  await page.getByLabel("Question").fill("How many sets of softs on a sprint weekend?");
+  await page.getByLabel("Question").press("Enter");
+  const row = page.locator(".citation .quote-row");
+  await expect(row.locator("strong")).toHaveText("Soft Specification");
+  await expect(row.locator("dl > div").nth(1)).toHaveText(/Alternative Format Competition\s*6/);
+
+  await page.getByRole("link", { name: "Read the full article" }).click();
+  await expect(page.getByRole("columnheader")).toHaveCount(3);
+  await expect(page.locator("tr#quote")).toHaveText(/Soft Specification\s*8\s*6/);
+  await expect(page.locator(".quote-missing")).toHaveCount(0);
 });
 
 test("search jumps to article numbers and finds topics", async ({ page }) => {
@@ -69,7 +86,7 @@ test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
   test("pages fit the screen", async ({ page }) => {
-    for (const path of ["/", "/regulations", "/regulations/sporting", "/regulations/sporting/B5.2.2@2027"]) {
+    for (const path of ["/", "/regulations", "/regulations/sporting", "/regulations/sporting/B5.2.2@2027", "/regulations/sporting/B6.2.4"]) {
       await page.goto(path);
       await expect(page.locator("main")).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

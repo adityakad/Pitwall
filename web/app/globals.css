@@ -740,6 +740,33 @@ a {
   content: "”";
 }
 
+/* A quoted table row: the row's name, then each value under its column's name. */
+.quote-row {
+  margin: 0 0 10px;
+}
+
+.quote-row strong {
+  display: block;
+  margin-bottom: 6px;
+}
+
+.quote-row dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+  margin: 0;
+}
+
+.quote-row dt {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.quote-row dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .citation-meta {
   display: flex;
   flex-wrap: wrap;
@@ -1261,6 +1288,10 @@ a {
   border-radius: var(--radius);
 }
 
+.versions p {
+  margin: 0;
+}
+
 .versions a {
   color: var(--future);
   font-weight: 600;
@@ -1282,6 +1313,36 @@ a {
 
 .entry-text p:last-child {
   margin-bottom: 0;
+}
+
+.rule-table {
+  margin: 0 0 16px;
+  overflow-x: auto;
+}
+
+.rule-table table {
+  border-collapse: collapse;
+  font-size: 15px;
+  line-height: 1.45;
+}
+
+.rule-table th,
+.rule-table td {
+  min-width: 5em;
+  padding: 7px 12px 7px 0;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--line);
+}
+
+.rule-table th {
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.rule-table tr.quoted {
+  background: var(--verified-bg);
+  scroll-margin: 120px;
 }
 
 mark {

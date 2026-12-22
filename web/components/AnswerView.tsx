@@ -6,6 +6,7 @@ import {
   formatCost,
   formatSeconds,
   groupCitations,
+  referencedCard,
   segments,
 } from "@/lib/answerText";
 import type { AskResponse } from "@/lib/types";
@@ -36,7 +37,6 @@ export function AnswerView({
   onHover?: (entryId: string | null) => void;
 }) {
   const articles = groupCitations(response.citations);
-  const anchors = new Set(articles.map((a) => citationAnchor(messageId, a.article_id, a.applies_from)));
 
   const cost = formatCost(
     (response.usage?.cost_usd ?? 0) + (response.condense_usage?.cost_usd ?? 0) || null,
@@ -68,8 +68,10 @@ export function AnswerView({
       <p className="answer-text">
         {segments(response.answer).map((seg, i) => {
           if (seg.kind === "text") return <span key={i}>{seg.text}</span>;
-          const id = citationAnchor(messageId, seg.articleId, seg.year);
-          return anchors.has(id) ? (
+          const card = referencedCard(articles, seg.articleId, seg.year);
+          if (!card) return <span key={i}>{seg.text}</span>;
+          const id = citationAnchor(messageId, card.article_id, card.applies_from);
+          return (
             <a
               key={i}
               href={`#${id}`}
@@ -81,8 +83,6 @@ export function AnswerView({
             >
               {seg.text}
             </a>
-          ) : (
-            <span key={i}>{seg.text}</span>
           );
         })}
       </p>

@@ -5,7 +5,7 @@
 import { type PartKey, partFor } from "./scene/parts";
 
 /** Lines in the current atlas, for text shown before it loads (a test keeps it in step). */
-export const RULE_LINES = 13_031;
+export const RULE_LINES = 10_984;
 
 export interface AtlasEntry {
   id: string; // "technical:C3.10.2", as in the API
@@ -66,7 +66,7 @@ export function loadAtlas(): Promise<Atlas | null> {
 /** "sporting:B5.2.2@2027" -> { name: "B5.2.2", year: "2027" }; definitions go by their term. */
 export function labelFor(entry: AtlasEntry): { name: string; year?: string; title?: string } {
   const [, article, definition] = entry.id.split(":");
-  if (definition) return { name: entry.title };
+  if (definition) return { name: entry.title, year: article.split("@")[1] };
   const [name, year] = article.split("@");
   return { name, year, title: entry.title };
 }

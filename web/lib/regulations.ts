@@ -9,7 +9,17 @@ export interface EntrySummary {
   title: string | null;
   page: number;
   applies_from: number | null;
+  applies_until?: number | null;
   lead?: string; // the text's opening words
+}
+
+/** What an approved change does to an article, worked out by the API from the two texts. */
+export interface Change {
+  year: number;
+  until: number | null;
+  kind: "amended" | "new" | "restored"; // restored: an earlier text applies again
+  entry_id: string; // the text in force from that year
+  summary: string;
 }
 
 export interface Entry extends EntrySummary {
@@ -20,6 +30,8 @@ export interface Entry extends EntrySummary {
   text: string;
   pdf_url: string | null;
   versions: EntrySummary[];
+  changes?: Change[];
+  same_as?: string | null; // the version this one repeats word for word
   previous: EntrySummary | null;
   next: EntrySummary | null;
 }
@@ -87,6 +99,24 @@ export function entryIdFrom(document: string, article: string): string {
     // malformed escape: use as is; the API will 404
   }
   return `${document}:${decoded}`;
+}
+
+/** "From 2027", or "2027 only" when a later change ends it. */
+export function seasonLabel(from: number, until?: number | null): string {
+  if (!until) return `From ${from}`;
+  return until === from ? `${from} only` : `${from} to ${until}`;
+}
+
+/** One line for the box above an article that changes. */
+export function describeChange(change: Change): string {
+  const when =
+    change.until === change.year ? `In ${change.year} only` : seasonLabel(change.year, change.until);
+  if (change.kind === "new") return `${when}: a new article`;
+  if (change.kind === "restored") {
+    const year = change.entry_id.match(/@(\d{4})/)?.[1];
+    return `${when}: the ${year ?? "current"} rule applies again, word for word`;
+  }
+  return `${when}: ${change.summary}`;
 }
 
 export function documentShortName(key: string): string {

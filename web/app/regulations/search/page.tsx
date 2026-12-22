@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SearchForm } from "@/components/SearchForm";
-import { documentShortName, entryHref, searchRegulations } from "@/lib/regulations";
+import { documentShortName, entryHref, searchRegulations, seasonLabel } from "@/lib/regulations";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +36,11 @@ export default async function SearchPage({ searchParams }: Props) {
                 <span className="article-id">{entry.article_id}</span>
                 {entry.title && <span className="result-title">{entry.title}</span>}
                 {exact && <span className="badge current">Article number</span>}
-                {entry.applies_from && <span className="badge future">From {entry.applies_from}</span>}
+                {entry.applies_from && (
+                  <span className="badge future">
+                    {seasonLabel(entry.applies_from, entry.applies_until)}
+                  </span>
+                )}
               </span>
               <span className="snippet">{snippet}</span>
               <span className="result-meta">

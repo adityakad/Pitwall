@@ -3,11 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { EntryText } from "@/components/EntryText";
 import {
+  describeChange,
   documentShortName,
   entryHref,
   entryIdFrom,
   entryLabel,
   getEntry,
+  seasonLabel,
 } from "@/lib/regulations";
 
 export const dynamic = "force-dynamic";
@@ -57,9 +59,15 @@ export default async function EntryPage({ params, searchParams }: Props) {
         </h1>
         <p className="entry-meta">
           {entry.applies_from ? (
-            <span className="badge future">Approved change, applies from {entry.applies_from}</span>
+            <span className="badge future">
+              Approved change: {seasonLabel(entry.applies_from, entry.applies_until).toLowerCase()}
+            </span>
           ) : (
-            !isDefinition && <span className="badge current">Current rule</span>
+            (!isDefinition || entry.applies_until) && (
+              <span className="badge current">
+                Current rule{entry.applies_until ? `, until the end of ${entry.applies_until}` : ""}
+              </span>
+            )
           )}
           <span>
             {entry.document_title}, {entry.issue}, {pages}
@@ -72,15 +80,30 @@ export default async function EntryPage({ params, searchParams }: Props) {
         </p>
       </header>
 
-      {entry.versions.length > 0 && (
-        <aside className="versions">
-          {entry.versions.map((v) => (
-            <Link key={v.id} href={entryHref(v.id)}>
-              {v.applies_from
-                ? `This article changes from ${v.applies_from}: see the approved text →`
-                : "See the rule currently in force →"}
-            </Link>
-          ))}
+      {(entry.applies_from || entry.versions.length > 0) && (
+        <aside className="versions" aria-label="Changes to this article">
+          {entry.same_as && (
+            <p>
+              Word for word the same as <Link href={entryHref(entry.same_as)}>the earlier rule</Link>,
+              which applies again.
+            </p>
+          )}
+          {entry.changes?.map((change) =>
+            change.entry_id === entry.id || entry.same_as === change.entry_id ? (
+              <p key={change.year}>{describeChange(change)}</p>
+            ) : (
+              <p key={change.year}>
+                <Link href={entryHref(change.entry_id)}>{describeChange(change)}</Link>
+              </p>
+            ),
+          )}
+          {entry.applies_from && entry.versions.some((v) => v.applies_from === null) && (
+            <p>
+              <Link href={entryHref(entry.versions.find((v) => v.applies_from === null)!.id)}>
+                See the rule currently in force →
+              </Link>
+            </p>
+          )}
         </aside>
       )}
 

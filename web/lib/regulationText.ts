@@ -13,12 +13,56 @@ export function reflow(text: string): string[] {
     if (!line) continue;
     const last = paragraphs.at(-1);
     if (last !== undefined && !ITEM_START.test(line) && !/[.:;]$/.test(last)) {
-      paragraphs[paragraphs.length - 1] = `${last} ${line}`;
+      // "FIA-" at the end of a line is a compound word cut at its hyphen
+      const cut = /\w-$/.test(last);
+      paragraphs[paragraphs.length - 1] = cut ? last + line : `${last} ${line}`;
     } else {
       paragraphs.push(line);
     }
   }
   return paragraphs;
+}
+
+export interface Table {
+  heading: string[];
+  rows: string[][];
+}
+
+export type Block = { kind: "text"; text: string } | { kind: "table"; table: Table };
+
+/** "| Soft | 8 | 6 |" -> ["Soft", "8", "6"] */
+export function cells(row: string): string[] {
+  return row.trim().replace(/^\||\|$/g, "").split("|").map((cell) => cell.trim());
+}
+
+const isRow = (line: string) => /^\|.*\|$/.test(line.trim());
+const isRule = (line: string) => /^\|(?:-{3,}\|)+$/.test(line.trim());
+
+/** Regulation text in order: running text, and tables (one row per line, a line of dashes under
+ * the column headings). */
+export function blocks(text: string): Block[] {
+  const out: Block[] = [];
+  const lines = text.split("\n");
+  lines.forEach((line, i) => {
+    if (isRule(line)) return;
+    const last = out.at(-1);
+    if (!isRow(line)) {
+      if (last?.kind === "text") last.text += `\n${line}`;
+      else out.push({ kind: "text", text: line });
+    } else if (isRule(lines[i + 1] ?? "")) {
+      out.push({ kind: "table", table: { heading: cells(line), rows: [] } });
+    } else if (last?.kind === "table") {
+      last.table.rows.push(cells(line));
+    } else {
+      out.push({ kind: "table", table: { heading: [], rows: [cells(line)] } });
+    }
+  });
+  return out;
+}
+
+/** Is this the table row a citation quotes? */
+export function isQuotedRow(row: string[], quote: string | undefined): boolean {
+  return !!quote && isRow(quote) && cells(quote).join("|") === row.join("|");
 }
 
 function fold(ch: string): string {
@@ -28,28 +72,31 @@ function fold(ch: string): string {
   return ch.toLowerCase();
 }
 
+/** Characters to compare, and where each one is in `text`. */
+function normalise(text: string): { chars: string; origin: number[] } {
+  let chars = "";
+  const origin: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (/\s/.test(text[i])) {
+      // no space at the start, after another space, or after a word cut at its hyphen
+      const last = chars.at(-1);
+      if (!last || last === " " || (last === "-" && /\w/.test(chars.at(-2) ?? ""))) continue;
+      chars += " ";
+    } else {
+      chars += fold(text[i]);
+    }
+    origin.push(i);
+  }
+  return { chars, origin };
+}
+
 /** Where `quote` appears in `text`, ignoring case, whitespace and typographic quotes (the same
  * leniency as the API's quote check). Returns [start, end) offsets into `text`, or null. */
 export function findQuote(text: string, quote: string): [number, number] | null {
-  const norm: string[] = [];
-  const origin: number[] = []; // index in `text` of each normalised character
-  let space = true;
-  for (let i = 0; i < text.length; i++) {
-    if (/\s/.test(text[i])) {
-      if (!space) {
-        norm.push(" ");
-        origin.push(i);
-      }
-      space = true;
-    } else {
-      norm.push(fold(text[i]));
-      origin.push(i);
-      space = false;
-    }
-  }
-  const needle = quote.split("").map(fold).join("").replace(/\s+/g, " ").trim();
+  const { chars, origin } = normalise(text);
+  const needle = normalise(quote).chars.trim();
   if (needle.length < 8) return null;
-  const at = norm.join("").indexOf(needle);
+  const at = chars.indexOf(needle);
   if (at === -1) return null;
   return [origin[at], origin[at + needle.length - 1] + 1];
 }
