@@ -8,7 +8,7 @@ using all of it (client IPs come from proxy headers and can be spoofed).
 import threading
 import time
 from collections import OrderedDict, deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
 from pitwall.answer.models import AskResponse
 from pitwall.answer.verify import normalise
@@ -26,53 +26,63 @@ class RateLimiter:
     ) -> None:
         self.per_minute, self.per_day, self.daily_cap = per_minute, per_day, daily_cap
         self._clock = clock
+        # Only accepted requests are kept, and only for a day, so neither can outgrow the daily
+        # cap, however many addresses ask.
+        self._all: deque[tuple[float, str]] = deque()
         self._clients: dict[str, deque[float]] = {}
-        self._all: deque[float] = deque()
         self._lock = threading.Lock()
 
     def check(self, client: str) -> str | None:
         """Record a request and return None, or return why it is refused (not recorded)."""
         now = self._clock()
         with self._lock:
-            _prune(self._all, now - DAY)
-            hits = self._clients.setdefault(client, deque())
-            _prune(hits, now - DAY)
+            self._forget(now - DAY)
+            hits = self._clients.get(client, ())
             if len(self._all) >= self.daily_cap:
                 return "daily_cap"
             if len(hits) >= self.per_day:
                 return "client_day"
             if sum(1 for t in hits if t > now - MINUTE) >= self.per_minute:
                 return "client_minute"
-            hits.append(now)
-            self._all.append(now)
-            if len(self._clients) > 10_000:  # forget idle clients
-                self._clients = {c: h for c, h in self._clients.items() if h}
+            self._all.append((now, client))
+            self._clients.setdefault(client, deque()).append(now)
             return None
 
-
-def _prune(times: deque[float], before: float) -> None:
-    while times and times[0] <= before:
-        times.popleft()
+    def _forget(self, before: float) -> None:
+        while self._all and self._all[0][0] <= before:
+            _, client = self._all.popleft()
+            hits = self._clients[client]
+            hits.popleft()  # its oldest: both lists are in order of time
+            if not hits:
+                del self._clients[client]
 
 
 class AnswerCache:
-    """LRU of answers by normalised question: repeat questions cost no quota."""
+    """LRU of answers by normalised question: repeat questions cost no quota. `prepared` answers
+    are always there, whatever else is asked."""
 
-    def __init__(self, size: int) -> None:
+    def __init__(self, size: int, prepared: Iterable[AskResponse] = ()) -> None:
         self.size = size
+        self._prepared = {self.key(r.question): r for r in prepared}
         self._items: OrderedDict[str, AskResponse] = OrderedDict()
         self._lock = threading.Lock()
+
+    @property
+    def prepared(self) -> int:
+        return len(self._prepared)
 
     @staticmethod
     def key(question: str) -> str:
         return normalise(question).rstrip(" ?.!")
 
     def get(self, question: str) -> AskResponse | None:
+        key = self.key(question)
         with self._lock:
-            hit = self._items.get(self.key(question))
+            hit = self._prepared.get(key) or self._items.get(key)
             if hit is None:
                 return None
-            self._items.move_to_end(self.key(question))
+            if key in self._items:
+                self._items.move_to_end(key)
             return hit.model_copy(update={"cached": True})
 
     def put(self, response: AskResponse) -> None:

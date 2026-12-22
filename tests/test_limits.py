@@ -38,6 +38,27 @@ def test_refused_requests_are_not_counted():
     assert limiter.check("a") is None  # the 5 refusals didn't use up the daily allowance
 
 
+def test_a_flood_of_addresses_leaves_nothing_behind():
+    clock = Clock()
+    limiter = RateLimiter(per_minute=5, per_day=50, daily_cap=300, clock=clock)
+    answers = [limiter.check(f"10.0.{i >> 8}.{i & 255}") for i in range(50_000)]
+    assert answers.count(None) == 300 and answers[-1] == "daily_cap"
+    assert len(limiter._clients) == len(limiter._all) == 300  # only those let in
+    clock.now += 86_401
+    assert limiter.check("a") is None
+    assert (len(limiter._clients), len(limiter._all)) == (1, 1)  # yesterday's are gone
+
+
+def test_a_day_is_counted_from_each_request():
+    clock = Clock()
+    limiter = RateLimiter(per_minute=10, per_day=2, daily_cap=100, clock=clock)
+    assert limiter.check("a") is None
+    clock.now += 50_000
+    assert limiter.check("a") is None
+    clock.now += 40_000  # the first is over a day old, the second isn't
+    assert [limiter.check("a") for _ in range(2)] == [None, "client_day"]
+
+
 def response(question):
     return AskResponse(question=question, answer="a", refused=False, retrieval_setup="s")
 
@@ -51,6 +72,14 @@ def test_cache_normalises_questions_and_evicts_oldest():
     cache.put(response("Third?"))
     assert cache.get("Second?") is None
     assert cache.get("What is the pit lane speed limit?") is not None
+
+
+def test_prepared_answers_are_never_pushed_out():
+    cache = AnswerCache(size=1, prepared=[response("Suggested?")])
+    for i in range(5):
+        cache.put(response(f"Question {i}?"))
+    assert cache.get("suggested").cached is True
+    assert cache.get("Question 4?") is not None and cache.get("Question 3?") is None
 
 
 def test_cache_of_size_zero_stores_nothing():
