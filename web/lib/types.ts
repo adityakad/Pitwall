@@ -1,0 +1,65 @@
+// Shapes returned by the PitWall API (see src/pitwall/answer/models.py and api.py).
+
+export type Role = "user" | "assistant";
+
+export interface Turn {
+  role: Role;
+  content: string;
+}
+
+export interface Citation {
+  article_id: string;
+  chunk_id: string;
+  entry_id: string;
+  document: string;
+  document_title: string;
+  title: string | null;
+  page: number;
+  applies_from: number | null;
+  quote: string;
+}
+
+export interface Usage {
+  model: string;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number | null;
+}
+
+export type RefusalReason = "no_relevant_text" | "not_supported" | "unverified_citations";
+
+export interface AskResponse {
+  question: string;
+  answer: string;
+  refused: boolean;
+  refusal_reason: RefusalReason | null;
+  citations: Citation[];
+  cited_article_ids: string[];
+  retrieval_setup: string;
+  usage: Usage | null;
+  latency_ms: number | null;
+  timings_ms: Record<string, number>;
+  standalone_question: string | null;
+  condense_usage: Usage | null;
+  trace_id: string | null;
+  cached: boolean;
+}
+
+export interface Passage {
+  entry_id: string;
+  article_id: string;
+  title: string | null;
+  document: string;
+  page: number;
+  applies_from: number | null;
+}
+
+export type Stage = "condensing" | "retrieving" | "generating" | "verifying";
+
+// Events of POST /ask/stream.
+export type StreamEvent =
+  | { event: "stage"; data: { stage: Stage } }
+  | { event: "rewritten"; data: { question: string } }
+  | { event: "sources"; data: { passages: Passage[] } }
+  | { event: "answer"; data: AskResponse }
+  | { event: "error"; data: { status: number; detail: string } };

@@ -29,6 +29,32 @@ jobs:
       - name: Unit tests
         run: make test
 
+  web:
+    name: Web app (typecheck, tests, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install (fails if package-lock.json is out of date)
+        run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Unit and component tests
+        run: npm test
+      - name: Production build
+        run: npm run build
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_API_URL: https://pitwall-r64n.onrender.com
+
   docker:
     name: Docker image builds and starts
     runs-on: ubuntu-latest

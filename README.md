@@ -260,13 +260,27 @@ make search Q="How many drivers can a team use?"   # compare the 4 retrieval set
 
 `make help` lists every target.
 
+### Web app
+
+The chat front end is a Next.js app in [`web/`](web/) (Node 22+). With the API running (`make run`):
+
+```bash
+make web-install        # npm ci
+make web-dev            # http://localhost:3000, calling the API on :8000
+make web-check          # typecheck, tests, production build
+```
+
+It's a conversation: follow-ups are sent with the earlier turns, and the page shows each stage as the API reports it (rewriting the follow-up, the articles found, writing, checking quotes). Answers show the question as the API read it, references link to their citation cards, and approved future changes carry a "From 2027" badge. Conversations are saved in the browser's localStorage only. When it opens, the page pings `/health` to wake the free API host and says so if that's slow. `NEXT_PUBLIC_API_URL` sets the API address (see [`web/.env.example`](web/.env.example)). The API needs that origin in `CORS_ORIGINS`.
+
+Its tests (Vitest, Testing Library) cover the event-stream parser, conversation storage, reference linking, and the chat itself against a mocked API: answers, follow-ups, refusals, errors and retry, and saved conversations.
+
 ## CI
 
 Two GitHub Actions workflows:
 
 | Workflow | Runs on | What it does |
 |---|---|---|
-| [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | `uv sync --locked`, `make lint` (ruff), `make test` (unit tests, no network), then builds the Docker image and starts it under a 512 MB memory limit to check `/health` and the page |
+| [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | `uv sync --locked`, `make lint` (ruff), `make test` (unit tests, no network); the web app's `npm ci`, typecheck, tests and production build; then builds the Docker image and starts it under a 512 MB memory limit to check `/health` and the page |
 | [`eval.yml`](.github/workflows/eval.yml) | pushes that change `src/`, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 20-question subset on `hybrid` with fresh Gemini calls, and fails if a metric is below [`evals/thresholds.json`](evals/thresholds.json) |
 
 The gate is citation accuracy of at least 0.80 on the subset's 15 in-scope questions, with no errored questions. One question is worth 0.067, so the gate allows three misses: tight enough to catch a regression, loose enough that a single changed answer doesn't fail a build. The results table goes into the job summary and log, and the per-question records are uploaded as an artifact.
@@ -326,13 +340,14 @@ src/pitwall/
   retrieval/       BM25, vector (Qdrant), hybrid fusion + rerank, factory
   answer/          prompt, Gemini generator, follow-up rewrite, quote verification/repair
   evals/           dataset, runner, metrics, LLM judge, report, threshold check
-  static/          the web page (HTML, CSS, JS)
+  static/          the original single-page UI served by the API at /
   api.py           FastAPI app: /ask, /ask/stream, /regulations, /health
   library.py       regulations browser: documents, contents, entries, article lookup
   config.py        settings from env vars (pydantic-settings)
   limits.py        rate limiter and answer cache for the demo
   tracing.py       Langfuse wrapper
   pricing.py       per-token prices and cost estimate
+web/               Next.js chat app: app/, components/, lib/ (API client, storage), tests
 tests/             unit tests (fakes for models and Gemini); integration tests marked
 evals/             questions.jsonl, thresholds.json, results.md
 data/sources.json  pinned regulation PDFs (URLs and sha256); PDFs and index not committed

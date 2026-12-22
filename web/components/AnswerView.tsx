@@ -1,0 +1,81 @@
+"use client";
+
+import {
+  REFUSAL_LABELS,
+  citationAnchor,
+  formatCost,
+  formatSeconds,
+  segments,
+} from "@/lib/answerText";
+import type { AskResponse } from "@/lib/types";
+import { CitationCard } from "./CitationCard";
+
+function jumpTo(id: string) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  el.classList.remove("flash");
+  void el.offsetWidth; // restart the highlight animation
+  el.classList.add("flash");
+  el.focus({ preventScroll: true });
+}
+
+export function AnswerView({ response, messageId }: { response: AskResponse; messageId: string }) {
+  const anchors = new Set<string>();
+  const cards = response.citations.map((citation) => {
+    const id = citationAnchor(messageId, citation.article_id, citation.applies_from);
+    const first = !anchors.has(id);
+    anchors.add(id);
+    return { citation, first };
+  });
+
+  const cost = formatCost(
+    (response.usage?.cost_usd ?? 0) + (response.condense_usage?.cost_usd ?? 0) || null,
+  );
+  const meta = [
+    response.cached ? "cached answer" : formatSeconds(response.latency_ms),
+    response.usage?.model,
+    !response.cached && response.usage
+      ? `${response.usage.input_tokens + (response.condense_usage?.input_tokens ?? 0)} in / ${
+          response.usage.output_tokens + (response.condense_usage?.output_tokens ?? 0)
+        } out tokens`
+      : null,
+    !response.cached ? cost : null,
+  ].filter(Boolean);
+
+  return (
+    <div className={response.refused ? "answer refused" : "answer"}>
+      {response.standalone_question && (
+        <p className="interpreted">
+          Read as: <span>{response.standalone_question}</span>
+        </p>
+      )}
+      {response.refused && (
+        <p className="refusal-label">
+          {REFUSAL_LABELS[response.refusal_reason ?? ""] ?? "No answer"}
+        </p>
+      )}
+      <p className="answer-text">
+        {segments(response.answer).map((seg, i) => {
+          if (seg.kind === "text") return <span key={i}>{seg.text}</span>;
+          const id = citationAnchor(messageId, seg.articleId, seg.year);
+          return anchors.has(id) ? (
+            <button key={i} type="button" className="ref" onClick={() => jumpTo(id)}>
+              {seg.text}
+            </button>
+          ) : (
+            <span key={i}>{seg.text}</span>
+          );
+        })}
+      </p>
+      {cards.length > 0 && (
+        <ul className="citations" aria-label="Cited articles">
+          {cards.map(({ citation, first }, i) => (
+            <CitationCard key={i} citation={citation} messageId={messageId} anchor={first} />
+          ))}
+        </ul>
+      )}
+      {meta.length > 0 && <p className="meta">{meta.join(" · ")}</p>}
+    </div>
+  );
+}

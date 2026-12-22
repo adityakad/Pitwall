@@ -1,0 +1,149 @@
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { STORAGE_KEY } from "@/lib/conversations";
+import { answer, jsonResponse, sseBody, streamResponse } from "@/test/fixtures";
+import { Chat } from "./Chat";
+
+type Handler = (url: string, init?: RequestInit) => Response | Promise<Response>;
+
+function mockApi(ask: Handler) {
+  const calls: { url: string; body: unknown }[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/health")) return jsonResponse({ status: "ok" }, 200);
+      calls.push({ url, body: init?.body ? JSON.parse(init.body as string) : null });
+      return ask(url, init);
+    }),
+  );
+  return calls;
+}
+
+beforeEach(() => {
+  localStorage.clear();
+  Element.prototype.scrollIntoView = vi.fn();
+});
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function ask(text: string) {
+  fireEvent.change(screen.getByLabelText("Question"), { target: { value: text } });
+  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+}
+
+it("shows examples, then a cited answer with linked references", async () => {
+  mockApi(() =>
+    streamResponse(
+      sseBody([
+        { event: "stage", data: { stage: "retrieving" } },
+        { event: "answer", data: answer() },
+      ]),
+    ),
+  );
+  render(<Chat />);
+  expect(screen.getByText(/Ask the rulebook/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: /pit lane exit opened/ }));
+
+  const cited = await screen.findByRole("list", { name: "Cited articles" });
+  expect(within(cited).getAllByRole("listitem")).toHaveLength(2);
+  expect(within(cited).getByText("From 2027")).toBeTruthy();
+  // both references in the answer link to their own card (current rule, 2027 change)
+  const refs = screen.getAllByRole("button", { name: /Art\. B5\.2\.2/ });
+  expect(refs).toHaveLength(2);
+  fireEvent.click(refs[1]);
+  expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
+  expect(screen.getByText(/gemini-3\.5-flash-lite/)).toBeTruthy();
+  // saved in this browser, and listed in the sidebar
+  expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toHaveLength(1);
+  expect(screen.getByRole("button", { name: "When is the pit lane exit opened before the race?" })).toBeTruthy();
+});
+
+it("sends earlier turns with a follow-up and shows how it was read", async () => {
+  const calls = mockApi((_, init) => {
+    const body = JSON.parse(init!.body as string);
+    const followUp = body.history.length > 0;
+    return streamResponse(
+      sseBody([
+        {
+          event: "answer",
+          data: answer(
+            followUp
+              ? { question: body.question, standalone_question: "When is it opened from 2027?" }
+              : {},
+          ),
+        },
+      ]),
+    );
+  });
+  render(<Chat />);
+  ask("When is the pit lane exit opened?");
+  await screen.findByRole("list", { name: "Cited articles" });
+  ask("and from 2027?");
+  await screen.findByText("When is it opened from 2027?");
+  expect(calls).toHaveLength(2);
+  expect(calls[1].body).toEqual({
+    question: "and from 2027?",
+    history: [
+      { role: "user", content: "When is the pit lane exit opened?" },
+      { role: "assistant", content: answer().answer },
+    ],
+  });
+});
+
+it("shows a refusal as a refusal", async () => {
+  mockApi(() =>
+    streamResponse(
+      sseBody([
+        {
+          event: "answer",
+          data: answer({
+            refused: true,
+            refusal_reason: "not_supported",
+            answer: "The regulations provided do not cover race results.",
+            citations: [],
+            cited_article_ids: [],
+          }),
+        },
+      ]),
+    ),
+  );
+  render(<Chat />);
+  ask("Who won Monaco in 2023?");
+  expect(await screen.findByText("The regulations found don't answer this")).toBeTruthy();
+  expect(screen.queryByRole("list", { name: "Cited articles" })).toBeNull();
+});
+
+it("offers retry after a failure, but not after a rate limit", async () => {
+  let attempt = 0;
+  mockApi(() => {
+    attempt++;
+    if (attempt === 1) return jsonResponse({ detail: "Answer generation failed" }, 502);
+    if (attempt === 2) return streamResponse(sseBody([{ event: "answer", data: answer() }]));
+    return jsonResponse({ detail: "please wait a minute" }, 429);
+  });
+  render(<Chat />);
+  ask("When is the pit lane exit opened?");
+  fireEvent.click(await screen.findByRole("button", { name: "Retry" }));
+  await screen.findByRole("list", { name: "Cited articles" });
+  ask("Another question?");
+  await screen.findByText("please wait a minute");
+  expect(screen.queryByRole("button", { name: "Retry" })).toBeNull();
+});
+
+it("restores saved conversations and deletes them", async () => {
+  mockApi(() => streamResponse(sseBody([{ event: "answer", data: answer() }])));
+  const first = render(<Chat />);
+  ask("When is the pit lane exit opened?");
+  await screen.findByRole("list", { name: "Cited articles" });
+  first.unmount();
+
+  render(<Chat />);
+  const saved = await screen.findByRole("button", { name: "When is the pit lane exit opened?" });
+  fireEvent.click(saved);
+  await screen.findByRole("list", { name: "Cited articles" });
+  fireEvent.click(screen.getByRole("button", { name: /Delete/ }));
+  await waitFor(() => expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual([]));
+  expect(screen.getByText(/Ask the rulebook/)).toBeTruthy();
+});

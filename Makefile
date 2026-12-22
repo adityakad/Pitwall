@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-retrieval run up down logs docker-build clean
+.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-retrieval run up down logs docker-build clean web-install web-dev web-check
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -58,6 +58,15 @@ logs: ## Tail Docker logs
 
 docker-build: ## Build the API image
 	docker build -t pitwall:local .
+
+web-install: ## Install the web app's dependencies (Node 22+)
+	cd web && npm ci
+
+web-dev: ## Run the web app on http://localhost:3000 against the API on :8000 (make run)
+	cd web && NEXT_PUBLIC_API_URL=$${NEXT_PUBLIC_API_URL:-http://localhost:8000} npm run dev
+
+web-check: ## Typecheck, test and build the web app (what CI runs)
+	cd web && npm run typecheck && npm test && npm run build
 
 clean: ## Remove caches
 	rm -rf .pytest_cache .ruff_cache **/__pycache__
