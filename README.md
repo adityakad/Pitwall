@@ -215,7 +215,7 @@ Citations whose quote isn't in the cited passage are dropped even when others su
 
 #### Shared answers
 
-There is no database, so a link to an answer has to hold the answer. Each response carries `share`: the question, the answer and its quotes, compressed and signed (HMAC-SHA256 with `SHARE_SECRET`), typically 350 characters. `/answer/{token}` on the web app opens it.
+There is no database, so a link to an answer has to hold the answer. Each response carries `share`: the question, the answer and its quotes, compressed and signed (HMAC-SHA256 with `SHARE_SECRET`), usually 250 to 650 characters. `/answer/{token}` on the web app opens it.
 
 - **Nobody can make one up.** Without the signature, anyone could put words in PitWall's mouth on PitWall's own site. It is checked before anything in the link is unpacked.
 - **It is checked again when opened.** Titles, pages and seasons come from the regulations as they are now. If a quote is no longer in them, the page says the rules have been updated since.
@@ -410,7 +410,7 @@ Three GitHub Actions workflows:
 |---|---|---|
 | [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | `uv sync --locked`, `make lint` (ruff), `make test` (unit tests, and the parser on the real PDFs, which are cached between runs); the web app's `npm ci`, typecheck, tests and production build; its end-to-end tests in Chromium against the mock API; then builds the Docker image and starts it under a 512 MB memory limit to check `/health` and the page, and runs ten searches at once to check it stays within that limit |
 | [`eval.yml`](.github/workflows/eval.yml) | pushes that change `src/`, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 25-question subset on `hybrid` with fresh Gemini calls, and fails if a metric is outside the limits in [`evals/thresholds.json`](evals/thresholds.json) |
-| [`smoke.yml`](.github/workflows/smoke.yml) | each production deploy of the web app (Vercel's commit status); or by hand | opens the live site in Chromium, asks one real question and checks the answer cites the right article, then opens an article page: one Gemini call per deploy |
+| [`smoke.yml`](.github/workflows/smoke.yml) | each production deploy of the web app (Vercel's commit status); or by hand | opens the live site in Chromium, asks one real question, checks the answer cites the right article and that its share link opens, then opens an article and the changes page: one Gemini call per deploy |
 
 The gate is citation accuracy of at least 0.84 on the subset's 19 in-scope questions, at most one of the 6 out-of-scope questions answered, no false change, and no errored question. One in-scope question is worth 0.053, so the gate allows three misses: tight enough to catch a regression, loose enough that a single changed answer doesn't fail a build. The results table goes into the job summary and log, and the per-question records are uploaded as an artifact.
 

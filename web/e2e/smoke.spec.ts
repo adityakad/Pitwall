@@ -3,7 +3,11 @@
 // request may wake the API host, which can take a minute: the timeouts allow for that.
 import { expect, test } from "./fixtures";
 
-test("the live site answers a question with a verified citation", async ({ page }) => {
+test("the live site answers a question with a verified citation, and shares it", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
   await page.getByRole("button", { name: "What is the maximum wheelbase of the car?" }).click();
   const cards = page.getByRole("list", { name: "Cited articles" }).locator(".citation");
@@ -11,6 +15,21 @@ test("the live site answers a question with a verified citation", async ({ page 
   await expect(page.locator(".refusal-label")).toHaveCount(0);
   await expect(cards.locator(".article-id")).toContainText(["Art. C2.3.3"]);
   await expect(page.locator(".answer-text")).toContainText(/3[,. ]?400\s?mm|3\.4\s?m/);
+
+  // No button here means the API has no SHARE_SECRET.
+  await page.getByRole("button", { name: "Share answer" }).click();
+  await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
+  await page.goto(await page.evaluate(() => navigator.clipboard.readText()));
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "What is the maximum wheelbase of the car?",
+  );
+  await expect(cards.locator(".article-id")).toContainText(["Art. C2.3.3"]);
+});
+
+test("the live site lists what changes, word by word", async ({ page }) => {
+  await page.goto("/regulations/changes");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What changes next");
+  await expect(page.locator(".change").first().locator("ins").first()).toBeVisible();
 });
 
 test("the live regulations browser serves an article", async ({ page }) => {
