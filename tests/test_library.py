@@ -126,7 +126,24 @@ def test_entry_says_what_changes_and_until_when():
     library = Library(chunks)
     now = library.entry("sporting:B2.5.2")
     assert now.applies_until == 2026
-    assert [(c.year, c.kind) for c in now.changes] == [(2027, "amended"), (2028, "restored")]
+    later = library.entry("sporting:B2.5.2@2027")
+    assert now.seasons == later.seasons  # every version tells the whole story
+    assert [(s.year, s.until, s.kind, s.entry_id) for s in now.seasons] == [
+        (2026, 2026, "current", "sporting:B2.5.2"),
+        (2027, 2027, "amended", "sporting:B2.5.2@2027"),
+        (2028, None, "restored", "sporting:B2.5.2"),
+    ]
+    [edit] = now.seasons[1].edits
+    assert (edit.at, edit.added, edit.removed) == (len("Thedistanceis"), len("290km"), "305km")
+    assert [e.removed for e in now.seasons[2].edits] == ["290km"]
+    assert now.seasons[0].edits == []
+
+    changes = library.changes()
+    assert [(c.season.year, c.entry.id) for c in changes] == [
+        (2027, "sporting:B2.5.2@2027"),
+        (2028, "sporting:B2.5.2"),
+    ]
+    assert [c.text for c in changes] == [chunks[1].text, chunks[2].text]
     assert library.entry("sporting:B2.5.2@2028").same_as == "sporting:B2.5.2"
 
 
@@ -229,3 +246,66 @@ def test_lead_drops_the_article_id_and_repeated_title(library):
     long = make_chunk("B9.9.9", "B9.9.9 Heading Title\n" + "word " * 60, "Heading Title")
     text = Library([long]).entry("sporting:B9.9.9").lead
     assert text.startswith("word word") and text.endswith(" …") and len(text) <= 92
+
+
+def test_entry_without_changes_has_one_season(library):
+    [season] = library.entry("sporting:B1.6.2").seasons
+    assert (season.year, season.until, season.kind) == (2026, None, "current")
+    assert library.changes() == []
+
+
+def test_changes_are_in_reading_order_under_their_chapter():
+    from pitwall.ingest.changes import mark_changes
+
+    future = ["APPENDIX B5: APPROVED CHANGES", "Changes for 2027"]
+    chunks = [
+        make_chunk("B5.2.1", "one", heading_path=["ARTICLE B5: TTCS"]),
+        make_chunk("B5.14.1", "two", heading_path=["ARTICLE B5: TTCS"]),
+        *(
+            make_chunk(
+                article,
+                "changed",
+                chunk_id=f"sporting:{article}@2027",
+                heading_path=[*future, "ARTICLE B5: TTCS"],
+                applies_from=2027,
+            )
+            for article in ("B5.14.1", "B5.2.1", "B5.9.9")
+        ),
+    ]
+    found = Library(mark_changes(chunks)).changes()
+    assert [(c.entry.article_id, c.season.kind) for c in found] == [
+        ("B5.2.1", "amended"),
+        ("B5.9.9", "new"),
+        ("B5.14.1", "amended"),
+    ]
+    assert {c.chapter for c in found} == {"ARTICLE B5: TTCS"}
+
+
+def test_references_open_the_version_of_the_same_season():
+    from pitwall.ingest.changes import mark_changes
+
+    chunks = [
+        make_chunk("B5.1.1", "See Article B5.2, Article B5.1.1 and Article A7.5.1."),
+        make_chunk("B5.1.1", "See Article B5.2 only.", chunk_id="sporting:B5.1.1@2027"),
+        make_chunk("B5.2.1", "Old."),
+        make_chunk("B5.2.1", "New.", chunk_id="sporting:B5.2.1@2027"),
+    ]
+    chunks[1].applies_from = chunks[3].applies_from = 2027
+    library = Library(mark_changes(chunks))
+    # B5.2 is a heading: its first clause opens. No link to itself, or to section A.
+    assert library.entry("sporting:B5.1.1").references == {"B5.2": "sporting:B5.2.1"}
+    assert library.entry("sporting:B5.1.1@2027").references == {"B5.2": "sporting:B5.2.1@2027"}
+
+
+def test_entry_explains_the_terms_it_uses():
+    chunks = [
+        make_chunk("B1.1.1", "A Current Car may be used."),
+        *(c for c in CHUNKS if c.chunk_id.endswith("current-car")),
+    ]
+    [term] = Library(chunks).entry("sporting:B1.1.1").terms
+    assert (term.entry_id, term.forms) == ("sporting:Appendix B1:current-car", ["Current Car"])
+
+
+def test_parts_of_an_article(library):
+    assert CHUNKS[1] in library.parts("sporting:B1.6.2")
+    assert library.parts("sporting:Z9") == []

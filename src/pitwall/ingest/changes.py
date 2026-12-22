@@ -8,13 +8,15 @@ here means the answer model is told the exact change, and never has to spot it (
 import re
 from collections import defaultdict
 from difflib import SequenceMatcher
+from itertools import accumulate
 
 from pitwall.ingest.chunker import join_parts
-from pitwall.ingest.models import Change, Chunk
+from pitwall.ingest.models import Change, Chunk, Edit
 
 CONTEXT = (5, 3)  # words of unchanged text shown before and after an edit
 MAX_EDITS = 6
 MAX_WORDS = 30  # longest passage quoted in a summary
+MAX_GAP = 8  # most unchanged words that marks may run over
 REWRITTEN = 0.5  # below this similarity a list of edits no longer helps
 
 _YEAR_IN_ID = re.compile(r"@\d{4}")
@@ -63,6 +65,37 @@ def edits(old: list[str], new: list[str]) -> list[tuple[int, int, int, int]]:
         else:
             out.append((i1, i2, j1, j2))
     return [e for e in out if any(map(_key, old[e[0] : e[1]] + new[e[2] : e[3]]))]
+
+
+def _readable(found: list[tuple[int, int, int, int]]) -> list[tuple[int, int, int, int]]:
+    """Join edits when fewer words stay the same between them than change on either side. In a
+    rewritten passage those few words match by chance, and only cut it to pieces."""
+    out = found[:1]
+    for i1, i2, j1, j2 in found[1:]:
+        p1, p2, q1, q2 = out[-1]
+        if i1 - p2 <= min(MAX_GAP, max(p2 - p1, q2 - q1), max(i2 - i1, j2 - j1)):
+            out[-1] = (p1, i2, q1, j2)
+        else:
+            out.append((i1, i2, j1, j2))
+    return out
+
+
+def mark_edits(before: Chunk, old_text: str, after: Chunk, new_text: str) -> list[Edit]:
+    """The edits that turn the old version's whole text into the new one's, placed in the new."""
+    old, new = list(re.finditer(r"\S+", old_text)), new_text.split()
+    old_rule, new_rule = rule_words(before, old_text), rule_words(after, new_text)
+    old, new_lead = old[len(old) - len(old_rule) :], len(new) - len(new_rule)
+    ends = [0, *accumulate(len(word) for word in new)]
+    out = []
+    for i1, i2, j1, j2 in _readable(edits(old_rule, new_rule)):
+        removed = old_text[old[i1].start() : old[i2 - 1].end()] if i2 > i1 else ""
+        added = "".join(new[new_lead + j1 : new_lead + j2])
+        length = len(added)
+        # "305km," becomes "290km,": the comma stays
+        while removed and length and removed[-1] == added[length - 1] in ".,;:":
+            removed, length = removed[:-1], length - 1
+        out.append(Edit(at=ends[new_lead + j1], added=length, removed=removed))
+    return out
 
 
 def _quote(words: list[str]) -> str:

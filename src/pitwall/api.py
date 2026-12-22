@@ -2,7 +2,8 @@
 
 - `GET /` (simple web page), `GET /health`
 - `POST /ask` (one JSON answer) and `POST /ask/stream` (progress events, then the answer)
-- `GET /regulations...`: documents, contents, entries and search for the regulations browser
+- `GET /shared/{token}`: the answer carried by a share link
+- `GET /regulations...`: documents, contents, entries, changes and search for the browser
 """
 
 import asyncio
@@ -15,6 +16,7 @@ from pathlib import Path
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi import Path as PathParam
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -25,8 +27,17 @@ from pitwall.answer import Answerer, AskRequest, AskResponse, Turn
 from pitwall.answer.generator import is_quota_error
 from pitwall.config import Settings, get_settings
 from pitwall.ingest.chunker import without_table_marks
-from pitwall.library import Contents, Document, Entry, EntrySummary, Library, entry_id
+from pitwall.library import (
+    ChangedEntry,
+    Contents,
+    Document,
+    Entry,
+    EntrySummary,
+    Library,
+    entry_id,
+)
 from pitwall.limits import AnswerCache, RateLimiter
+from pitwall.share import MAX_TOKEN_CHARS, SharedAnswer, make_token, read_token
 from pitwall.tracing import Tracer, make_tracer
 
 logger = logging.getLogger("pitwall.api")
@@ -223,6 +234,8 @@ def _answer(
     answerer: Answerer, question: str, history: Sequence[Turn], on_event=None
 ) -> AskResponse:
     response = answerer.ask(question, history, on_event=on_event)
+    if secret := get_settings().share_secret:
+        response.share = make_token(response, secret.get_secret_value())
     if not history:
         get_cache().put(response)
     return response
@@ -303,6 +316,26 @@ async def ask_stream(
     )
 
 
+@app.get(
+    "/shared/{token}",
+    response_model=SharedAnswer,
+    responses={404: {"description": "Not a link PitWall made"}},
+)
+def shared(
+    token: Annotated[str, PathParam(max_length=MAX_TOKEN_CHARS)],
+    response: Response,
+    library: Annotated[Library, Depends(get_library)],
+) -> SharedAnswer:
+    """The answer carried by a share link (`share` in the answer). Nothing is looked up: the
+    link holds the answer, and its signature proves PitWall wrote it."""
+    secret = get_settings().share_secret
+    answer = secret and read_token(token, secret.get_secret_value(), library.parts)
+    if not answer:
+        raise HTTPException(status_code=404, detail="This isn't a link PitWall made.")
+    response.headers["Cache-Control"] = BROWSE_CACHE
+    return answer
+
+
 # --- regulations browser --------------------------------------------------------------
 
 
@@ -313,6 +346,15 @@ def regulations(
     """The indexed regulation documents."""
     response.headers["Cache-Control"] = BROWSE_CACHE
     return library.documents()
+
+
+@app.get("/regulations/changes", response_model=list[ChangedEntry])
+def changes(
+    response: Response, library: Annotated[Library, Depends(get_library)]
+) -> list[ChangedEntry]:
+    """Every approved change for a later season, with the exact edits."""
+    response.headers["Cache-Control"] = BROWSE_CACHE
+    return library.changes()
 
 
 def snippet(text: str, chars: int = 220) -> str:

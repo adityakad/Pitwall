@@ -3,6 +3,7 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
+from fakes import CORPUS
 from pitwall import __version__, api
 from pitwall.answer import Answerer
 from pitwall.config import Settings
@@ -369,3 +370,49 @@ def test_render_cors_regex_allows_the_vercel_project_only():
         "https://pitwall.vercel.app:8443",
     ):
         assert not allowed(origin), origin
+
+
+# --- share links and approved changes ---------------------------------------------------
+
+
+@pytest.fixture
+def share_secret(monkeypatch):
+    settings = Settings(_env_file=None, share_secret="secret")
+    monkeypatch.setattr(api, "get_settings", lambda: settings)
+
+
+def ask_for_share(with_answerer) -> str | None:
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    with_answerer(Answerer(StubRetriever(["sporting:B1.7.1"]), gen))
+    return client.post("/ask", json={"question": "How many drivers?"}).json()["share"]
+
+
+def test_answer_can_be_opened_from_its_share_link(share_secret, with_answerer):
+    token = ask_for_share(with_answerer)
+    api.app.dependency_overrides[api.get_library] = lambda: Library(CORPUS)
+    response = client.get(f"/shared/{token}")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["question"] == "How many drivers?"
+    assert body["citations"][0]["quote"] == DRIVERS_QUOTE
+    assert body["outdated"] is False
+
+
+def test_altered_share_link_is_404(share_secret, with_answerer):
+    token = ask_for_share(with_answerer)
+    api.app.dependency_overrides[api.get_library] = lambda: Library(CORPUS)
+    assert client.get(f"/shared/A{token}").status_code == 404
+    assert client.get("/shared/nonsense").status_code == 404
+
+
+def test_without_a_secret_nothing_can_be_shared(monkeypatch, with_answerer):
+    monkeypatch.setattr(api, "get_settings", lambda: Settings(_env_file=None))
+    assert ask_for_share(with_answerer) is None
+    api.app.dependency_overrides[api.get_library] = lambda: Library(CORPUS)
+    assert client.get("/shared/anything").status_code == 404
+
+
+def test_changes_endpoint(with_library):
+    response = client.get("/regulations/changes")
+    assert response.status_code == 200
+    assert "max-age" in response.headers["cache-control"]

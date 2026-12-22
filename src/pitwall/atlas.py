@@ -1,27 +1,33 @@
-"""Build `web/public/atlas.json`: every regulation entry as a point in 3D, for the web app's scene.
+"""Build two files for the web app from the embeddings the vector search uses:
+
+- `web/public/atlas.json`: every regulation entry as a point in 3D, for the scene
+- `web/data/related.json`: for every entry, the rules closest to it in meaning
 
     make atlas      (after `make ingest index`)
 
-Positions are a 3D t-SNE of the embeddings the vector search uses, so entries that mean similar
-things sit together. `lines` is how many lines of text an entry has: the scene draws one point
-per line. The file holds ids, titles and numbers, no regulation text, and is committed, because
-the web app is built without the PDFs or the index. It records the sha256 of the PDFs it came
-from; a test fails when `data/sources.json` moves on without it.
+Positions are a 3D t-SNE of the embeddings, so entries that mean similar things sit together.
+`lines` is how many lines of text an entry has: the scene draws one point per line. The files
+hold ids, titles and numbers, no regulation text, and are committed, because the web app is built
+without the PDFs or the index. They record the sha256 of the PDFs they came from; a test fails
+when `data/sources.json` moves on without them.
 
 scikit-learn is only needed here, so `make atlas` brings it in for this one command.
 """
 
 import json
 from collections.abc import Mapping, Sequence
+from itertools import islice
 from pathlib import Path
 
 import numpy as np
 
 from pitwall.ingest.chunker import is_table_rule, join_parts
 from pitwall.ingest.models import Chunk
-from pitwall.library import entry_id
+from pitwall.library import entry_id, family
 
 ATLAS_PATH = Path("web/public/atlas.json")
+RELATED_PATH = Path("web/data/related.json")
+RELATED = 5  # rules listed as closest in meaning
 
 
 def source_hashes(sources_path: Path) -> dict[str, str]:
@@ -55,17 +61,62 @@ def project(vectors: np.ndarray) -> np.ndarray:
     return normalise(tsne.fit_transform(vectors))
 
 
+def section_of(eid: str) -> str:
+    """'sporting:B5.2.2' -> 'sporting:B5.2'. A definition is a section of its own: its
+    neighbours in the appendix are only there by alphabet."""
+    document, _, article = eid.partition(":")
+    return f"{document}:{'.'.join(article.split('.')[:2])}"
+
+
+def mean_vectors(
+    groups: Mapping[str, list[Chunk]], vectors: Mapping[str, Sequence[float]]
+) -> np.ndarray:
+    """One vector per entry: long articles are stored in several parts."""
+    return np.array([np.mean([vectors[c.chunk_id] for c in g], axis=0) for g in groups.values()])
+
+
+def by_entry(chunks: Sequence[Chunk]) -> dict[str, list[Chunk]]:
+    groups: dict[str, list[Chunk]] = {}
+    for chunk in chunks:
+        groups.setdefault(entry_id(chunk), []).append(chunk)
+    return groups
+
+
+def related(
+    chunks: Sequence[Chunk],
+    vectors: Mapping[str, Sequence[float]],
+    sources: Mapping[str, str],
+) -> dict:
+    """For each entry, in the atlas's order, the positions of the current rules closest to it.
+    Rules of its own section are left out: a reader is already among them."""
+    groups = by_entry(chunks)
+    means = mean_vectors(groups, vectors)
+    means = means - means.mean(axis=0)  # what all rules share says nothing about any of them
+    means = means / np.maximum(np.linalg.norm(means, axis=1, keepdims=True), 1e-9)
+    ids = list(groups)
+    current = [group[0].applies_from is None for group in groups.values()]
+    closest = []
+    for i, eid in enumerate(ids):
+        order = np.argsort(-(means @ means[i]), kind="stable")
+        fits = (
+            int(j)
+            for j in order
+            if current[j]
+            and family(ids[j]) != family(eid)
+            and section_of(family(ids[j])) != section_of(family(eid))
+        )
+        closest.append(list(islice(fits, RELATED)))
+    return {"sources": dict(sources), "related": closest}
+
+
 def build(
     chunks: Sequence[Chunk],
     vectors: Mapping[str, Sequence[float]],
     sources: Mapping[str, str],
     project=project,
 ) -> dict:
-    groups: dict[str, list[Chunk]] = {}
-    for chunk in chunks:
-        groups.setdefault(entry_id(chunk), []).append(chunk)
-    means = np.array([np.mean([vectors[c.chunk_id] for c in g], axis=0) for g in groups.values()])
-    positions = project(means)
+    groups = by_entry(chunks)
+    positions = project(mean_vectors(groups, vectors))
 
     chapters: dict[tuple[str, str], int] = {}
     entries = []
@@ -75,6 +126,11 @@ def build(
         lines = count_lines(join_parts([c.text for c in group]))
         entries.append([eid, first.title or "", chapter, lines, *(round(float(v), 3) for v in xyz)])
     return {"sources": dict(sources), "chapters": [list(c) for c in chapters], "entries": entries}
+
+
+def write(path: Path, content: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(content, ensure_ascii=False, separators=(",", ":")) + "\n")
 
 
 def main() -> None:
@@ -93,15 +149,17 @@ def main() -> None:
     )
     # list items have vectors of their own; an entry's place comes from its whole text
     vectors = {p.payload["chunk_id"]: p.vector for p in points if "item" not in p.payload}
-    by_entry = {}
+    first_vectors = {}
     for chunk in chunks:
         if chunk.chunk_id in vectors:
-            by_entry.setdefault(entry_id(chunk), vectors[chunk.chunk_id])
+            first_vectors.setdefault(entry_id(chunk), vectors[chunk.chunk_id])
     for chunk in chunks:  # a restored rule isn't indexed twice: it sits where its twin does
         if chunk.same_as:
-            vectors.setdefault(chunk.chunk_id, by_entry[chunk.same_as])
-    atlas = build(chunks, vectors, source_hashes(settings.sources_path))
-    ATLAS_PATH.write_text(json.dumps(atlas, ensure_ascii=False, separators=(",", ":")) + "\n")
+            vectors.setdefault(chunk.chunk_id, first_vectors[chunk.same_as])
+    sources = source_hashes(settings.sources_path)
+    atlas = build(chunks, vectors, sources)
+    write(ATLAS_PATH, atlas)
+    write(RELATED_PATH, related(chunks, vectors, sources))
     total = sum(e[3] for e in atlas["entries"])
     print(f"{ATLAS_PATH}: {len(atlas['entries'])} entries, {total} lines")
 

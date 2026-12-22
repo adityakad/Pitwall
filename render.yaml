@@ -13,6 +13,8 @@ services:
     envVars:
       - key: GEMINI_API_KEY
         sync: false
+      - key: SHARE_SECRET  # signs links to an answer; Render makes it once and keeps it
+        generateValue: true
       - key: LANGFUSE_PUBLIC_KEY  # optional: leave empty to turn tracing off
         sync: false
       - key: LANGFUSE_SECRET_KEY

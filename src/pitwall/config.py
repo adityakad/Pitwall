@@ -71,6 +71,10 @@ class Settings(BaseSettings):
     # old links to the API host land on the full app. Unset: / serves the simple page.
     web_app_url: str | None = None
 
+    # Signs links to an answer (pitwall.share). Any long random text; changing it breaks links
+    # already shared. Unset: answers can't be shared.
+    share_secret: SecretStr | None = None
+
     # Cost estimate (USD per 1M tokens, input and output), merged over pitwall.pricing's
     # table. JSON in the env var: MODEL_PRICES='{"gemini-3.5-flash-lite": [0.30, 2.50]}'.
     model_prices: dict[str, tuple[float, float]] = {}

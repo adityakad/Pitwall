@@ -32,7 +32,7 @@ ingest: ## Parse data/raw/*.pdf into data/processed/chunks.jsonl
 index: ## Embed chunks into Qdrant (embedded on disk unless QDRANT_URL is set)
 	uv run python -m pitwall.retrieval index
 
-atlas: ## Rebuild the web app's 3D map of the rulebook (web/public/atlas.json) from the index
+atlas: ## Rebuild the web app's map of the rulebook and its closest rules from the index
 	uv run --with scikit-learn python -m pitwall.atlas
 
 search: ## Compare retrieval setups: make search Q="your question"

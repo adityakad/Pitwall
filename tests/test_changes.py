@@ -1,7 +1,7 @@
 """Approved changes, worked out by comparing the texts of an article's versions."""
 
 from fakes import make_chunk
-from pitwall.ingest.changes import mark_changes
+from pitwall.ingest.changes import mark_changes, mark_edits
 
 
 def article(text: str, year: int | None = None, part: int = 0, article_id: str = "B2.5.2"):
@@ -90,3 +90,50 @@ def test_rewritten_article_is_not_described_word_by_word():
 def test_articles_without_future_versions_are_untouched():
     [chunk] = mark_changes([article("A rule.")])
     assert (chunk.changes, chunk.applies_until, chunk.same_as) == ([], None, None)
+
+
+def test_edits_point_into_the_new_text_whatever_its_line_breaks():
+    old = article("B2.5.2 The Race\nis 305km long in total. It ends then.")
+    new = article("B2.5.2 The\nRace is 290km\nlong in total.", 2027)
+    edits = mark_edits(old, old.text, new, new.text)
+    letters = "".join(new.text.split())
+    assert [(letters[e.at : e.at + e.added], e.removed) for e in edits] == [
+        ("290km", "305km"),
+        ("", "It ends then."),
+    ]
+    assert edits[1].at == len(letters)  # removed from the end
+
+
+def test_edits_keep_shared_punctuation_and_the_line_breaks_of_what_is_gone():
+    old = article(
+        "It is 305km in as many laps, plus:\na. One (1) lap.\nb. Two laps.\nThe rest stays."
+    )
+    new = article("It is 290km in as many laps, plus:\nThe rest stays.", 2027)
+    edits = mark_edits(old, old.text, new, new.text)
+    assert [e.removed for e in edits] == ["305km", "a. One (1) lap.\nb. Two laps."]
+    assert edits[0].added == len("290km")
+
+    old, new = article("Tests of three (3) days."), article("Tests of four (4) days.", 2027)
+    [edit] = mark_edits(old, old.text, new, new.text)
+    assert edit.removed == "three (3)"  # brackets stay whole
+
+
+def test_words_that_match_by_chance_do_not_cut_a_rewritten_passage():
+    old = article("Start. Any such day is chosen by the new driver and then the team. End.")
+    new = article("Start. Cars must comply with rules set by the FIA before testing. End.", 2027)
+    [edit] = mark_edits(old, old.text, new, new.text)
+    assert edit.removed == "Any such day is chosen by the new driver and then the team"
+
+
+def test_edits_leave_out_the_article_number_and_heading():
+    old = article("B2.5.2 A rule.")
+    old.title = "Race Distance"
+    new = article("B2.5.2 Race Distance A new rule.", 2027)
+    new.title = "Race Distance"
+    [edit] = mark_edits(old, old.text, new, new.text)
+    assert (edit.at, edit.added, edit.removed) == (len("B2.5.2RaceDistanceA"), len("new"), "")
+
+
+def test_same_rule_has_no_edits():
+    old, new = article("The rule, as is."), article("The rule as\nis", 2027)
+    assert mark_edits(old, old.text, new, new.text) == []

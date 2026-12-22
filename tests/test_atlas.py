@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 
 from fakes import make_chunk
-from pitwall.atlas import build, count_lines, normalise, source_hashes
+from pitwall.atlas import RELATED, build, count_lines, normalise, related, source_hashes
 
 ROOT = Path(__file__).parents[1]
 
@@ -56,3 +56,31 @@ def test_committed_atlas_matches_the_pinned_documents():
     assert len(ids) == len(set(ids)) > 1000
     assert {"sporting:B5.2.2", "sporting:B5.2.2@2027", "technical:C2.3.3"} <= set(ids)
     assert all(len(e) == 7 and e[2] < len(atlas["chapters"]) for e in atlas["entries"])
+
+
+def test_related_rules_come_from_elsewhere_and_are_in_force():
+    chunks = [
+        make_chunk("B1.1.1", "asked about"),
+        make_chunk("B1.1.2", "same section"),
+        make_chunk("B2.1.1", "close"),
+        make_chunk("B2.1.1", "next year's", chunk_id="sporting:B2.1.1@2027", applies_from=2027),
+        make_chunk("B3.1.1", "opposite"),
+        make_chunk("B4.1.1", "less close"),
+    ]
+    points = [(1, 0), (1, 0.01), (1, 0.1), (1, 0.05), (-3, -1), (1, 0.8)]
+    vectors = {c.chunk_id: p for c, p in zip(chunks, points, strict=True)}
+    found = related(chunks, vectors, {"sporting": "abc"})
+    assert found["sources"] == {"sporting": "abc"}
+    assert found["related"][0] == [2, 5, 4]  # closest first
+    assert found["related"][3] == [1, 0, 5, 4]  # not its own current version
+
+
+def test_committed_related_rules_match_the_atlas():
+    """Written with the atlas, and pointing into it."""
+    atlas = json.loads((ROOT / "web/public/atlas.json").read_text())
+    found = json.loads((ROOT / "web/data/related.json").read_text())
+    assert found["sources"] == atlas["sources"]
+    assert len(found["related"]) == len(atlas["entries"])
+    for i, closest in enumerate(found["related"]):
+        assert len(closest) == RELATED and i not in closest
+        assert max(closest) < len(atlas["entries"])

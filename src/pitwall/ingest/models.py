@@ -31,6 +31,15 @@ class Change(BaseModel):
     summary: str = Field(default="", description="The edits, in the regulations' own words.")
 
 
+class Edit(BaseModel):
+    """One place where a text differs from the version before it. Positions count the text's
+    characters without whitespace, so they hold however the text is wrapped or laid out."""
+
+    at: int = Field(description="Characters of the text before the edit.")
+    added: int = Field(description="How many characters from there on are new.")
+    removed: str = Field(default="", description="What the earlier version said here.")
+
+
 class Chunk(BaseModel):
     """One retrievable, citable unit of regulation text."""
 

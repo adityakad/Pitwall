@@ -97,6 +97,10 @@ class AskResponse(BaseModel):
     )
     trace_id: str | None = Field(default=None, description="Langfuse trace id, when tracing.")
     cached: bool = Field(default=False, description="Served from the answer cache (no LLM call).")
+    share: str | None = Field(
+        default=None,
+        description="Signed copy of the answer for a link: GET /shared/{share} opens it.",
+    )
 
 
 # --- what the LLM must return (JSON schema enforced by the API) -------------------
