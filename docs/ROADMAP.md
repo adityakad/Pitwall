@@ -5,8 +5,8 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 | Phase | What changes | Status |
 |---|---|---|
 | 1. The living rulebook | A new interface: the rules as a car you can explore, and as a map | Done |
-| 2. Answers you can trust | No false "from 2027" claims, everyday words understood, tables read properly | Next |
-| 3. Explore the rules | Compare years word by word, jump to any article, share an answer | |
+| 2. Answers you can trust | No false "from 2027" claims, everyday words understood, tables read properly | Done |
+| 3. Explore the rules | Compare years word by word, jump to any article, share an answer | Next |
 | 4. Fast and always up | Instant example answers, no quota surprises, tracing on | |
 | 5. Show the work | Public eval results and a look inside each answer | |
 
@@ -16,7 +16,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 **Changed**
 
-- The 13,031 lines of the regulations are 13,031 points of light. Technical rules form a car, each on the part it governs; sporting rules form the grid under it, spaced as Art. B5.1.2 says.
+- Every line of the regulations is a point of light, 10,984 of them. Technical rules form a car, each on the part it governs; sporting rules form the grid under it, spaced as Art. B5.1.2 says.
 - Pick a part to see how many rules it has, read them, or ask a question about it.
 - Asking a question takes the car apart into a map of the rulebook, where articles about similar things sit together. What the search found lights up, then what the answer cites.
 - Progress is a set of start lights. One card per article holds all its quotes, each marked as checked.
@@ -27,20 +27,26 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 **Found**
 
-- **False changes.** Three of the 18 approved future versions are word for word the current rule (B5.14.2 for 2027, B2.5.2 and B5.2.2 for 2028), but the prompt always asks for a "From 2027…" sentence. The live app said overtaking under a red flag "changes to the exact same rule text", and "From 2027 this changes to …" for the sprint pit exit time. Three of the eval's faithfulness misses (s014, s034, s056) come from this.
+- **False changes.** Two of the approved future versions are word for word the current rule (B2.5.2 and B5.2.2 for 2028), and most others change one sentence of a long article, but the prompt always asks for a "From 2027…" sentence. The live app said overtaking under a red flag "changes to the exact same rule text", and "From 2027 this changes to …" for the sprint pit exit time. Three of the eval's faithfulness misses (s014, s034, s056) come from this.
 - **Page furniture.** Ten chunks contain text from a page's header or footer ("Issue 09 … ©2026 Fédération…").
 - **Everyday words miss.** "How much does the car weigh?" is refused, although Art. C4.1 sets the minimum mass. "How many engines can a driver use in a season?" is refused too: the article says "Championship".
 - **Tables are flattened.** The tyre allocation reads "Hard Specification 2 2 2", so the model has to guess which column is which.
 
-**Change**
+**Also found on the way**
 
-1. Strip page furniture when parsing, and test for it on the real PDFs.
-2. Compare each future version with the current rule in code. Give the model the actual difference, or nothing if there is none.
-3. Bridge everyday words to the rulebook's words (weigh and mass, season and Championship, engine and power unit) when searching, measured against query rewriting.
-4. Keep table rows with their column headings.
-5. Add about 25 questions in everyday language to the eval set, written before the fixes.
+- **Deleted rules were being quoted.** The FIA publishes with its edits showing, and text extraction ignored the line through a deleted rule. PitWall explained a "Rain Hazard" procedure that no longer exists.
+- **Limits without their exceptions.** "How many pu's can a driver take in 2026?" gave the extra unit allowed this year but not the limits it adds to, and two rewordings were refused.
 
-**Done when:** no answer claims a change that isn't there, hit@5 on the new questions is at least 90%, and the existing scores don't drop.
+**Changed**
+
+- Struck-through text, headers and footers are left out, read from how each page is drawn and tagged. Tests run on the real PDFs, in CI too.
+- Each later version is compared with the current rule in code. The model gets the exact difference, "2027 only" changes are understood, and a claimed change that nothing cited backs is taken out of the answer. Article pages show the same differences.
+- A glossary adds the rulebook's words to a question before searching. It beat an LLM rewrite of the question, at no cost.
+- Each item of a list and each row of a table can be found on its own. Tables keep their row and column names, in answers and on article pages.
+- Articles that add to a limit, or limit it further, are read together with it.
+- 35 questions in everyday language, written before the fixes.
+
+**Done when:** no answer claims a change that isn't there (0 of 134), hit@5 on the new questions is at least 90% (30 of 31), and the existing scores don't drop (hit@5 80 to 84 of 85, citation accuracy 92.9% to 96.5%).
 
 ## Phase 3: explore the rules
 
