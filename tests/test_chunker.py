@@ -389,6 +389,14 @@ def test_a_short_rule_is_not_taken_for_a_heading():
     )
 
 
+def test_the_first_line_of_a_sentence_is_not_its_title():
+    [chunk] = chunks_of(
+        "ARTICLE B2: ORG\nB2.4 Numbers\nB2.4.1 A driver forfeits their number if they confirm\n"
+        "that they wish to in writing.\n"
+    )
+    assert chunk.title == "Numbers"
+
+
 def test_a_quoted_word_at_the_start_of_a_line_does_not_end_a_definition():
     chunks = by_id(
         chunks_of(

@@ -58,7 +58,7 @@ _LATER_YEARS = re.compile(r"(?:SUBSEQUENT|FUTURE) YEARS", re.IGNORECASE)
 _PART_LINE = re.compile(r"^PART [A-Z]+:\s*.+$")
 # Not “PU-CE” in Table 1 ...": a wrapped line of the definition above it.
 _DEFINITION_LINE = re.compile(r"^[“\"](?P<term>[^”\"]{1,80})[”\"](?! in )")
-_NOT_A_TITLE = re.compile(r"\b(?:must|shall|may|will)\b|^The following\b|[.:;,-]$")
+_NOT_A_TITLE = re.compile(r"\b(?:must|shall|may|will|if|is)\b|^The following\b|[.:;,-]$")
 _TOC_TAIL = re.compile(r"\s\d{1,3}$")  # contents entries end with a page number
 _TABLE_CELLS = {"Yes", "No", "N/A", "-", "X"}
 
