@@ -8,32 +8,30 @@ Ask a question about the FIA Formula 1 Sporting or Technical Regulations and get
 |---|---|
 | Live demo | **[pitwall-web-one.vercel.app](https://pitwall-web-one.vercel.app)**: chat with follow-ups, the [regulations browser](https://pitwall-web-one.vercel.app/regulations), and [what changes in 2027 and 2028](https://pitwall-web-one.vercel.app/regulations/changes), word by word. The API is on Render's free plan, so the first question after 15 idle minutes waits for a cold start |
 | API docs | [pitwall-r64n.onrender.com/docs](https://pitwall-r64n.onrender.com/docs) (`POST /ask`, `POST /ask/stream`, `GET /regulations/…`, `GET /health`) |
-| Eval results | [`evals/results.md`](evals/results.md): 97% hit@5, 96% citation accuracy, 98% faithfulness, 100% refusal accuracy and no false rule changes on the deployed setup |
+| Eval results | [Live page](https://pitwall-web-one.vercel.app/evals), and in detail in [`evals/results.md`](evals/results.md): 97% hit@5, 96% citation accuracy, 98% faithfulness, 100% refusal accuracy and no false rule changes on the deployed setup |
 
-![The opening page: a 3D open-wheel car drawn in points of light, one for each line of the regulations. Its engine is highlighted, with a card saying "Power unit, 1,503 lines of rules" and a question to ask](docs/screenshot.png)
+![PitWall in 15 seconds: points of light, one for each line of the regulations, form a Formula 1 car. A question is typed; the car dissolves into a map of the rules, with the cited articles in purple beside the answer and its checked quote. "How this was answered" shows where each search ranked every article. Last, the evals page: right 128 times out of 134](docs/demo.webp)
 
 ![The page of Art. B2.5.3 as it reads from 2027: tabs for the seasons, the words that go struck through and the new ones highlighted, and beside it the rule's place on the map with the rules closest in meaning](docs/screenshot-article.png)
 
-![An answer: on the left the question, the answer and its quoted article marked "Checked word for word"; on the right the same rules as a map, with the articles that were read labelled and the cited one in purple](docs/screenshot-answer.png)
-
 **What to look at**
 
+- **[The evals page](https://pitwall-web-one.vercel.app/evals)** shows how often it is right: 135 questions with known answers, 35 of them worded the way people ask, each with what PitWall said and why it was marked wrong. It also explains [what the numbers decided](https://pitwall-web-one.vercel.app/evals#decisions), such as hybrid search without a reranker.
+- **Every answer explains itself.** Open "How this was answered" under one to see where each search ranked every article, what the model read, the tokens, the time and the cost ([an example](https://pitwall-web-one.vercel.app/answer/halo)).
 - **Every citation is checked against the source.** The model must quote the passage it cites; quotes that aren't in that passage are dropped, and an answer with no verified quote becomes a refusal ([`answer/verify.py`](src/pitwall/answer/verify.py)).
-- **The search is visible.** Every point in the [web app](#web-app)'s 3D scene is one line of the regulations. Asking a question turns the car into a map drawn from the app's own embeddings, where you can see what the search found and what the answer cites.
+- **The search is visible.** Asking a question turns the car into a map drawn from the app's own embeddings, where you can see what the search found and what the answer cites ([web app](#web-app)).
 - **It reads the documents properly.** The FIA publishes with deleted rules still on the page, struck through. PitWall reads how each page is drawn, so a deleted rule is never quoted, and tables keep their row and column names ([Ingestion](#ingestion)).
 - **It doesn't invent rule changes.** What changes in 2027 and 2028 is worked out in code by comparing the texts, and a claim nothing backs is taken out of the answer ([Rules for later years](#rules-for-later-years)). [One page](https://pitwall-web-one.vercel.app/regulations/changes) lists all 17 approved changes with the exact words that come and go.
 - **An answer is a link.** Share one and the link itself carries it: nothing is stored, and a signature proves PitWall wrote it ([Shared answers](#shared-answers)).
 - **Suggested questions answer at once.** The free host sleeps when nobody visits, so the 20 questions the page suggests are answered ahead of time by the same pipeline and shipped with the web app ([Prepared answers](#prepared-answers)).
-- **A 135-question eval set**, 35 of them worded the way people ask rather than the way the rulebook writes, scored on retrieval, citations, faithfulness (LLM judge), refusals and false changes ([Evals](#evals)).
 - **CI runs the evals.** Every relevant push answers a 25-question subset with live Gemini calls and fails below a threshold in [`evals/thresholds.json`](evals/thresholds.json) ([CI](#ci)).
 - **Tracing and cost per request.** Each request is a Langfuse trace with per-stage spans, token counts and an estimated cost ([Observability](#observability)).
-- **Decisions backed by numbers.** The deployed setup is `hybrid`, not the reranker, because the evals showed no quality gain and the reranker doesn't fit in 512 MB ([Retrieval](#retrieval)).
 
 What comes next, and the audit behind it: [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Contents
 
-[Architecture](#architecture) · [How an answer is made](#how-an-answer-is-made) · [Evals](#evals) · [Observability](#observability) · [Run locally](#run-locally) · [CI](#ci) · [Deploy](#deploy) · [Configuration](#configuration) · [Project layout](#project-layout) · [Known limits](#known-limits)
+[Architecture](#architecture) · [How an answer is made](#how-an-answer-is-made) · [Evals](#evals) · [Observability](#observability) · [Run locally](#run-locally) · [CI](#ci) · [Deploy](#deploy) · [Configuration](#configuration) · [Project layout](#project-layout) · [Known limits](#known-limits) · [Licence](#licence)
 
 ## Architecture
 
@@ -162,6 +160,11 @@ A real response (`hybrid`, answered by the second model), abridged:
   ],
   "dropped_claims": [],
   "dropped_quotes": [],
+  "read": [
+    {"article_id": "B8.2.2", "title": "Power Unit Limitations & Usage", "ranks": {"bm25": 34, "vector": 2, "rrf": 2}, "added": null},
+    {"article_id": "B8.2.3", "title": "Power Unit Limitations & Usage", "ranks": {}, "added": "related"}
+  ],
+  "search_terms": ["Championship", "MGU-K"],
   "retrieval_setup": "hybrid",
   "usage": {"model": "gemini-3.1-flash-lite", "input_tokens": 3889, "output_tokens": 290, "cost_usd": 0.001407},
   "latency_ms": 2403.9,
@@ -275,6 +278,12 @@ The deployed setup (`hybrid`; answers: `gemini-3.5-flash-lite`, judge: `gemini-3
 
 [`evals/results.md`](evals/results.md) lists every miss, with what was retrieved and cited.
 
+**On the web app.** [`/evals`](https://pitwall-web-one.vercel.app/evals) shows the last full run question by question, the runs before it, and the decisions they led to. It reads one committed file, [`web/data/evals.json`](web/data/evals.json). After a full eval, this adds the run to it and to [`evals/history.json`](evals/history.json), without any LLM call:
+
+```bash
+make eval-publish NAME="Shorter prompt" CHANGED="The instructions lost a third of their length."
+```
+
 **Search alone, final version** (hit@5, no LLM calls):
 
 | Setup | Rulebook's words | Everyday words | All 116 | MRR@5 |
@@ -379,6 +388,10 @@ It's a conversation: follow-ups are sent with the earlier turns, and the page sh
 - **How it's built:** [`pitwall/atlas.py`](src/pitwall/atlas.py) writes the map to [`web/public/atlas.json`](web/public/atlas.json) (25 KB compressed) with `make atlas`, and the rules closest to each one to [`web/data/related.json`](web/data/related.json); run it again after the documents change, as a test checks. The drawing is plain WebGL2 in [`web/lib/scene/`](web/lib/scene/), with no 3D library. It loads from the CDN, so it's alive while the API wakes.
 - **For everyone:** the parts are also a list of buttons, motion can be paused and follows the system's reduced-motion setting, and without WebGL the page works as before.
 
+**How this was answered**, under each answer, is drawn from the response itself: `read` holds each article the model was given, with its place in the keyword search, the vector search and the merged list, or why it was added (`related`, `other_year`); `search_terms` the rulebook's words added to the question; `timings_ms` and `usage` the rest. Pointing at an article lights it up on the map.
+
+**Link previews.** A shared answer's preview image is its question beside the map of the rules, with the articles it cites lit up. The home and evals pages have their own. They are drawn on request with Next's own image generator, using only fonts in this repository. When the API is asleep, a preview gets a general image after four seconds instead of nothing.
+
 **Jump anywhere** (Ctrl or Cmd + K, or the button in the top bar): type an article number ("B5.2.2", or just "5.2"), a topic, a defined term or a part of the car. It runs in the browser on the map's own data, so it's instant and works while the API is asleep. The last two rows search the full text, or hand the words to PitWall as a question.
 
 **Regulations browser** (`/regulations`): both rulebooks as web pages.
@@ -407,11 +420,13 @@ End-to-end tests (Playwright, [`web/e2e/`](web/e2e/)) build the app and drive it
 - an answer shared, opened from its link, and refused when the link is altered;
 - a table quoted as a table with its row marked, and what a later year changes, on the answer and the article page;
 - a suggested question answered within a second while the API doesn't reply, and its link;
+- how an answer was found, on a new answer and on a prepared one; the evals page, from what went wrong to any question; the preview image of each kind of link;
 - picking a part of the car, from the list and in the scene, and asking its question; the tour of the parts and pausing it; the page without WebGL;
 - every test fails on a JavaScript or console error.
 
 ```bash
 make web-e2e            # builds against the mock API on :8787, serves on :3100, runs the browser tests
+make web-demo           # records docs/demo.webp from a site running on :3100 (needs ffmpeg)
 ```
 
 ## CI
@@ -500,7 +515,7 @@ src/pitwall/
   ingest/          download (sha256-pinned), page layout, article chunker, approved changes compared
   retrieval/       glossary, BM25, vector (Qdrant), hybrid fusion + rerank, factory
   answer/          context, prompt, Gemini generator, follow-up rewrite, quote and change checks
-  evals/           dataset, runner, metrics, LLM judge, report, threshold check
+  evals/           dataset, runner, metrics, LLM judge, report, threshold check, data for the evals page
   static/          the original single-page UI (/ redirects to the web app when WEB_APP_URL is set)
   api.py           FastAPI app: /ask, /ask/stream, /regulations, /shared, /health
   library.py       regulations browser: documents, contents, entries, seasons, article lookup
@@ -512,14 +527,15 @@ src/pitwall/
   limits.py        rate limiter and answer cache for the demo
   tracing.py       Langfuse wrapper
   pricing.py       per-token prices and cost estimate
-web/               Next.js app: chat (/), regulations browser (/regulations), shared answers (/answer)
-  data/            suggested questions, their prepared answers, each rule's closest rules
+web/               Next.js app: chat (/), regulations browser (/regulations), evals (/evals), shared answers (/answer)
+  data/            suggested questions, their prepared answers, eval results, each rule's closest rules
   lib/scene/       the 3D scene: car geometry, points, camera and motion, WebGL renderer
-  e2e/             Playwright tests, mock API, live smoke test
+  lib/preview/     preview images for links
+  e2e/             Playwright tests, mock API, live smoke test, demo recorder
 tests/             unit tests (fakes for models and Gemini); integration tests marked
-evals/             questions.jsonl, thresholds.json, results.md
+evals/             questions.jsonl, thresholds.json, results.md, history.json
 data/sources.json  pinned regulation PDFs (URLs and sha256); PDFs and index not committed
-docs/              roadmap, screenshots of the app
+docs/              roadmap, recording and screenshot of the app
 Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 .github/workflows/ ci.yml, eval.yml, smoke.yml
 ```
@@ -560,3 +576,7 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 - **Cost figures are estimates.** The `gemini-3.5-flash-lite` price comes from third-party listings (Google's pricing page wasn't reachable when it was added), and prices change: check them against [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) and override with `MODEL_PRICES`. `output_tokens` includes any thinking tokens (`GEMINI_THINKING_BUDGET` caps them).
 - **A shared answer can't be taken back.** Anyone with the link can read the question and answer in it. Changing `SHARE_SECRET` stops all links at once, not one of them.
 - **With tracing on, questions and answers are stored in the Langfuse project**, without the visitor's address, and the web app says so. The request log never includes the question text.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). It doesn't cover the regulations, which belong to the FIA: the PDFs are downloaded from fia.com when the project is built, and answers quote short passages with their source. The Archivo font is under the [SIL Open Font License](web/app/fonts/OFL.txt). PitWall is not affiliated with the FIA or Formula 1.

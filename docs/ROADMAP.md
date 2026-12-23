@@ -8,7 +8,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 | 2. Answers you can trust | No false "from 2027" claims, everyday words understood, tables read properly | Done |
 | 3. Explore the rules | Compare years word by word, jump to any article, share an answer | Done |
 | 4. Fast and always up | Instant example answers, no quota surprises, tracing ready | Done, except the Langfuse keys |
-| 5. Show the work | Public eval results and a look inside each answer | Next |
+| 5. Show the work | Public eval results and a look inside each answer | Done |
 
 ## Phase 1: the living rulebook
 
@@ -86,14 +86,21 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 ## Phase 5: show the work
 
-**Found:** the evals are the strongest part of the project, and a visitor to the live app never sees them.
+**Found**
 
-**Change**
+- The evals are the strongest part of the project, and a visitor to the live app never saw them.
+- An answer said which articles it read, but not how they were found. Places in each search were thrown away after merging, and the scores shown for articles added later were copies of another article's.
+- A shared link had no picture. Its text came from the API, which can take most of a minute to wake, longer than a chat app waits for a preview.
 
-1. An evals page: the scores, every question with its result, and how they moved over time.
-2. "How this was answered" on each answer: what each search method found, scores, timings, tokens and cost.
-3. A preview image for shared links, a short screen recording in the README, and a licence.
-4. A write-up of the decisions: why hybrid search won, why the reranker was dropped, what the evals caught.
+**Changed**
+
+- [An evals page](https://pitwall-web-one.vercel.app/evals): the score, a bar for each of the 135 questions, what PitWall said to each and why it was marked wrong, the runs so far, and what they decided: hybrid search, no reranker, a word list instead of another AI call, the quote check, later seasons compared by code. It also says what the numbers don't show.
+- `make eval-publish` adds a finished run to the page. A test keeps the page, the history and the question set in step.
+- "How this was answered" under each answer: each article's place in the search by words, the search by meaning and the merged list, which articles were added and why, the rulebook's words added to the question, then tokens, time, cost and the quote check. Prepared answers have it too; making them again for it took no Gemini calls.
+- Each shared answer has its own preview image: the question, and the map of the rules with the cited articles lit up. When the API is asleep, a general one comes after four seconds.
+- The README opens with a 15-second film, recorded by a script (`make web-demo`), and the code has a licence (MIT).
+
+**Caught on the way:** the first version of the preview images sent any letter our fonts lack to an outside service, and failed without it. They now draw only what is in the repository.
 
 **Done when:** someone can judge the engineering without opening the code.
 
