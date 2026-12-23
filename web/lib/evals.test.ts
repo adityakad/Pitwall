@@ -11,9 +11,19 @@ it("puts every question in one group, and counts the same as the last run", () =
   const kinds = [last.rulebook, last.everyday, last.next_season];
   expect(outside[0]).toBe(kinds.reduce((n, scores) => n + (scores?.refused?.[0] ?? 0), 0));
   for (const g of all.filter((g) => g.key !== "outside")) {
-    const cited = g.questions.filter((q) => q.outcome === "right" || q.outcome === "doubtful").length;
-    expect([cited, tally(g.questions)[1]], g.name).toEqual(last[g.key as "rulebook" | "everyday" | "next_season"]!.cited);
+    const scores = last[g.key as "rulebook" | "everyday" | "next_season"]!;
+    const cited = g.questions.filter((q) => ["right", "doubtful", "incomplete"].includes(q.outcome)).length;
+    expect([cited, tally(g.questions)[1]], g.name).toEqual(scores.cited);
+    const [complete, checked] = scores.complete!;
+    expect(g.questions.filter((q) => q.left_out.length > 0), g.name).toHaveLength(checked - complete);
   }
+});
+
+it("doesn't count an answer as right when it leaves something out", () => {
+  const incomplete = evals.questions.filter((q) => q.outcome === "incomplete");
+  expect(incomplete.length).toBeGreaterThan(0);
+  expect(incomplete.every((q) => q.left_out.length > 0 && result(q) === "bad")).toBe(true);
+  expect(evals.questions.filter((q) => q.outcome === "right").every((q) => q.left_out.length === 0)).toBe(true);
 });
 
 it("leaves out the questions the model wasn't there for", () => {

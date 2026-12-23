@@ -24,8 +24,8 @@ export default function EvalsPage() {
         </h1>
         <p className="lede">
           PitWall is tested on {evals.questions.length} questions with known answers. An answer is right
-          when it cites the correct article, quotes it word for word, and says nothing its quotes
-          don&apos;t back. When the rules don&apos;t say, the right answer is to refuse.
+          when it cites the correct article, quotes it word for word, says nothing its quotes
+          don&apos;t back, and leaves out no exception that matters. When the rules don&apos;t say, the right answer is to refuse.
         </p>
         <EvalQuestions questions={evals.questions} />
         <p className="fine">
@@ -47,10 +47,11 @@ export default function EvalsPage() {
 
 /* --- how the scores moved -------------------------------------------------------------- */
 
-const COLUMNS: { key: "found" | "cited" | "faithful"; name: string }[] = [
+const COLUMNS: { key: "found" | "cited" | "faithful" | "complete"; name: string }[] = [
   { key: "found", name: "Rule found" },
   { key: "cited", name: "Rule cited" },
   { key: "faithful", name: "Fully backed" },
+  { key: "complete", name: "Nothing left out" },
 ];
 const WORDINGS: { key: "rulebook" | "everyday" | "next_season"; name: string }[] = [
   { key: "rulebook", name: "Rulebook's words" },
@@ -99,7 +100,7 @@ function Runs({ runs }: { runs: Run[] }) {
                   <tr key={w.key}>
                     <th scope="row">{w.name}</th>
                     {COLUMNS.map((c, ci) => (
-                      <Score key={c.key} count={scores[c.key]} best={best[wi][ci][i]} />
+                      <Score key={c.key} count={scores[c.key] ?? null} best={best[wi][ci][i]} />
                     ))}
                   </tr>
                 )
@@ -201,6 +202,19 @@ function Decisions() {
       </article>
 
       <article>
+        <h3>Citing the right rule isn&apos;t enough</h3>
+        <div>
+          <p>
+            Asked how many power units a driver may use in 2027, PitWall gave the limits and cited the right
+            article. It also said that only new manufacturers get one more of each part, when every driver
+            does. The test would have counted that as right. Now each question lists the facts its answer
+            must state, a model points to the words that state them, and code checks that those words are in
+            the answer. That took seven answers off the list of right ones.
+          </p>
+        </div>
+      </article>
+
+      <article>
         <h3>Next year&apos;s rules are compared by code</h3>
         <div>
           <p>
@@ -262,16 +276,17 @@ function Limits() {
         </li>
         <li>
           <strong>An AI model drafted the questions</strong> from the regulations. A person has since
-          reviewed {evals.unreviewed ? `all but the newest ${evals.unreviewed}` : "them all"}, and corrected the
-          expected answers of seven.
+          reviewed {evals.unreviewed ? `all but ${evals.unreviewed} new or changed ones` : "them all"}, and
+          corrected the expected answers of seven.
         </li>
         <li>
-          <strong>One judge.</strong> Whether an answer is fully backed is decided by a single model, different
-          from the one that answers. Nobody has checked yet how often it agrees with a person.
+          <strong>One judge.</strong> Whether an answer is fully backed, and whether it leaves something out, is
+          decided by a single model, different from the one that answers. Nobody has checked yet how often it agrees with a person.
         </li>
         <li>
-          <strong>Right isn&apos;t complete.</strong> An answer can cite the correct rule and still leave out
-          an exception in another.
+          <strong>Complete means a fixed list.</strong> An AI model wrote the facts each answer must state,
+          from the rules, and no person has checked those lists yet. An exception that isn&apos;t on the
+          list isn&apos;t missed.
         </li>
       </ul>
       <p>

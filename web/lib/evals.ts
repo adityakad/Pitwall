@@ -3,13 +3,22 @@
 
 import data from "@/data/evals.json";
 
-export type Outcome = "right" | "refused" | "missed" | "other_article" | "doubtful" | "invented" | "failed";
+export type Outcome =
+  | "right"
+  | "refused"
+  | "missed"
+  | "other_article"
+  | "doubtful"
+  | "incomplete"
+  | "invented"
+  | "failed";
 export type Count = [number, number]; // how many of how many
 
 export interface Scores {
   found: Count | null;
   cited: Count | null;
   faithful: Count | null;
+  complete?: Count | null; // states every fact it should: not checked in the first runs
   refused: Count | null;
   false_changes: number | null;
 }
@@ -35,6 +44,7 @@ export interface EvalQuestion {
   place: number | null;
   answer: string | null;
   judge: string | null;
+  left_out: string[]; // facts the answer should state and doesn't
 }
 
 export interface Evals {
@@ -58,6 +68,7 @@ export const OUTCOMES: Record<Outcome, string> = {
   missed: "Refused, but the rules say",
   other_article: "Cited another article",
   doubtful: "Not fully backed by its quotes",
+  incomplete: "Left something out",
   invented: "Answered, but the rules don't say",
   failed: "Not counted: the model was overloaded",
 };

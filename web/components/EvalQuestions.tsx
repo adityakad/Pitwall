@@ -132,6 +132,14 @@ function Asked({ q, open }: { q: EvalQuestion; open: boolean }) {
               <dd>{articleNames(q.cited)}</dd>
             </div>
           )}
+          {q.left_out.length > 0 && (
+            <div>
+              <dt>It didn&apos;t say</dt>
+              {q.left_out.map((fact) => (
+                <dd key={fact}>{fact}</dd>
+              ))}
+            </div>
+          )}
           {q.judge && (
             <div>
               <dt>The judge said</dt>

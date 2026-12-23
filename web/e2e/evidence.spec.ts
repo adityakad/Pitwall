@@ -35,6 +35,10 @@ test("the evals page starts with what went wrong, and opens any question", async
   await expect(asked.first()).toContainText("The rule is in");
   await expect(asked.first().getByRole("link", { name: "Ask PitWall this" })).toHaveAttribute("href", /^\/\?ask=/);
 
+  const incomplete = asked.filter({ hasText: "Left something out" }).first();
+  await incomplete.locator("summary").click();
+  await expect(incomplete).toContainText("It didn't say");
+
   await page.getByRole("button", { name: /^All/ }).click();
   await expect(asked).toHaveCount(await page.locator(".bars i").count());
 

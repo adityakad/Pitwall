@@ -17,6 +17,7 @@
     75,
     79
    ],
+   "complete": null,
    "refused": [
     15,
     15
@@ -42,6 +43,7 @@
     28
    ],
    "faithful": null,
+   "complete": null,
    "refused": [
     3,
     4
@@ -68,6 +70,7 @@
     82,
     83
    ],
+   "complete": null,
    "refused": [
     15,
     15
@@ -87,6 +90,7 @@
     28,
     29
    ],
+   "complete": null,
    "refused": [
     4,
     4
@@ -113,6 +117,7 @@
     83,
     85
    ],
+   "complete": null,
    "refused": [
     15,
     15
@@ -132,6 +137,7 @@
     30,
     30
    ],
+   "complete": null,
    "refused": [
     4,
     4
@@ -150,6 +156,82 @@
    "faithful": [
     13,
     13
+   ],
+   "complete": null,
+   "refused": [
+    2,
+    2
+   ],
+   "false_changes": 0
+  }
+ },
+ {
+  "date": "2026-12-23",
+  "commit": "5b7c8d2",
+  "name": "Marked more strictly",
+  "changed": "Almost the same answers, but one that leaves out a fact it should state is no longer right. One new question.",
+  "rulebook": {
+   "found": [
+    84,
+    85
+   ],
+   "cited": [
+    84,
+    85
+   ],
+   "faithful": [
+    83,
+    85
+   ],
+   "complete": [
+    79,
+    85
+   ],
+   "refused": [
+    15,
+    15
+   ],
+   "false_changes": 0
+  },
+  "everyday": {
+   "found": [
+    30,
+    31
+   ],
+   "cited": [
+    29,
+    31
+   ],
+   "faithful": [
+    30,
+    30
+   ],
+   "complete": [
+    28,
+    30
+   ],
+   "refused": [
+    4,
+    4
+   ],
+   "false_changes": 0
+  },
+  "next_season": {
+   "found": [
+    15,
+    15
+   ],
+   "cited": [
+    14,
+    15
+   ],
+   "faithful": [
+    14,
+    14
+   ],
+   "complete": [
+    13,
+    14
    ],
    "refused": [
     2,
