@@ -46,5 +46,9 @@ export async function preparedShare(slug: string): Promise<SharedAnswer | null> 
   const response = (await loadPrepared()).get(slug);
   if (!response?.prepared_on) return null;
   const { question, answer, refused, refusal_reason, citations, prepared_on } = response;
-  return { question, answer, refused, refusal_reason, citations, answered_on: prepared_on, outdated: false };
+  const { read, search_terms, dropped_claims, dropped_quotes, usage } = response;
+  return {
+    question, answer, refused, refusal_reason, citations, answered_on: prepared_on, outdated: false,
+    how: { read, search_terms, dropped_claims, dropped_quotes, usage },
+  };
 }

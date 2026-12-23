@@ -34,10 +34,25 @@ export function answer(overrides: Partial<AskResponse> = {}): AskResponse {
     ],
     cited_article_ids: ["B5.2.2"],
     read_entry_ids: ["sporting:B5.2.2", "sporting:B5.2.1", "sporting:B5.2.2@2027"],
+    read: [
+      {
+        entry_id: "sporting:B5.2.2", article_id: "B5.2.2", title: "Reconnaissance Lap(s)", document: "sporting",
+        applies_from: null, ranks: { bm25: 1, vector: 2, rrf: 1 }, scores: { bm25: 22.8, vector: 0.78, rrf: 0.22 }, added: null,
+      },
+      {
+        entry_id: "sporting:B5.2.1", article_id: "B5.2.1", title: "Pit Lane Exit", document: "sporting",
+        applies_from: null, ranks: { vector: 12, rrf: 2 }, scores: { vector: 0.71, rrf: 0.07 }, added: null,
+      },
+      {
+        entry_id: "sporting:B5.2.2@2027", article_id: "B5.2.2", title: "Reconnaissance Lap(s)", document: "sporting",
+        applies_from: 2027, ranks: {}, scores: {}, added: "other_year",
+      },
+    ],
+    search_terms: [],
     retrieval_setup: "hybrid",
     usage: { model: "gemini-3.5-flash-lite", input_tokens: 1825, output_tokens: 227, cost_usd: 0.001115 },
     latency_ms: 3743.5,
-    timings_ms: {},
+    timings_ms: { retrieval: 40.1, generation: 3700.2, verify: 0.5 },
     standalone_question: null,
     condense_usage: null,
     trace_id: null,

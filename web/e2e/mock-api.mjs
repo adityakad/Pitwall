@@ -172,6 +172,17 @@ const citation = (s, quote, table_heading = null) => ({
   table_heading,
 });
 
+const passage = (s, ranks, added = null) => ({
+  entry_id: s.id,
+  article_id: s.article_id,
+  title: s.title,
+  document: s.document,
+  applies_from: s.applies_from,
+  ranks,
+  scores: Object.fromEntries(Object.keys(ranks).map((stage) => [stage, 0.5])),
+  added,
+});
+
 function answer(question, history) {
   const followUp = history.length > 0;
   return {
@@ -185,7 +196,13 @@ function answer(question, history) {
       ? [citation(S.b522f, FUTURE_QUOTE)]
       : [citation(S.b522, RACE_QUOTE), citation(S.b522f, FUTURE_QUOTE)],
     cited_article_ids: ["B5.2.2"],
-    read_entry_ids: [S.b522.id, S.b522f.id],
+    read_entry_ids: [S.b522.id, S.b521.id, S.b522f.id],
+    read: [
+      passage(S.b522, { bm25: 1, vector: 2, rrf: 1 }),
+      passage(S.b521, { bm25: 14, vector: 1, rrf: 2 }),
+      passage(S.b522f, {}, "other_year"),
+    ],
+    search_terms: [],
     retrieval_setup: "hybrid",
     usage: { model: "gemini-3.5-flash-lite", input_tokens: 1825, output_tokens: 227, cost_usd: 0.001115 },
     latency_ms: 1234.5,
@@ -211,6 +228,7 @@ function tableAnswer(question) {
     citations: [citation(S.b624, SOFT_ROW, TYRE_COLUMNS)],
     cited_article_ids: ["B6.2.4"],
     read_entry_ids: [S.b624.id],
+    read: [passage(S.b624, { bm25: 1, vector: 1, rrf: 1 })],
   };
 }
 

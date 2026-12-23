@@ -181,6 +181,10 @@ a {
   text-underline-offset: 7px;
 }
 
+.site-nav .narrow {
+  display: none;
+}
+
 .topbar .new-question {
   color: var(--text);
   box-shadow: inset 0 0 0 1px var(--line);
@@ -895,6 +899,137 @@ kbd {
   color: var(--muted);
 }
 
+/* --- how this was answered ------------------------------------------------------------ */
+
+.how {
+  margin-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.how summary {
+  width: max-content;
+  padding: 10px 0;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.how summary:hover {
+  color: var(--accent);
+}
+
+/* the time each step took, to scale */
+.how-times {
+  display: flex;
+  gap: 2px;
+  height: 6px;
+  margin: 4px 0 18px;
+}
+
+.how-times span {
+  min-width: 3px;
+  flex-basis: 0;
+  border-radius: 1px;
+  background: var(--text);
+}
+
+.how-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.how-steps li {
+  margin-bottom: 20px;
+}
+
+.how-steps h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 6px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.how-time {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.how-steps p,
+.how-note {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--muted);
+  text-wrap: pretty;
+}
+
+.how-found {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: 14.5px;
+  line-height: 1.35;
+}
+
+.how-found th,
+.how-found td {
+  padding: 7px 0 7px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  vertical-align: baseline;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.how-found thead th {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.how-found th:first-child {
+  width: 100%;
+  padding-left: 0;
+  text-align: left;
+  font-weight: 400;
+  white-space: normal;
+}
+
+.how-found a {
+  color: var(--text);
+  text-decoration: none;
+}
+
+.how-found a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* purple, as on the map and on timing screens: the best */
+.how-found .cited .article-id,
+.how-found .first,
+.how-cited {
+  color: var(--cited);
+  font-weight: 700;
+}
+
+.how-cited {
+  margin-left: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.how-found .how-added {
+  color: var(--muted);
+}
+
+.how-note {
+  padding-bottom: 6px;
+}
+
 .share {
   padding: 5px 12px;
   border: 1px solid var(--line);
@@ -918,6 +1053,451 @@ kbd {
   color: var(--text);
   font: inherit;
   font-size: 14px;
+}
+
+/* --- evals --------------------------------------------------------------------------- */
+
+.evals {
+  --good: #0a6e3f;
+}
+
+.page-main.evals {
+  max-width: 980px;
+}
+
+@media (prefers-color-scheme: dark) {
+  .evals {
+    --good: #35b673;
+  }
+}
+
+.evals .lede {
+  max-width: 40em;
+  margin-bottom: 34px;
+}
+
+.strip {
+  margin-bottom: 18px;
+}
+
+.strip h2 {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 20px;
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.strip-score {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.strip-score strong {
+  color: var(--text);
+}
+
+/* one bar a question; the ones that went wrong stand up */
+.bars {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  row-gap: 6px;
+  width: max-content;
+  max-width: 100%;
+}
+
+.bars i {
+  box-sizing: content-box;
+  width: 9px;
+  height: 22px;
+  border-right: 2px solid transparent;
+  background: var(--good);
+  background-clip: padding-box;
+  border-radius: 2px 3px 0 0;
+  cursor: pointer;
+}
+
+.bars .bad {
+  height: 36px;
+  background-color: var(--accent);
+}
+
+.bars .out {
+  height: 22px;
+  background: linear-gradient(var(--bg), var(--bg)) padding-box;
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+
+.bars i:hover,
+.bars .picked {
+  background-color: var(--text);
+}
+
+.strip-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  min-height: 3.2em;
+  margin: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.key::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 11px;
+  margin-right: 6px;
+  border-radius: 2px 2px 0 0;
+  background: var(--good);
+}
+
+.key.bad::before {
+  height: 16px;
+  background: var(--accent);
+  vertical-align: -1px;
+}
+
+.key.out::before {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--muted);
+}
+
+.strip-read {
+  flex: 1 1 300px;
+  color: var(--text);
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin-top: 22px;
+  border-bottom: 1px solid var(--line);
+}
+
+.filters button {
+  margin-bottom: -1px;
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.filters button:hover,
+.filters button[aria-pressed="true"] {
+  color: var(--text);
+}
+
+.filters button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+
+.filters .count {
+  font-weight: 400;
+}
+
+.asked {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.asked li {
+  border-bottom: 1px solid var(--line);
+}
+
+.asked summary {
+  display: grid;
+  grid-template-columns: 210px 1fr;
+  gap: 2px 20px;
+  padding: 11px 0;
+  cursor: pointer;
+  list-style: none;
+}
+
+.asked summary::-webkit-details-marker {
+  display: none;
+}
+
+.asked summary:hover .asked-question {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.outcome {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.outcome.good {
+  color: var(--verified);
+}
+
+.outcome.bad {
+  color: var(--accent);
+}
+
+.asked dl,
+.asked details > p {
+  margin: 0 0 14px;
+  padding-left: 230px;
+  font-size: 15px;
+}
+
+.asked dl > div {
+  margin-bottom: 8px;
+}
+
+.asked dt {
+  font-size: 13.5px;
+  color: var(--muted);
+}
+
+.asked dd {
+  margin: 0;
+  max-width: 42em;
+}
+
+.asked-id {
+  margin-left: 10px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.evals .fine {
+  max-width: 52em;
+  margin: 18px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.evals section:not(.strip) {
+  scroll-margin-top: 90px;
+  margin-top: 72px;
+}
+
+.evals section:not(.strip) > h2 {
+  margin: 0 0 12px;
+  font-size: clamp(23px, 2.7vw, 31px);
+  font-weight: 750;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+}
+
+.evals .intro {
+  max-width: 42em;
+  margin: 0 0 24px;
+}
+
+.best-word {
+  color: var(--cited);
+  font-weight: 700;
+}
+
+.run-table {
+  width: 100%;
+  max-width: 760px;
+  border-collapse: collapse;
+}
+
+.run-table th,
+.run-table td {
+  padding: 4px 0 4px 14px;
+  text-align: right;
+  vertical-align: baseline;
+}
+
+.run-table thead th {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.run-table tbody th {
+  padding-left: 0;
+  font-weight: 400;
+  text-align: left;
+}
+
+.run-table .run th {
+  padding: 16px 0 6px;
+  border-top: 1px solid var(--line);
+}
+
+.run-table .run strong {
+  display: block;
+  font-size: 17px;
+}
+
+.run-table .run span {
+  font-size: 14.5px;
+  color: var(--muted);
+}
+
+.run-table tbody tr:last-child > * {
+  padding-bottom: 18px;
+}
+
+.run-table td {
+  width: 21%;
+}
+
+.run-table td strong {
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+}
+
+.run-table td span:not(.visually-hidden) {
+  display: inline-block;
+  min-width: 66px;
+  margin-left: 8px;
+  font-size: 13px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.run-table .best strong {
+  color: var(--cited);
+}
+
+.run-table .none {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.decisions article {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 10px 48px;
+  padding: 26px 0;
+  border-top: 1px solid var(--line);
+}
+
+.decisions h3 {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.decisions p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+.ways {
+  grid-column: 2;
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 14.5px;
+}
+
+.ways caption {
+  padding-bottom: 6px;
+  font-weight: 650;
+  text-align: left;
+}
+
+.ways th,
+.ways td {
+  padding: 5px 0 5px 14px;
+  font-weight: 400;
+  text-align: right;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.ways thead th {
+  font-size: 13px;
+}
+
+.ways thead th:nth-child(2) {
+  text-align: left;
+}
+
+.ways tbody th {
+  padding-left: 0;
+  color: var(--text);
+  text-align: left;
+  white-space: normal;
+}
+
+.ways strong {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.ways .bar {
+  position: relative;
+  width: 44%;
+  text-align: left;
+}
+
+/* the bar runs above its figure; the whole column is all 31 */
+.ways .bar span {
+  display: block;
+  height: 5px;
+  margin: 3px 0 2px;
+  border-radius: 0 3px 3px 0;
+  background: color-mix(in srgb, var(--muted) 60%, var(--bg));
+}
+
+.ways .used th {
+  font-weight: 700;
+}
+
+.ways .used .bar span {
+  background: var(--text);
+}
+
+.limits ul {
+  max-width: 44em;
+  margin: 0 0 18px;
+  padding-left: 1.1em;
+}
+
+.limits li {
+  margin-bottom: 8px;
+}
+
+@media (max-width: 760px) {
+  .asked summary {
+    grid-template-columns: 1fr;
+  }
+
+  .asked dl,
+  .asked details > p {
+    padding-left: 0;
+  }
+
+  .decisions article {
+    grid-template-columns: 1fr;
+  }
+
+  .ways {
+    grid-column: 1;
+  }
+
+  .run-table td span:not(.visually-hidden) {
+    display: block;
+    min-width: 0;
+    margin: 0;
+  }
+
+  .evals section:not(.strip) {
+    margin-top: 52px;
+  }
 }
 
 /* --- an answer opened from a link ---------------------------------------------------- */
@@ -1994,6 +2574,14 @@ mark {
   .site-nav a {
     padding-inline: 7px;
     font-size: 14.5px;
+  }
+
+  .site-nav .wide {
+    display: none;
+  }
+
+  .site-nav .narrow {
+    display: inline;
   }
 
   .column {

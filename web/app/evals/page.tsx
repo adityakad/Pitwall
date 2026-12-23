@@ -1,0 +1,283 @@
+import type { Metadata } from "next";
+import { EvalQuestions } from "@/components/EvalQuestions";
+import { PageHeader } from "@/components/PageHeader";
+import { formatDay } from "@/lib/answerText";
+import { type Count, type Run, bests, evals, percent, tally } from "@/lib/evals";
+import { REPOSITORY } from "@/lib/site";
+
+const [right, counted] = tally(evals.questions);
+
+export const metadata: Metadata = {
+  title: "How often PitWall is right",
+  description: `${right} of ${counted} questions with known answers, how the scores moved, and what they decided.`,
+};
+
+export default function EvalsPage() {
+  const last = evals.runs.at(-1)!;
+  const invented = (last.rulebook?.false_changes ?? 0) + (last.everyday?.false_changes ?? 0);
+  return (
+    <div className="page">
+      <PageHeader />
+      <main className="page-main evals">
+        <h1>
+          Right {right} times out of {counted}
+        </h1>
+        <p className="lede">
+          PitWall is tested on {evals.questions.length} questions with known answers. An answer is right
+          when it cites the correct article, quotes it word for word, and says nothing its quotes
+          don&apos;t back. When the rules don&apos;t say, the right answer is to refuse.
+        </p>
+        <EvalQuestions questions={evals.questions} />
+        <p className="fine">
+          Run on {formatDay(evals.date)}. Answers by {evals.model}, checked by code and by a second
+          model, {evals.judge}. Half of them took less than {(evals.p50_ms / 1000).toFixed(1)} s, and a
+          thousand would cost ${(evals.cost_usd * 1000).toFixed(2)} at list price. {invented || "None"} of the
+          answers made up a rule change.
+        </p>
+        <Runs runs={evals.runs} />
+        <Decisions />
+        <Limits />
+      </main>
+      <footer className="page-footer">
+        <a href={REPOSITORY}>Code on GitHub</a> · Not affiliated with the FIA.
+      </footer>
+    </div>
+  );
+}
+
+/* --- how the scores moved -------------------------------------------------------------- */
+
+const COLUMNS: { key: "found" | "cited" | "faithful"; name: string }[] = [
+  { key: "found", name: "Rule found" },
+  { key: "cited", name: "Rule cited" },
+  { key: "faithful", name: "Fully backed" },
+];
+const WORDINGS: { key: "rulebook" | "everyday"; name: string }[] = [
+  { key: "rulebook", name: "Rulebook's words" },
+  { key: "everyday", name: "Everyday words" },
+];
+
+function Runs({ runs }: { runs: Run[] }) {
+  const best = WORDINGS.map(({ key: wording }) =>
+    COLUMNS.map(({ key }) => bests(runs.map((r) => r[wording]?.[key] ?? null))),
+  );
+  return (
+    <section className="runs">
+      <h2>How the scores moved</h2>
+      <p className="intro">
+        The first questions were written with the rulebook open, and share its words. Then came 32 the
+        way people ask them (&quot;how much does the car weigh?&quot;, where the rules say
+        &quot;mass&quot;). The search had found the right rule for 94% of the first ones, and found it for
+        64% of these. As on a timing screen, <span className="best-word">purple</span> is the best so far.
+      </p>
+      <table className="run-table">
+        <thead>
+          <tr>
+            <td />
+            {COLUMNS.map((c) => (
+              <th key={c.key} scope="col">
+                {c.name}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        {runs.map((run, i) => (
+          <tbody key={`${run.date}-${run.commit}`}>
+            <tr className="run">
+              <th scope="rowgroup" colSpan={COLUMNS.length + 1}>
+                <strong>{run.name}</strong>
+                <span>
+                  {formatDay(run.date).replace(/ \d+$/, "")}. {run.changed}
+                </span>
+              </th>
+            </tr>
+            {WORDINGS.map((w, wi) => {
+              const scores = run[w.key];
+              return (
+                scores && (
+                  <tr key={w.key}>
+                    <th scope="row">{w.name}</th>
+                    {COLUMNS.map((c, ci) => (
+                      <Score key={c.key} count={scores[c.key]} best={best[wi][ci][i]} />
+                    ))}
+                  </tr>
+                )
+              );
+            })}
+          </tbody>
+        ))}
+      </table>
+    </section>
+  );
+}
+
+function Score({ count, best }: { count: Count | null; best: boolean }) {
+  if (!count) return <td className="none">not checked</td>;
+  return (
+    <td className={best ? "best" : undefined}>
+      <strong>{percent(count)}</strong>
+      {best && <span className="visually-hidden"> (best so far)</span>}
+      <span>
+        {count[0]} of {count[1]}
+      </span>
+    </td>
+  );
+}
+
+/* --- what the numbers decided ------------------------------------------------------------- */
+
+// Articles found in the first five results, of 31 everyday and 85 rulebook questions, on the final
+// version of 22 December 2026 (evals/results.md, "Search alone").
+const SEARCHES = [
+  { name: "By words", everyday: 21, rulebook: 79 },
+  { name: "By meaning", everyday: 26, rulebook: 81 },
+  { name: "Both, merged", everyday: 30, rulebook: 84, used: true },
+  { name: "Both, then reranked", everyday: 28, rulebook: 83 },
+];
+
+// The same measure before lists and tables were searched item by item (README, "Everyday words").
+const REWORDINGS = [
+  { name: "The question as asked", everyday: 21, rulebook: 81 },
+  { name: "Reworded by an AI model", everyday: 24, rulebook: 77 },
+  { name: "As asked, plus the rewording", everyday: 26, rulebook: 80 },
+  { name: "As asked, plus a word list", everyday: 28, rulebook: 82, used: true },
+];
+
+function Decisions() {
+  return (
+    <section className="decisions" id="decisions">
+      <h2>What the numbers decided</h2>
+
+      <article>
+        <h3>Search twice, by words and by meaning</h3>
+        <div>
+          <p>
+            Keyword search finds &quot;C5.2.10&quot; and exact terms. Embeddings find a rule that says the
+            same thing in other words. Each misses what the other finds, so PitWall runs both and merges
+            the two rankings. The merge uses places, not scores, because the two scores can&apos;t be
+            compared.
+          </p>
+        </div>
+        <Bars caption="The right rule is in the first five results" rows={SEARCHES} />
+      </article>
+
+      <article>
+        <h3>No reranker, though it is the textbook next step</h3>
+        <div>
+          <p>
+            A second model can read the best 30 results again and reorder them. In the first full test it
+            found one more rule than plain hybrid search (81 against 80 of 85), but the answers cited the
+            right one less often (78 against 79). In the final version it finds fewer. It also adds 0.9
+            seconds to every question, and needs about 560 MB on a host that stops at 512.
+          </p>
+        </div>
+      </article>
+
+      <article>
+        <h3>A word list, not another AI call</h3>
+        <div>
+          <p>
+            Visitors say &quot;engine&quot; and &quot;season&quot;; the rules say &quot;Power Unit&quot; and
+            &quot;Championship&quot;. The usual fix is to have a model reword the question. A short list of
+            such words, added to the search, found more, and costs no call, no wait and no quota. It was
+            written looking at only half of the everyday questions, so that the other half could test it.
+          </p>
+        </div>
+        <Bars caption="The same measure, by what is searched for" rows={REWORDINGS} />
+      </article>
+
+      <article>
+        <h3>No quote, no answer</h3>
+        <div>
+          <p>
+            Asking a model for sources doesn&apos;t make them real. Each citation has to quote its article,
+            and code looks for that quote in the article. Quotes that aren&apos;t there are dropped, and an
+            answer without any becomes a refusal. The check was too strict at first: one rule refused 4 times
+            out of 12 over a word the model had miscopied. A slip of one word in a long quote now gets the
+            article&apos;s own words instead, unless the word has a number in it.
+          </p>
+        </div>
+      </article>
+
+      <article>
+        <h3>Next year&apos;s rules are compared by code</h3>
+        <div>
+          <p>
+            The FIA prints the rules approved for 2027 and 2028 in full, without saying what is new. Asked to
+            spot the difference, the model saw changes where there were none. Now code compares the texts and
+            hands the model the exact difference, and a sentence about a change that no rule backs is taken
+            out. The evals count false changes, and a single one fails the build.
+          </p>
+        </div>
+      </article>
+    </section>
+  );
+}
+
+/** One measure for each way of doing it: the bars show the everyday questions, where the ways
+ * differ most, and the figures both. The one PitWall uses stands out. */
+function Bars({ caption, rows }: { caption: string; rows: { name: string; everyday: number; rulebook: number; used?: boolean }[] }) {
+  return (
+    <table className="ways">
+      <caption>{caption}</caption>
+      <thead>
+        <tr>
+          <td />
+          <th scope="col">Everyday words</th>
+          <th scope="col">Rulebook&apos;s words</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((row) => (
+          <tr key={row.name} className={row.used ? "used" : undefined}>
+            <th scope="row">
+              {row.name}
+              {row.used && <span className="visually-hidden"> (used by PitWall)</span>}
+            </th>
+            <td className="bar">
+              <span style={{ width: `${(row.everyday / 31) * 100}%` }} />
+              <strong>{row.everyday}</strong> of 31
+            </td>
+            <td>
+              <strong>{row.rulebook}</strong> of 85
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/* --- what they don't show ------------------------------------------------------------------- */
+
+function Limits() {
+  return (
+    <section className="limits">
+      <h2>What these numbers don&apos;t show</h2>
+      <ul>
+        <li>
+          <strong>The test is small.</strong> One question is worth nearly a point, so a difference of two or
+          three points between runs is noise.
+        </li>
+        <li>
+          <strong>An AI model drafted the questions</strong> from the regulations. A person has reviewed the
+          first 100, but not yet the 35 in everyday words.
+        </li>
+        <li>
+          <strong>One judge.</strong> Whether an answer is fully backed is decided by a single model, different
+          from the one that answers. Nobody has checked yet how often it agrees with a person.
+        </li>
+        <li>
+          <strong>Right isn&apos;t complete.</strong> An answer can cite the correct rule and still leave out
+          an exception in another.
+        </li>
+      </ul>
+      <p>
+        The questions, the scoring and every miss are in the repository:{" "}
+        <a href={`${REPOSITORY}/blob/HEAD/evals/results.md`}>detailed results</a>,{" "}
+        <a href={`${REPOSITORY}/blob/HEAD/evals/questions.jsonl`}>all questions</a>,{" "}
+        <a href={`${REPOSITORY}/tree/HEAD/src/pitwall/evals`}>the code that scores them</a>.
+      </p>
+    </section>
+  );
+}

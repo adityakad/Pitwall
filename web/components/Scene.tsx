@@ -143,6 +143,7 @@ export default function Scene(props: SceneProps) {
             card.style.transform = `translate(${left}px, ${top}px)`;
             edge = [Math.max(left, Math.min(at[0], left + card.offsetWidth)), top + card.offsetHeight];
           } else {
+            card.style.transform = ""; // the stylesheet places it; the window may have been wider before
             const box = card.getBoundingClientRect();
             edge = [Math.min(box.right - 24, Math.max(box.left + 24, at[0])), box.top];
           }

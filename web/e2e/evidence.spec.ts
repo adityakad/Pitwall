@@ -1,0 +1,81 @@
+import { type APIRequestContext, type Page } from "@playwright/test";
+import { ask, expect, listening, test } from "./fixtures";
+
+test("an answer shows how it was found, written and checked", async ({ page }) => {
+  await page.goto("/");
+  await ask(page);
+  const how = page.locator("details.how");
+  await expect(how.getByRole("table")).toBeHidden(); // for those who want to know
+  await how.getByText("How this was answered").click();
+  await expect(how.getByRole("table")).toBeVisible();
+  const cited = how.getByRole("row", { name: /B5\.2\.2.*cited/ }).first();
+  await expect(cited).toContainText("1st");
+  await expect(how).toContainText(/tokens in and [\d,]+ out/);
+  await expect(how).toContainText("word for word");
+  await how.getByRole("link", { name: "See how often answers are right" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Right \d+ times out of \d+/);
+});
+
+test("a prepared answer opened from its link shows the same", async ({ page }) => {
+  await page.goto("/answer/halo");
+  await page.getByText("How this was answered").click();
+  await expect(page.locator("details.how").getByRole("row").nth(1)).toContainText(/\d(st|nd|rd|th)/);
+});
+
+test("the evals page starts with what went wrong, and opens any question", async ({ page }) => {
+  await page.goto("/");
+  await listening(page);
+  await page.getByRole("link", { name: "Evals" }).click();
+  const asked = page.getByRole("list", { name: "Questions" }).getByRole("listitem");
+  await expect(asked.first()).toBeVisible();
+  const wrong = await asked.count();
+  expect(wrong).toBeLessThan(20);
+
+  await asked.first().locator("summary").click();
+  await expect(asked.first()).toContainText("The rule is in");
+  await expect(asked.first().getByRole("link", { name: "Ask PitWall this" })).toHaveAttribute("href", /^\/\?ask=/);
+
+  await page.getByRole("button", { name: /^All/ }).click();
+  await expect(asked).toHaveCount(await page.locator(".bars i").count());
+
+  await page.locator(".bars .bad").first().click();
+  await expect(asked).toHaveCount(1);
+  await expect(asked.first()).toContainText("PitWall said");
+  await page.getByRole("button", { name: /^What went wrong/ }).click();
+  await expect(asked).toHaveCount(wrong);
+});
+
+async function preview(page: Page, request: APIRequestContext, path: string) {
+  await page.goto(path);
+  const url = (await page.locator('meta[property="og:image"]').getAttribute("content"))!;
+  await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute("content", "summary_large_image");
+  const image = await request.get(new URL(url).pathname + new URL(url).search);
+  expect(image.headers()["content-type"], path).toBe("image/png");
+  const body = await image.body();
+  expect([body.readUInt32BE(16), body.readUInt32BE(20)], path).toEqual([1200, 630]);
+  return { url, body };
+}
+
+test("a shared link shows a picture of its own", async ({ page, request }) => {
+  const seen = new Map<string, Buffer>();
+  for (const path of ["/", "/evals", "/answer/halo", "/answer/maximum-wheelbase", "/answer/no.answer"]) {
+    seen.set(path, (await preview(page, request, path)).body);
+  }
+  expect(new Set([...seen.values()].map((b) => b.toString("base64"))).size).toBe(seen.size);
+  await page.goto("/answer/halo");
+  await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /\?$/); // its question
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test("the evals page and an opened answer fit", async ({ page }) => {
+    const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    await page.goto("/evals");
+    await page.getByRole("button", { name: /^All/ }).click();
+    expect(await fits()).toBe(true);
+    await page.goto("/answer/drivers-per-season");
+    await page.getByText("How this was answered").click();
+    expect(await fits()).toBe(true);
+  });
+});

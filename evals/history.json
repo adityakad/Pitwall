@@ -1,0 +1,95 @@
+[
+ {
+  "date": "2026-12-17",
+  "commit": "eeb4fc4",
+  "name": "First full run",
+  "changed": "Hybrid search, quotes checked word for word, refusals.",
+  "rulebook": {
+   "found": [
+    80,
+    85
+   ],
+   "cited": [
+    79,
+    85
+   ],
+   "faithful": [
+    75,
+    79
+   ],
+   "refused": [
+    15,
+    15
+   ],
+   "false_changes": null
+  },
+  "everyday": null
+ },
+ {
+  "date": "2026-12-22",
+  "commit": "d3cad3b",
+  "name": "Asked the way people ask",
+  "changed": "32 new questions that avoid the rulebook's words, asked before anything was fixed.",
+  "rulebook": null,
+  "everyday": {
+   "found": [
+    18,
+    28
+   ],
+   "cited": [
+    15,
+    28
+   ],
+   "faithful": null,
+   "refused": [
+    3,
+    4
+   ],
+   "false_changes": null
+  }
+ },
+ {
+  "date": "2026-12-22",
+  "commit": "8a4c95f",
+  "name": "Answers you can trust",
+  "changed": "A glossary of everyday words, whole tables, deleted rules left out, later seasons compared in code.",
+  "rulebook": {
+   "found": [
+    83,
+    85
+   ],
+   "cited": [
+    82,
+    85
+   ],
+   "faithful": [
+    82,
+    83
+   ],
+   "refused": [
+    15,
+    15
+   ],
+   "false_changes": 0
+  },
+  "everyday": {
+   "found": [
+    28,
+    30
+   ],
+   "cited": [
+    28,
+    30
+   ],
+   "faithful": [
+    28,
+    29
+   ],
+   "refused": [
+    4,
+    4
+   ],
+   "false_changes": 0
+  }
+ }
+]

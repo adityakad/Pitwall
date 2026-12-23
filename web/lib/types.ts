@@ -28,6 +28,18 @@ export interface Usage {
   cost_usd: number | null;
 }
 
+/** An article the model was given, and its place in each search's list (bm25, vector, rrf). */
+export interface ReadPassage {
+  entry_id: string;
+  article_id: string;
+  title: string | null;
+  document: string;
+  applies_from: number | null;
+  ranks: Record<string, number>;
+  scores: Record<string, number>;
+  added: string | null; // "related" or "other_year": not among the best results itself
+}
+
 export type RefusalReason = "no_relevant_text" | "not_supported" | "unverified_citations";
 
 export interface AskResponse {
@@ -38,6 +50,10 @@ export interface AskResponse {
   citations: Citation[];
   cited_article_ids: string[];
   read_entry_ids?: string[]; // what the model was given; absent in answers saved before Dec 2026
+  read?: ReadPassage[]; // the same, with how each was found; absent before Phase 5
+  search_terms?: string[]; // the rulebook's words searched for besides the question's own
+  dropped_claims?: string[];
+  dropped_quotes?: string[];
   retrieval_setup: string;
   usage: Usage | null;
   latency_ms: number | null;

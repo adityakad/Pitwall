@@ -12,6 +12,7 @@ on:
       - "!src/pitwall/static/**"
       - "!src/pitwall/api.py"
       - "!src/pitwall/atlas.py"
+      - "!src/pitwall/evals/publish.py"
       - "!src/pitwall/limits.py"
       - "!src/pitwall/prepared.py"
       - "!src/pitwall/share.py"

@@ -4,25 +4,19 @@ import { cache } from "react";
 import { AnswerView } from "@/components/AnswerView";
 import { PageHeader } from "@/components/PageHeader";
 import { formatDay } from "@/lib/answerText";
-import { preparedShare } from "@/lib/prepared";
-import { asResponse, getShared } from "@/lib/shared";
+import { asResponse, openShared, openSoon } from "@/lib/shared";
 
 export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ token: string }> };
 
-/** A prepared answer by its name, or the answer the link carries: those are signed, "text.signature". */
-const open = cache(async (token: string) =>
-  token.includes(".") ? getShared(token) : preparedShare(token),
-);
+const open = cache(openShared);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const shared = await open((await params).token);
-  return {
-    title: shared ? `${shared.question} · PitWall` : "Not a PitWall answer",
-    description: shared?.answer.slice(0, 200),
-    openGraph: shared ? { title: shared.question, description: shared.answer.slice(0, 200), type: "article" } : undefined,
-  };
+  const shared = await openSoon((await params).token);
+  const title = shared?.question ?? "An answer from the 2026 F1 regulations";
+  const description = shared?.answer.slice(0, 200) ?? "With the exact article, quoted word for word.";
+  return { title: `${title} · PitWall`, description, openGraph: { title, description, type: "article", siteName: "PitWall" } };
 }
 
 export default async function SharedAnswerPage({ params }: Props) {

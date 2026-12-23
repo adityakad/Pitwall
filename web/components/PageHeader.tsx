@@ -8,7 +8,11 @@ import { SiteNav } from "./SiteNav";
 /** The bar at the top of every page but the chat, which has its own. */
 export function PageHeader() {
   const path = usePathname();
-  const current = path === "/regulations/changes" ? "changes" : path.startsWith("/regulations") ? "regulations" : null;
+  const current =
+    path === "/evals" ? "evals"
+    : path === "/regulations/changes" ? "changes"
+    : path.startsWith("/regulations") ? "regulations"
+    : null;
   return (
     <header className="topbar">
       <Link href="/" className="brand">

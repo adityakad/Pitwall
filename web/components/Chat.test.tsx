@@ -72,7 +72,7 @@ it("shows examples, then a cited answer with linked references", async () => {
   expect(refs).toHaveLength(2);
   fireEvent.click(refs[1]);
   expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
-  expect(screen.getByText(/gemini-3\.5-flash-lite/)).toBeTruthy();
+  expect(document.querySelector(".meta")!.textContent).toContain("3.7 s · gemini-3.5-flash-lite");
   // each card links to its article in the regulations browser, with the quote to highlight
   const links = within(cited).getAllByRole("link", { name: "Read the full article" });
   expect(links[1].getAttribute("href")).toBe(
@@ -88,6 +88,23 @@ it("shows examples, then a cited answer with linked references", async () => {
   expect(window.location.search).toBe(`?c=${stored.id}`);
   fireEvent.click(screen.getByRole("button", { name: "History" }));
   expect(screen.getByRole("button", { name: "When does the pit lane open for the race?" })).toBeTruthy();
+});
+
+it("opens up how an answer was made, and lights what it read on the map", async () => {
+  mockApi(() => streamResponse(sseBody([{ event: "answer", data: answer() }])));
+  render(<Chat />);
+  ask("When does the pit lane open for the race?");
+  const how = (await screen.findByText("How this was answered")).closest("details")!;
+  const steps = within(how).getAllByRole("listitem", { hidden: true }).map((li) => li.querySelector("h3")!.textContent);
+  expect(steps).toEqual(["Rules searched40 ms", "Answer written3.7 s", "Quotes checkedunder 1 ms"]);
+  expect(how.textContent).toContain("1,825 tokens in and 227 out. That would cost $0.0011 at list price");
+
+  const rows = [...how.querySelectorAll("tbody tr")];
+  const cells = (row: Element) => [...row.querySelectorAll("td")].map((td) => td.textContent);
+  expect(rows.map(cells)).toEqual([["1st", "2nd", "1st"], ["–", "12th", "2nd"], ["same rule, other season"]]);
+  expect(rows.map((r) => r.className)).toEqual(["cited", "", "cited"]);
+  fireEvent.pointerEnter(rows[1]);
+  expect(scene.hovered).toBe("sporting:B5.2.1");
 });
 
 it("answers a suggested question at once, with the API asleep", async () => {

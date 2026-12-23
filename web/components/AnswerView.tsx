@@ -3,7 +3,6 @@
 import {
   REFUSAL_LABELS,
   citationAnchor,
-  formatCost,
   formatDay,
   formatSeconds,
   groupCitations,
@@ -12,6 +11,7 @@ import {
 } from "@/lib/answerText";
 import type { AskResponse } from "@/lib/types";
 import { CitationCard } from "./CitationCard";
+import { HowAnswered } from "./HowAnswered";
 import { ShareButton } from "./ShareButton";
 import { StartLights } from "./StartLights";
 
@@ -42,10 +42,6 @@ export function AnswerView({
 }) {
   const articles = groupCitations(response.citations);
 
-  const cost = formatCost(
-    (response.usage?.cost_usd ?? 0) + (response.condense_usage?.cost_usd ?? 0) || null,
-  );
-  const live = !response.cached && !response.prepared_on;
   const meta = [
     response.prepared_on
       ? `prepared on ${formatDay(response.prepared_on)}`
@@ -53,12 +49,6 @@ export function AnswerView({
         ? "cached answer"
         : formatSeconds(response.latency_ms),
     response.usage?.model,
-    live && response.usage
-      ? `${response.usage.input_tokens + (response.condense_usage?.input_tokens ?? 0)} in / ${
-          response.usage.output_tokens + (response.condense_usage?.output_tokens ?? 0)
-        } out tokens`
-      : null,
-    live ? cost : null,
   ].filter(Boolean);
 
   return (
@@ -117,6 +107,7 @@ export function AnswerView({
           <span>{meta.join(" · ")}</span>
         </div>
       )}
+      <HowAnswered response={response} onHover={onHover} />
     </div>
   );
 }

@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-e2e atlas answers
+.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-publish eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-demo web-e2e atlas answers
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -44,6 +44,9 @@ search: ## Compare retrieval setups: make search Q="your question"
 eval: ## Full eval (all setups and questions, answers + judge) -> evals/results.md
 	uv run python -m pitwall.evals run
 
+eval-publish: ## Put the last full eval on the web app's evals page: make eval-publish NAME="..." CHANGED="..."
+	uv run python -m pitwall.evals publish --name "$(NAME)" --changed "$(CHANGED)"
+
 eval-ci: ## CI subset on the deployed setup; fails below evals/thresholds.json
 	uv run python -m pitwall.evals run --subset ci --setups hybrid --check evals/thresholds.json $(EVAL_ARGS)
 
@@ -79,3 +82,6 @@ clean: ## Remove caches
 
 web-e2e: ## Browser tests of the web app against a mock API (Playwright; builds the app)
 	cd web && npm run e2e
+
+web-demo: ## Record docs/demo.webp, the README's film, from a site running on :3100 (needs ffmpeg)
+	cd web && node e2e/record.mjs http://localhost:3100 ../docs/demo.webp

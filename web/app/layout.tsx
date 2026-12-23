@@ -17,6 +17,8 @@ export const metadata: Metadata = {
   description:
     "Ask about the 2026 FIA Formula 1 Sporting and Technical Regulations and get an answer " +
     "that cites the exact article, with the quoted text.",
+  openGraph: { type: "website", siteName: "PitWall" },
+  twitter: { card: "summary_large_image" },
 };
 
 export const viewport: Viewport = {

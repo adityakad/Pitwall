@@ -1,13 +1,17 @@
-"""CLI: `python -m pitwall.evals run [--subset ci] [--setups ...] [--retrieval-only] [--check]`."""
+"""CLI: `python -m pitwall.evals run [--subset ci] [--setups ...] [--retrieval-only] [--check]`,
+and `publish`, which puts a finished run on the web app's evals page."""
 
 import argparse
 import subprocess
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 from pitwall.config import get_settings
+from pitwall.evals import publish
 from pitwall.evals.dataset import load_questions
 from pitwall.evals.metrics import compute_metrics
+from pitwall.evals.records import EvalRecord
 from pitwall.evals.report import render
 from pitwall.evals.runner import QuotaExhaustedError, Throttle, run_setup
 from pitwall.evals.thresholds import check, load_thresholds
@@ -25,6 +29,22 @@ def _commit() -> str | None:
         ).stdout.strip()
     except (OSError, subprocess.CalledProcessError):
         return None
+
+
+def _publish(args: argparse.Namespace) -> None:
+    written = datetime.fromtimestamp(args.records.stat().st_mtime, UTC)
+    lines = args.records.read_text().splitlines()
+    records = [EvalRecord.model_validate_json(line) for line in lines]
+    runs, page = publish.publish(
+        publish.in_full(records, load_questions(EVALS / "questions.jsonl", "all")),
+        publish.load_history(publish.HISTORY_PATH),
+        date=args.date or f"{written:%Y-%m-%d}",
+        commit=args.commit or _commit() or "unknown",
+        name=args.name,
+        changed=args.changed,
+    )
+    publish.write(runs, page, publish.HISTORY_PATH, publish.PAGE_PATH)
+    print(f"{publish.PAGE_PATH}: {len(page['questions'])} questions, {len(runs)} runs")
 
 
 def main() -> None:
@@ -46,7 +66,15 @@ def main() -> None:
         metavar="THRESHOLDS",
         help="exit non-zero if metrics fall below the floors in this file (e.g. thresholds.json)",
     )
+    pub = sub.add_parser("publish", help="add the last full run to the web app's evals page")
+    pub.add_argument("--name", required=True, help="a short title for this run")
+    pub.add_argument("--changed", required=True, help="what was different from the run before")
+    pub.add_argument("--commit", default=None, help="default: the current one")
+    pub.add_argument("--date", default=None, help="default: when the run's records were written")
+    pub.add_argument("--records", type=Path, default=EVALS / "runs" / "hybrid.jsonl")
     args = parser.parse_args()
+    if args.command == "publish":
+        return _publish(args)
     thresholds = load_thresholds(args.check) if args.check else None  # fail fast on a bad file
 
     settings = get_settings()
