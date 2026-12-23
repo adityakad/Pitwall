@@ -14,12 +14,13 @@ from typing import NamedTuple
 from urllib.parse import urljoin
 
 from pitwall.ingest.download import USER_AGENT
+from pitwall.ingest.sections import SECTIONS
 
 LISTING = "https://www.fia.com/regulation/category/110"
-_SECTIONS = {"b": "sporting", "c": "technical"}
+_NAMES = {section.key: section.name for section in SECTIONS.values()}
 _FILE = re.compile(
-    r"fia_(?P<season>\d{4})_f1_regulations_-_section_(?P<section>[bc])_[a-z]+_-_iss_?(?P<number>\d+)"
-    r"[^/]*\.pdf$",
+    r"fia_(?P<season>\d{4})_f1_regulations_-_section_(?P<section>[a-f])_[a-z0-9_-]+_iss_?"
+    r"(?P<number>\d+)[^/]*\.pdf$",
     re.IGNORECASE,
 )
 
@@ -32,7 +33,7 @@ class Issue(NamedTuple):
 
     @property
     def name(self) -> str:
-        return f"{self.season} {self.key.capitalize()} Regulations, Issue {self.number:02d}"
+        return f"{self.season} {_NAMES[self.key]} Regulations, Issue {self.number:02d}"
 
 
 def issue_of(url: str) -> Issue | None:
@@ -40,7 +41,7 @@ def issue_of(url: str) -> Issue | None:
     m = _FILE.search(url)
     if not m:
         return None
-    return Issue(int(m["season"]), _SECTIONS[m["section"].lower()], int(m["number"]), url)
+    return Issue(int(m["season"]), SECTIONS[m["section"].upper()].key, int(m["number"]), url)
 
 
 def edition(urls: Iterable[str]) -> str:

@@ -15,6 +15,7 @@ from pitwall.ingest.download import download_sources
 from pitwall.ingest.editions import combine
 from pitwall.ingest.models import Page
 from pitwall.ingest.pdf import detect_document, read_pages
+from pitwall.ingest.sections import SECTIONS
 from pitwall.library import Library, entry_id
 from pitwall.prepared import load_saved, quotes_hold
 
@@ -50,6 +51,31 @@ def test_the_season_is_the_latest_the_cover_names():
     assert (doc.season, doc.title) == (2027, "2027 F1 Regulations - Section B [Sporting]")
 
 
+@pytest.mark.parametrize(
+    ("cover", "key", "name"),
+    [
+        ("- Section A [General Provisions]", "general", "General Provisions"),
+        ("- Section D [Financial- F1 Teams]", "financial", "Financial - F1 Teams"),
+        (
+            "\N{EN DASH} Section E [Financial - Power Unit Manufacturers]",
+            "pu-financial",
+            "Financial - PU Manufacturers",
+        ),
+        ("- Section F [Operational]", "operational", "Operational"),
+    ],
+)
+def test_every_section_is_known_by_its_cover(cover, key, name):
+    page = Page(number=1, text=f"2026 Formula 1 Regulations {cover}")
+    doc = detect_document([page], "x.pdf")
+    assert doc.key == key and doc.title.endswith(f"Section {doc.section} [{name}]")
+
+
+def test_the_file_name_says_the_season():
+    """The covers of three 2027 files name only the 2026 issue they were compared with."""
+    name = "fia_2027_f1_regulations_-_section_b_sporting_-_iss_01_-_2026-12-10.pdf"
+    assert detect_document([Page(number=1, text=COVER)], name).season == 2027
+
+
 def test_detect_document_rejects_other_pdfs():
     with pytest.raises(ValueError, match="does not look like"):
         detect_document([Page(number=1, text="Some unrelated PDF")], "x.pdf")
@@ -81,6 +107,7 @@ def test_download_rejects_hash_mismatch(tmp_path):
 # --- against the real PDFs (run `make download` first; skipped otherwise) ----------
 
 PDFS = {(d["key"], d["season"]): RAW / d["filename"] for d in SOURCES}
+KEYS = [section.key for section in SECTIONS.values()]
 every_rulebook = pytest.mark.parametrize("book", list(PDFS), ids=lambda b: f"{b[0]}-{b[1]}")
 needs_pdfs = pytest.mark.skipif(
     not all(p.exists() for p in PDFS.values()), reason="regulation PDFs not downloaded"
@@ -104,7 +131,7 @@ def parsed():
 def combined(parsed):
     """document -> entry id -> its first chunk, with both seasons together."""
     out = {}
-    for key in ("sporting", "technical"):
+    for key in KEYS:
         books = [[c.model_copy() for c in parsed[key, year][1]] for year in (2026, 2027)]
         chunks, [edition] = combine(books)
         out[key] = {entry_id(c): c for c in reversed(chunks)}, edition
@@ -121,11 +148,14 @@ def test_every_contents_entry_is_chunked(parsed, book):
         for line in strip_page_header(p.text)
         if (m := re.match(r"^([A-F]\d+\.\d+) .* \d+$", line))
     }
-    assert len(toc) > 50
+    assert len(toc) >= {"operational": 12, "financial": 30, "pu-financial": 30}.get(book[0], 50)
     current = [c for c in chunks if c.applies_from is None]
     covered = {".".join(c.article_id.split(".")[:2]) for c in current}
     covered |= {h.split()[0] for c in current for h in c.heading_path}
-    assert toc - covered == set()
+    # Section D points to Section A for rules that moved there: "D8.9.1 [Replaced by Art.A7.14.1]"
+    moved = re.compile(r"^([A-F]\d+\.\d+)\.[\d.]+ +\[Replaced by Art", re.MULTILINE)
+    gone = {m[1] for p in pages for m in moved.finditer(p.text)}
+    assert toc - covered <= gone
 
 
 @needs_pdfs
@@ -142,7 +172,7 @@ def test_chunk_ids_unique_and_texts_bounded(parsed, book):
 def test_no_page_furniture_in_the_rules(parsed, book):
     furniture = re.compile(
         r"©|Formula 1 Regulations - Section|Fédération Internationale de l.Automobile\s*$"
-        r"|^Issue \d+$|^[BC]\d{1,3}$|^Changes (Approved )?for \d{4}$"
+        r"|^Issue \d+$|^[A-F]\d{1,3}$|^Changes (Approved )?for \d{4}$"
         r"|\[(Moved to|now covered by)|Removed from \d{4} regs",
         re.MULTILINE,
     )
@@ -162,7 +192,7 @@ def test_struck_out_rules_are_gone(parsed):
 def test_the_one_whole_rule_crossed_out_is_known(parsed):
     """Most crossed-out text is a word or a clause. Two articles are cut for 2027 and 2028 only."""
     found = []
-    for book in (("sporting", 2026), ("technical", 2026)):  # only the rules in force now
+    for book in ((key, 2026) for key in KEYS):  # only the rules in force now
         pages, chunks = parsed[book]
         found += deleted_rules(pages, detect_document(pages, PDFS[book].name), chunks)
     assert [(r.article_id, r.title, r.page) for r in found] == [("B1.5.11", "Rain Hazard", 8)]
@@ -185,6 +215,41 @@ def test_tables_keep_row_and_column_names(parsed):
     assert "| RON | | 95.0(1) | 102.0(1) |" in re.sub(r"\|\s+\|", "| |", technical)
 
 
+def _rows(chunks, chunk_id: str) -> list[list[str]]:
+    text = "\n".join(c.text for c in chunks if entry_id(c) == chunk_id)
+    return [
+        [c.strip() for c in ln.strip("|").split("|")] for ln in text.split("\n") if ln[:1] == "|"
+    ]
+
+
+@needs_pdfs
+@pytest.mark.parametrize("season", [2026, 2027])  # tagged, and from its borders alone
+def test_numbers_stand_under_their_own_name(parsed, season):
+    """Merged cells and small tables hold the values that questions about limits are after."""
+    operational, general = (parsed[key, season][1] for key in ("operational", "general"))
+
+    limits = _rows(operational, "operational:F4.6.1")
+    [names] = [row for row in limits if row[0] == "Championship Classification"]
+    share = dict(zip(names, limits[limits.index(names) + 2], strict=True))
+    assert (share["1"], share["5"], share["10+ or New Team"]) == ("70", "90", "115")
+
+    hours = _rows(operational, "operational:F5.2.7")
+    [base] = [row for row in hours if "860" in row]
+    allowed = dict(zip(hours[0], base, strict=True))
+    assert (allowed["(2022)"], allowed["2026"], allowed["2030"]) == ("300", "860", "410")
+
+    points = _rows(general, "general:A2.2.1")
+    assert points[0] == ["Position", "Points Col. 1", "Col. 2", "Col. 3", "Col. 4"]
+    assert ["1st", "6", "13", "19", "25"] in points and ["10th", "", "", "1", "1"] in points
+
+
+@needs_pdfs
+def test_lines_drawn_corner_by_corner_delete_too(parsed):
+    chunks = {c.chunk_id: c.text for c in parsed["operational", 2027][1]}
+    assert "ends at the earliest" not in chunks["operational:F4.2.2"]
+    assert "midnight" not in chunks["operational:F4.2.2"]
+
+
 @needs_pdfs
 def test_the_2027_files_mark_deleted_text_in_their_own_way(parsed):
     """They draw the old and the new number in one piece of text, and all their changes in
@@ -204,8 +269,12 @@ def test_the_2027_rules_are_the_real_differences(combined):
         found = {(family_of(c), ch.kind) for c in chunks for ch in c.changes if ch.year == year}
         return {kind: sum(k == kind for _, k in found) for _, kind in found}
 
+    assert kinds("general", 2027) == {"amended": 88, "moved": 5, "new": 13, "removed": 4}
     assert kinds("sporting", 2027) == {"amended": 20, "moved": 4, "new": 3, "removed": 2}
     assert kinds("technical", 2027) == {"amended": 139, "moved": 19, "new": 26, "removed": 7}
+    assert kinds("financial", 2027) == {"amended": 7, "new": 5}
+    assert kinds("pu-financial", 2027) == {}  # the 2027 issue is this season's, word for word
+    assert kinds("operational", 2027) == {"amended": 2, "new": 67}
 
     entries, edition = combined["sporting"]
     distance = entries["sporting:B2.5.2"].changes
@@ -220,7 +289,7 @@ def test_the_2027_rules_are_the_real_differences(combined):
 @needs_pdfs
 def test_the_headline_numbers_are_in_every_season(parsed):
     chunks = []
-    for key in ("sporting", "technical"):
+    for key in KEYS:
         books = [[c.model_copy() for c in parsed[key, year][1]] for year in (2026, 2027)]
         chunks += combine(books)[0]
     found = {h.label: [v.value for v in h.values] for h in headlines(Library(chunks))}
@@ -243,7 +312,7 @@ def test_a_number_used_again_is_not_the_same_rule(combined):
 
 
 @needs_pdfs
-@pytest.mark.parametrize("key", ["sporting", "technical"])
+@pytest.mark.parametrize("key", KEYS)
 def test_every_rule_of_the_2027_rulebook_is_kept(parsed, combined, key):
     """In reading order, and as it is printed there."""
     entries, edition = combined[key]
@@ -279,7 +348,7 @@ def test_known_articles(parsed):
 def test_prepared_answers_quote_the_current_issue(parsed):
     """Fails when the PDFs moved on and `make answers` wasn't run."""
     parts: dict[str, list] = {}
-    for key in ("sporting", "technical"):
+    for key in KEYS:
         books = [[c.model_copy() for c in parsed[key, year][1]] for year in (2026, 2027)]
         for chunk in combine(books)[0]:
             parts.setdefault(entry_id(chunk), []).append(chunk)
@@ -292,7 +361,7 @@ def test_prepared_answers_quote_the_current_issue(parsed):
 def test_the_start_quotes_the_current_issue(parsed, year):
     """The page about the start of a race: what it quotes, and the numbers its texts rest on."""
     parts: dict[str, list[str]] = {}
-    for key in ("sporting", "technical"):
+    for key in KEYS:
         for chunk in parsed[key, year][1]:
             parts.setdefault(entry_id(chunk).split("@")[0], []).append(chunk.text)
     start = json.loads((RAW.parents[1] / "web/data/start.json").read_text(encoding="utf-8"))

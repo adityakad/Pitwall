@@ -142,6 +142,24 @@ def test_a_new_number_in_a_cross_reference_is_an_edit_but_not_another_rule():
     assert "B8.2.9" in change.summary and "B8.2.7" in change.summary
 
 
+def test_definitions_are_matched_by_their_term():
+    """ "... has the meaning given to that term in the ISC" is said of many: the term counts."""
+
+    def book(*terms, **kw):
+        same = "“{}” has the meaning given to that term in the relevant Financial Regulations."
+        texts = [make_chunk("Appendix B1", same.format(t), title=t,
+                            chunk_id=f"sporting:Appendix B1:{t.lower().replace(' ', '-')}", **kw)
+                 for t in terms]  # fmt: skip
+        return texts
+
+    now = book("Declaration", "FPP Relevant Person")
+    then = book("Pit Lane", "FP Relevant Person", document_title=NEXT)
+    chunks = {c.chunk_id.rsplit(":", 1)[1]: c for c in add_edition(now, then)[0]}
+    assert [c.kind for c in chunks["declaration"].changes] == ["removed"]
+    assert [c.kind for c in chunks["pit-lane"].changes] == ["new"]
+    assert [c.kind for c in chunks["fpp-relevant-person"].changes] == ["amended"]  # renamed
+
+
 def test_split_articles_keep_their_parts():
     parts = [
         make_chunk("B8.2.7", text, chunk_id=f"sporting:B8.2.7#{n}", part=n, total_parts=2)

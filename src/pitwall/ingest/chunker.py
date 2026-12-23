@@ -1,6 +1,6 @@
 """Split FIA F1 regulation text into article-level chunks.
 
-Layout of the 2026 regulations (one PDF per section, e.g. B = Sporting, C = Technical):
+Layout of the 2026 regulations (one PDF per section, see pitwall.ingest.sections):
 
     ARTICLE B1: ORGANISATION OF A COMPETITION        top-level article
     B1.7 Changes Of Driver                           sub-article (heading line)
@@ -41,15 +41,19 @@ _HEADER_PATTERNS = [
 # Governance annotations, elision markers and notes on where a rule went carry no regulatory
 # content. Neither does "• None" under a year with no approved changes.
 _NOISE = re.compile(
-    r"^((Advisory Committee|Governance):.*|[.…]*/[.…]+/?|•\s*None"
-    r"|\[(Moved to|now covered by) [^\]]+\]|Removed from \d{4} regs)$"
+    r"^(\[?(Advisory Committee|Governance):.*|[.…]*/[.…]+/?|•?\s*None"
+    r"|\[(Moved to|now covered by) [^\]]+\]|Removed from \d{4} regs"
+    r"|[A-F]\d+(\.\d+)+ \[Replaced by Art[^\]]+\])$"
 )
 
 _ARTICLE_ID = r"[A-F]\d+(?:\.\d+){1,3}"
 _ID_LINE = re.compile(rf"^(?P<id>{_ARTICLE_ID})(?:\s+(?P<rest>.*))?$")
 _TOP_LINE = re.compile(r"^ARTICLE (?P<id>[A-F]\d+):\s*(?P<title>.+)$")
 _APPENDIX_LINE = re.compile(r"^APPENDIX (?P<id>[A-F]\d+):\s*(?P<title>.+)$")
-_YEAR_LINE = re.compile(r"^Changes (?:Approved )?for (?P<year>\d{4})$")
+_YEAR_LINE = re.compile(
+    r"^(?:Changes (?:Approved )?for (?P<year>\d{4})"
+    r"|Approved Changes for .* from 1 January (?P<from>\d{4}) onwards)$"
+)
 _LATER_YEARS = re.compile(r"(?:SUBSEQUENT|FUTURE) YEARS", re.IGNORECASE)
 _PART_LINE = re.compile(r"^PART [A-Z]+:\s*.+$")
 # Not “PU-CE” in Table 1 ...": a wrapped line of the definition above it.
@@ -59,18 +63,22 @@ _TOC_TAIL = re.compile(r"\s\d{1,3}$")  # contents entries end with a page number
 _TABLE_CELLS = {"Yes", "No", "N/A", "-", "X"}
 
 
-# Gaps left where a struck-out word was removed: "Article C5. 17.7", "C5.13. 7", "during any
-# LTCS , any".
+# Gaps left where a struck-out word was removed: "Article C5. 17.7", "C5.13. 7", "Appendix A 6",
+# "during any LTCS , any", "fundamental value s".
+_SPLIT_LETTER = re.compile(r"\b((?:Article|APPENDIX|Appendix) [A-F]) (?=\d)")
+_SPLIT_PLURAL = re.compile(r"(?<=[a-z]{3}) s(?= [a-z])")
 _SPLIT_ID = re.compile(r"\b([A-F]\d{1,2}(?:\.\d{1,2})?)\. (?=\d)")
 _SPACE_BEFORE_PUNCTUATION = re.compile(r"(?<=[\w,]) (?=[,;.)](?:\W|$))")
 _SPACE_AFTER_QUOTE = re.compile(r"(?<=“) ")
 _LEFT_OVER = re.compile(r"^[.,;)](?=\W|$)")  # the end of a sentence, alone on a line
 _SPACED_OUT = re.compile(r"\b(?:[^\W\d_] ){4,}[^\W\d_]\b")  # "C u r v a t u r e"
+_BLANKS = re.compile(r"(?:[.…]\s?){6,}")  # to be filled in, on a form
 
 
 def _clean(line: str) -> str:
     line = re.sub(r"\s+", " ", line.replace("\N{NO-BREAK SPACE}", " ")).strip()
     line = _SPACED_OUT.sub(lambda word: word.group().replace(" ", ""), line)
+    line = _SPLIT_PLURAL.sub("s", _SPLIT_LETTER.sub(r"\1", _BLANKS.sub("… ", line).strip()))
     line = _SPACE_AFTER_QUOTE.sub("", _SPLIT_ID.sub(r"\1.", line))
     return _SPACE_BEFORE_PUNCTUATION.sub("", line).replace(",.", ".")
 
@@ -191,7 +199,7 @@ def looks_like_article_start(rest: str | None) -> bool:
     """
     if not rest:
         return True
-    if not (rest[0].isupper() or rest[0] in '“"'):
+    if not (rest[0].isupper() or rest[0] in '“"' or re.match(r"\d{4} [A-Z]", rest)):
         return False
     tail = rest.split()[-2:]
     return not (len(tail) == 2 and all(t in _TABLE_CELLS for t in tail))
@@ -342,7 +350,7 @@ class _Parser:
         m = _YEAR_LINE.match(line)
         if not m or self.mode != "future":
             return False
-        self.year, self.definitions = int(m["year"]), None
+        self.year, self.definitions = int(m["year"] or m["from"]), None
         self.top_label, self.prev, self.stack = None, None, []
         return True
 
@@ -458,6 +466,7 @@ def chunk_pages(pages: list[Page], doc: DocumentInfo, max_chars: int = 2000) -> 
 
     chunks: list[Chunk] = []
     seen: Counter[str] = Counter()
+    said: set[tuple[str, str]] = set()
     for s in parser.sections:
         if not s.has_body:
             continue
@@ -466,6 +475,9 @@ def chunk_pages(pages: list[Page], doc: DocumentInfo, max_chars: int = 2000) -> 
             base += f"@{s.applies_from}"
         if s.key_suffix:
             base += f":{_slug(s.key_suffix)}"
+        if (base, " ".join(s.lines)) in said:  # printed twice
+            continue
+        said.add((base, " ".join(s.lines)))
         seen[base] += 1
         if seen[base] > 1:
             base += f"~{seen[base]}"

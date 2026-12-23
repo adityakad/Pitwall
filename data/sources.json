@@ -2,6 +2,13 @@
   "_comment": "Pinned source documents. `make download` fetches them into data/raw/ and verifies sha256. Update URL + hash together when the FIA publishes a new issue. A later season's rulebook is compared with the first one, article by article (see src/pitwall/ingest/editions.py).",
   "documents": [
     {
+      "key": "general",
+      "season": 2026,
+      "filename": "fia_2026_f1_regulations_-_section_a_general_provisions_-_iss_03_-_2026-06-25.pdf",
+      "url": "https://www.fia.com/system/files/documents/fia_2026_f1_regulations_-_section_a_general_provisions_-_iss_03_-_2026-06-25.pdf",
+      "sha256": "6ce8c9420ddb8194e1b5ea8f678dbbdcb4bb2094780e636324b709ee70d276d6"
+    },
+    {
       "key": "sporting",
       "season": 2026,
       "filename": "fia_2026_f1_regulations_-_section_b_sporting_-_iss_09_-_2026-10-01.pdf",
@@ -16,6 +23,34 @@
       "sha256": "698d14b6c3b340c3a2890096c5ae1e276d90f07f92e3558d625b41ff6dbef2ff"
     },
     {
+      "key": "financial",
+      "season": 2026,
+      "filename": "fia_2026_f1_regulations_-_section_d_financial_-_f1_teams_-_iss_08_-_2026-10-01.pdf",
+      "url": "https://www.fia.com/system/files/documents/fia_2026_f1_regulations_-_section_d_financial_-_f1_teams_-_iss_08_-_2026-10-01.pdf",
+      "sha256": "a130c221d590357fb9e1d97ea5d0b0a4cd698107c4d54c86f8d7358f00f8a0b6"
+    },
+    {
+      "key": "pu-financial",
+      "season": 2026,
+      "filename": "fia_2026_f1_regulations_-_section_e_financial_-_pu_manufacturers_-_iss_07_-_2026-10-19.pdf",
+      "url": "https://www.fia.com/system/files/documents/fia_2026_f1_regulations_-_section_e_financial_-_pu_manufacturers_-_iss_07_-_2026-10-19.pdf",
+      "sha256": "8364ebf074497ad12fb8bf1d7a8485f769be91fd2a01059965ae0f8247310869"
+    },
+    {
+      "key": "operational",
+      "season": 2026,
+      "filename": "fia_2026_f1_regulations_-_section_f_operational_-_iss_11_-_2026-10-01.pdf",
+      "url": "https://www.fia.com/system/files/documents/fia_2026_f1_regulations_-_section_f_operational_-_iss_11_-_2026-10-01.pdf",
+      "sha256": "382b1b5bdb495721c0e4339d89f7a4e0e16844686375082035cead8f12674266"
+    },
+    {
+      "key": "general",
+      "season": 2027,
+      "filename": "fia_2027_f1_regulations_-_section_a_general_provisions_-_iss_01_-_2026-12-10.pdf",
+      "url": "https://www.fia.com/system/files/documents/fia_2027_f1_regulations_-_section_a_general_provisions_-_iss_01_-_2026-12-10.pdf",
+      "sha256": "1bc38b2fe34f28e6c0a10a2836c6edefcdb1f302dac2f739836ee0f17ad4adef"
+    },
+    {
       "key": "sporting",
       "season": 2027,
       "filename": "fia_2027_f1_regulations_-_section_b_sporting_-_iss_02_-_2026-12-10.pdf",
@@ -28,6 +63,27 @@
       "filename": "fia_2027_f1_regulations_-_section_c_technical_-_iss_05_-_2026-12-10.pdf",
       "url": "https://www.fia.com/system/files/documents/fia_2027_f1_regulations_-_section_c_technical_-_iss_05_-_2026-12-10.pdf",
       "sha256": "743229adff261fc96707f196f7900bc4fcded8327381d6146704261f26f4afb9"
+    },
+    {
+      "key": "financial",
+      "season": 2027,
+      "filename": "fia_2027_f1_regulations_-_section_d_financial_-_f1_teams_-_iss_01_-_2026-12-10.pdf",
+      "url": "https://www.fia.com/system/files/documents/fia_2027_f1_regulations_-_section_d_financial_-_f1_teams_-_iss_01_-_2026-12-10.pdf",
+      "sha256": "6afd388b96891f71c5fa6afdff602dd43c608b515fff46f1908fe9217eaeb9df"
+    },
+    {
+      "key": "pu-financial",
+      "season": 2027,
+      "filename": "fia_2027_f1_regulations_-_section_e_financial_-_pu_manufacturers_-_iss_01_-_2026-12-10.pdf",
+      "url": "https://www.fia.com/system/files/documents/fia_2027_f1_regulations_-_section_e_financial_-_pu_manufacturers_-_iss_01_-_2026-12-10.pdf",
+      "sha256": "718902a77c44abf6a240a56c040c1db3fa0a816b4f45599c4ee8fc80def0f958"
+    },
+    {
+      "key": "operational",
+      "season": 2027,
+      "filename": "fia_2027_f1_regulations_-_section_f_operational_-_iss_02_-_2026-12-10.pdf",
+      "url": "https://www.fia.com/system/files/documents/fia_2027_f1_regulations_-_section_f_operational_-_iss_02_-_2026-12-10.pdf",
+      "sha256": "c0192c067f7f5b47dc37e3c1de28598f93151487a73cdfaf4dadc73342d97ed8"
     }
   ]
 }

@@ -29,10 +29,27 @@ def test_the_issue_is_read_from_the_fias_file_names(name, expected):
     assert (found.season, found.number, found.key) == (*expected, "technical")
 
 
+@pytest.mark.parametrize(
+    ("name", "key", "number"),
+    [
+        ("2027 a_general_provisions_-_iss_01_-_x.pdf", "general", 1),
+        ("2026 a_general_regulatory_provisions_iss02.pdf", "general", 2),
+        ("2026 d_financial_-_f1_teams_-_iss_08.pdf", "financial", 8),
+        ("2026 d_financial_f1_teams_iss_04.pdf", "financial", 4),
+        ("2026 e_financial_-_pu_manufacturers_-_iss_7.pdf", "pu-financial", 7),
+        ("2027 f_operational_-_iss_02_-_x.pdf", "operational", 2),
+    ],
+)
+def test_every_section_is_known_in_all_its_spellings(name, key, number):
+    season, rest = name.split(" ")
+    found = issue_of(f"{BASE}fia_{season}_f1_regulations_-_section_{rest}")
+    assert (found.season, found.key, found.number) == (int(season), key, number)
+
+
 def test_other_documents_on_the_page_are_left_out():
     html = f"""
     <a href="/system/files/documents/fia_2027_f1_regulations_-_section_b_sporting_-_iss_02_-_x.pdf">
-    <a href="{BASE}fia_2027_f1_regulations_-_section_d_financial_-_iss_02_-_2026-12-10.pdf">
+    <a href="{BASE}fia_2027_f1_regulations_-_summary_of_changes_-_iss_02_-_2026-12-10.pdf">
     <a href="{BASE}fia_2025_formula_1_sporting_regulations_-_issue_5_-_2025-04-30.pdf">
     <a href="/news">News</a>
     """

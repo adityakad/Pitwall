@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field
 class DocumentInfo(BaseModel):
     """Identity of one regulation PDF, read from its cover page."""
 
-    key: str = Field(description="Stable short key, e.g. 'sporting' or 'technical'.")
+    key: str = Field(description="Stable short key, see pitwall.ingest.sections.")
     section: str = Field(description="FIA section letter, e.g. 'B'.")
     title: str = Field(description="e.g. '2026 F1 Regulations - Section B [Sporting]'.")
     issue: str = Field(description="e.g. 'Issue 09'.")

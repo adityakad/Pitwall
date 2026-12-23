@@ -255,6 +255,26 @@ def test_the_2027_wording_of_the_approved_changes_and_its_introduction():
     assert chunks["sporting:B2.5.2@2028"].applies_from == 2028
 
 
+def test_the_other_wording_of_the_approved_changes():
+    """Section A: "Approved Changes for Section A from 1 January 2029 onwards"."""
+    chunks = chunks_of(
+        "ARTICLE B1: ORG\nB1.1 General\nB1.1.1 First rule applies.\n"
+        "APPENDIX B2: APPROVED CHANGES TO SECTION B FOR SUBSEQUENT YEARS\n"
+        "Approved Changes for Section B from 1 January 2029 onwards\n"
+        "B1.1.1 Another rule applies.\n"
+    )
+    assert [(c.chunk_id, c.applies_from) for c in chunks] == [
+        ("sporting:B1.1.1", None),
+        ("sporting:B1.1.1@2029", 2029),
+    ]
+
+
+def test_a_definition_printed_twice_is_kept_once():
+    twice = "“Race” means the race.\n“Sprint” means the sprint.\n“Race” means the race.\n"
+    chunks = chunks_of("ARTICLE B1: ORG\nB1.1 A\nB1.1.1 Rule.\nAPPENDIX B1: DEFINITIONS\n" + twice)
+    assert [c.title for c in chunks if c.article_id == "Appendix B1"] == ["Race", "Sprint"]
+
+
 def test_year_without_changes_adds_nothing_to_the_article_before_it():
     chunks = chunks_of(
         "ARTICLE B2: FORMAT\nB2.5 Race\nB2.5.2 Race distance is 305km.\n"
@@ -326,6 +346,9 @@ def test_gaps_left_by_struck_out_words_are_closed():
         ("any LTCS , (or TTCS ) and", "any LTCS, (or TTCS) and"),
         ("a “ Rain Hazard” may be", "a “Rain Hazard” may be"),
         ("A 5 m gap, B 6 m", "A 5 m gap, B 6 m"),  # single letters that aren't one word
+        ("in Article 1 of Appendix A 6 to supply", "in Article 1 of Appendix A6 to supply"),
+        ("the fundamental value s of the FIA", "the fundamental values of the FIA"),
+        ("Name: ............................ Date:", "Name: … Date:"),  # a form's blanks
     ],
 )
 def test_gaps_in_words_and_numbers_are_closed(printed, read):
@@ -336,6 +359,7 @@ def test_notes_on_where_a_rule_went_are_not_rules():
     chunks = chunks_of(
         "ARTICLE B1: ORG\nB1.1 General\nB1.1.1 First rule applies.\n[Moved to Article B1.1.4]\n"
         "B1.1.2 Second rule applies.\nRemoved from 2027 regs\n/…/\n[now covered by B1.1.5]\n"
+        "[Advisory Committee: Sporting]\nB1.1.3 [Replaced by Article B1.1.4]\n"
     )
     assert [c.text for c in chunks] == [
         "B1.1.1 First rule applies.",
@@ -427,6 +451,8 @@ def test_plausible_next(prev, new, expected):
         ("Changes Of Driver", True),
         ("During a Championship each Competitor", True),
         ("“Fast Lane” rules", True),
+        ("2022 PU Testing is over.", True),
+        ("2026 to the end", False),
         (None, True),
         ("will be followed.", False),
         ("(p), and must:", False),

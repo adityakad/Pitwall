@@ -22,6 +22,7 @@ from pitwall.ingest.models import Change, Chunk
 
 ALIKE = 0.5  # of the words in the same order: enough to be the same article, edited
 SAME_NUMBER, SAME_HEADING = 0.15, 0.05  # what those add, to choose between similar articles
+SAME_TERM = 0.9  # "FPP Relevant Person" and "FP Relevant Person": one definition, renamed
 INSIDE = 0.5  # of an article's phrases found in another one: that one took it over
 PHRASE = 4  # words
 A_RULE = 5  # words: less is a caption, or a heading's leftovers
@@ -60,6 +61,7 @@ class _Article:
         self.heading = (self.first.title or "").lower()
         opening = self.text.split("\n", 1)[0].lower()
         self.own_heading = bool(self.heading) and self.heading in opening
+        self.is_definition = self.id.count(":") > 1  # 'sporting:Appendix B1:current-car'
 
 
 def _articles(chunks: Sequence[Chunk]) -> dict[str, _Article]:
@@ -83,6 +85,10 @@ def match(old: dict[str, _Article], new: dict[str, _Article]) -> dict[str, str]:
     left_new = [a for eid, a in new.items() if eid not in pairs]
 
     def alike(a: _Article, b: _Article) -> float:
+        # "... has the meaning given to that term in the ISC": the same words for any term
+        term = SequenceMatcher(None, a.heading, b.heading).ratio()
+        if (a.is_definition or b.is_definition) and term < SAME_TERM:
+            return 0.0
         score = _likeness(a, b)
         if score < ALIKE:
             return 0.0

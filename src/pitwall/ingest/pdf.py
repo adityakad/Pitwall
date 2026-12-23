@@ -7,8 +7,12 @@ from pypdf import PdfReader
 
 from pitwall.ingest.layout import rules_and_struck
 from pitwall.ingest.models import DocumentInfo, Page
+from pitwall.ingest.sections import SECTIONS
 
-_SECTION_RE = re.compile(r"(\d{4} (?:FIA )?F(?:ormula )?1 Regulations - Section ([A-F]) \[(\w+)\])")
+_SECTION_RE = re.compile(
+    "(\\d{4}) (?:FIA )?F(?:ormula )?1 Regulations [-\N{EN DASH}] Section ([A-F]) \\["
+)
+_FILE_SEASON_RE = re.compile(r"^fia_(\d{4})_f1_regulations")
 _ISSUE_RE = re.compile(r"Version:\s*(Issue \d+)")
 _DATE_RE = re.compile(r"Date:\s*(\d{2}/\d{2}/\d{4})")
 
@@ -23,18 +27,19 @@ def read_pages(path: Path) -> list[Page]:
 def detect_document(pages: list[Page], filename: str) -> DocumentInfo:
     """Read section, issue and date from the first page."""
     cover = pages[0].text if pages else ""
-    # The cover can name the season before ("unchanged from 2026 ..."): the latest is its own.
-    section = max(_SECTION_RE.finditer(cover), key=lambda m: m.group(1)[:4], default=None)
-    if not section:
+    # The cover names the issue it was compared with, which can be last season's ("unchanged from
+    # 2026 ..."). The FIA's file name says which season it is for.
+    named = max(_SECTION_RE.finditer(cover), key=lambda m: m.group(1), default=None)
+    if not named:
         raise ValueError(f"{filename}: cover page does not look like an FIA F1 regulations section")
     issue = _ISSUE_RE.search(cover)
     date = _DATE_RE.search(cover)
-    # Normalise "2026 Formula 1 Regulations" / "2026 F1 Regulations" spellings.
-    title = re.sub(r"Formula 1", "F1", section.group(1))
+    in_name = _FILE_SEASON_RE.match(filename)
+    season, letter = in_name.group(1) if in_name else named.group(1), named.group(2)
     return DocumentInfo(
-        key=section.group(3).lower(),
-        section=section.group(2),
-        title=title,
+        key=SECTIONS[letter].key,
+        section=letter,
+        title=f"{season} F1 Regulations - Section {letter} [{SECTIONS[letter].name}]",
         issue=issue.group(1) if issue else "unknown",
         date=date.group(1) if date else None,
         filename=filename,

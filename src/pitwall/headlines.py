@@ -72,13 +72,12 @@ class Headline(BaseModel):
 
 
 def headlines(library: Library) -> list[Headline]:
-    """The numbers that change in a later season, with their value in every season."""
-    years = sorted({change.season.year for change in library.changes()})
+    """The numbers that change in a later season, with their value in every season up to the last
+    in which one of them changes."""
+    entries = [(pick, entry) for pick in _PICKS if (entry := library.entry(pick.rule))]
+    years = sorted({season.year for _, entry in entries for season in entry.seasons[1:]})
     found = []
-    for pick in _PICKS:
-        entry = library.entry(pick.rule)
-        if not entry:
-            continue
+    for pick, entry in entries:
         values = []
         for year in (entry.seasons[0].year, *years):
             rule = [s for s in entry.seasons if s.year <= year][-1]

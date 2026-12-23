@@ -54,6 +54,14 @@ def test_a_number_has_a_value_for_every_season(library):
     ]
 
 
+def test_a_season_in_which_only_other_rules_change_has_no_column():
+    """Section A announces one change, of a price, for 2029."""
+    price = [version("general", "A3.2.1", year, f"The price is {year}.") for year in (2026, 2029)]
+    chunks = mark_changes([distance(2026, "305km"), distance(2027, "290km"), *price])
+    [race] = headlines(Library(chunks))
+    assert [v.year for v in race.values] == [2026, 2027]
+
+
 def test_a_number_that_cannot_be_read_is_left_out():
     chunks = [
         *(distance(2026, "305km"), distance(2027, "a length to be decided")),

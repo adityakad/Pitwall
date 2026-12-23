@@ -2,6 +2,7 @@
 are made here, so each test shows exactly what is on the page."""
 
 import io
+from itertools import pairwise
 
 from pypdf import PdfReader, PdfWriter
 from pypdf.generic import (
@@ -276,3 +277,110 @@ def test_a_table_of_another_width_does_not_run_on():
     more = [[("TD", 1, 0), ("TD", 1, 1)]]
     reader = pdf(CELLS, page, table=[HEAD, *ROWS], second=more)
     assert "|" not in page_texts(reader)[1]
+
+
+# --- merged cells and tables without headings, placed by their borders ----------------
+
+
+def grid(columns: list[float], rows: list[float], but: tuple[float, float] = (0, 0)) -> list[str]:
+    """The borders of a table, drawn as thin filled boxes. `but`: a vertical border (its x) that
+    the row with this top doesn't have, so that two of its cells are one."""
+    out = [line(columns[0], y, columns[-1] - columns[0], 1) for y in rows]
+    for x in columns:
+        for top, bottom in pairwise(rows):
+            if (x, top) != but:
+                out.append(line(x, bottom, 1, top - bottom))
+    return out
+
+
+def test_a_line_drawn_as_a_polygon_deletes_too():
+    """One file draws its lines corner by corner: "within 4 hours of midnight" lost "midnight"."""
+    bar = "119 703 m 141 703 l 141 703.6 l 119 703.6 l h f"
+    [(rules, struck)] = rules_and_struck(pdf([text("The limit is"), text("four", x=120), bar]))
+    assert "limit" in rules and struck.strip() == "four"
+
+
+def test_a_merged_cell_counts_for_every_column_it_covers():
+    """Tagged once, it would move the values after it to the left: below the wrong year."""
+    words = ["Year", "2026", "2027", "2028", "Hours", "none", "860"]
+    places = [(50, 700), (150, 700), (250, 700), (350, 700), (50, 680), (150, 680), (350, 680)]
+    page = [text(w, x, y, n) for n, (w, (x, y)) in enumerate(zip(words, places, strict=True))]
+    page += [text("Runs", 50, 660, 7), *(text(str(n), 50 + 100 * n, 660, 7 + n) for n in (1, 2, 3))]
+    page += grid([45, 145, 245, 345, 445], [715, 695, 675, 655], but=(245, 695))
+    rows = [[("TH", 0, n) for n in range(4)], [("TD", 0, n) for n in (4, 5, 6)]]
+    rows += [[("TD", 0, n) for n in (7, 8, 9, 10)]]
+    assert page_texts(pdf(page, table=rows))[0].split("\n") == [
+        "| Year | 2026 | 2027 | 2028 |",
+        "|---|---|---|---|",
+        "| Hours | none | none | 860 |",
+        "| Runs | 1 | 2 | 3 |",
+    ]
+
+
+def test_one_row_of_names_over_one_row_of_numbers_is_a_table():
+    """The cost cap in other currencies is tagged without headings: "GBP EUR 170,000 200,000"."""
+    page = [text("GBP", 50, 700, 0), text("EUR", 150, 700, 1), text("CHF", 250, 700, 2)]
+    page += [
+        text("170,000", 50, 680, 3),
+        text("200,000", 150, 680, 4),
+        text("190,000", 250, 680, 5),
+    ]
+    rows = [[("TD", 0, n) for n in (0, 1, 2)], [("TD", 0, n) for n in (3, 4, 5)]]
+    assert page_texts(pdf(page, table=rows))[0].split("\n") == [
+        "| GBP | EUR | CHF |",
+        "|---|---|---|",
+        "| 170,000 | 200,000 | 190,000 |",
+    ]
+    words = [text(w, 50 + 100 * (n % 3), 700 - 20 * (n // 3), n) for n, w in enumerate("abcdef")]
+    assert "|" not in page_texts(pdf(words, table=rows))[0]  # words over words can be anything
+
+
+def test_a_table_without_tags_is_read_from_its_borders():
+    """One of the twelve files has no tags at all."""
+    cells = [["Tyre", "Normal", "Sprint"], ["Hard", "2", "1"], ["Soft", "8", "6"]]
+    page = [text("Before.", y=740)]
+    for r, row in enumerate(cells):
+        page += [text(word, 50 + 100 * c, 700 - 20 * r) for c, word in enumerate(row)]
+    page += [*grid([45, 145, 245, 345], [715, 695, 675, 655]), text("After.", y=600)]
+    assert page_texts(pdf(page))[0].split("\n") == [
+        "Before.",
+        "| Tyre | Normal | Sprint |",
+        "|---|---|---|",
+        "| Hard | 2 | 1 |",
+        "| Soft | 8 | 6 |",
+        "After.",
+    ]
+
+
+def test_headers_and_footers_of_a_file_without_tags_are_dropped():
+    """They stand at the same place on most pages. The page number changes, but is up there too."""
+    pages = [
+        [text("Section F", y=780), text(f"{n}", x=500, y=785), text(f"Rule {n}.", y=700 - n)]
+        for n in range(1, 6)
+    ]
+    assert [t.strip() for t in page_texts(pdf(*pages))] == [f"Rule {n}." for n in range(1, 6)]
+
+
+def test_a_word_broken_in_a_narrow_cell_is_put_back_together():
+    """Without a hyphen, and only where the document knows the whole word."""
+    page = [text("The Championship has a cost cap.", y=760, mcid=8)]
+    drawn = "BT /F1 10 Tf 12 TL 1 0 0 1 50 700 Tm ({}) Tj T* ({}) Tj ET"
+    page.append(f"/P <</MCID 0>> BDC {drawn.format('Champions', 'hip')} EMC")
+    page.append(
+        f"/P <</MCID 1>> BDC {drawn.replace('50 700', '150 700').format('cost', 'cap')} EMC"
+    )
+    page += [text(str(n), 50 + 100 * (n % 2), 660 - 20 * (n // 2), 2 + n) for n in range(4)]
+    rows = [
+        [("TH", 0, 0), ("TH", 0, 1)],
+        [("TD", 0, 2), ("TD", 0, 3)],
+        [("TD", 0, 4), ("TD", 0, 5)],
+    ]
+    assert "| Championship | cost cap |" in page_texts(pdf(page, table=rows))[0]
+
+
+def test_a_letter_taken_out_of_a_word_leaves_no_gap():
+    """ "investigate" became "investigating" by one letter crossed out and three put in."""
+    said = text("Before investigating, and when investigating.", y=740)
+    page = [said, text("The FIA is investigat"), text("e", x=50 + 5 * 21), text("ing it.", x=165)]
+    [(rules, struck)] = rules_and_struck(pdf([*page, line(50 + 5 * 21, 703, 5)]))
+    assert "is investigating it." in rules and struck.strip() == "e"
