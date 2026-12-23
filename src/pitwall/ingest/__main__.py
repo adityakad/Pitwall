@@ -1,4 +1,4 @@
-"""CLI: `python -m pitwall.ingest download|build`."""
+"""CLI: `python -m pitwall.ingest download|build|check`."""
 
 import argparse
 import json
@@ -15,6 +15,7 @@ from pitwall.ingest.download import download_sources
 from pitwall.ingest.editions import combine, save_editions
 from pitwall.ingest.models import Chunk, DeletedRule
 from pitwall.ingest.pdf import detect_document, read_pages
+from pitwall.ingest.updates import check
 
 
 def build(raw_dir: Path, out: Path, max_chars: int, sources: Path) -> None:
@@ -76,10 +77,14 @@ def main() -> None:
     b = sub.add_parser("build", help="parse PDFs in data/raw into chunks.jsonl")
     b.add_argument("--max-chars", type=int, default=2000)
     b.add_argument("--out", type=Path, default=settings.processed_dir / "chunks.jsonl")
+    sub.add_parser("check", help="print what the FIA has published since data/sources.json")
     args = parser.parse_args()
 
     if args.command == "download":
         download_sources(settings.data_dir / "sources.json", settings.raw_dir)
+    elif args.command == "check":
+        if found := check(settings.sources_path):
+            print(found)
     else:
         build(settings.raw_dir, args.out, args.max_chars, settings.sources_path)
 

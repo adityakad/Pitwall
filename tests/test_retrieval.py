@@ -52,6 +52,12 @@ def test_index_text_adds_headings_and_future_marker():
     )
 
 
+def test_an_announced_text_is_indexed_under_its_own_chapter():
+    path = ["APPENDIX C7: APPROVED CHANGES", "Changes for 2028", "ARTICLE C5: POWER UNIT"]
+    chunk = make_chunk("C5.5.2", "At least 187 kg.", heading_path=path, applies_from=2028)
+    assert index_text(chunk).startswith("ARTICLE C5: POWER UNIT\nC5.5.2")
+
+
 def test_load_chunks_roundtrip_and_missing_file(tmp_path):
     path = tmp_path / "chunks.jsonl"
     path.write_text("".join(c.model_dump_json() + "\n" for c in CORPUS))

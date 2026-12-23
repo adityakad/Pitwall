@@ -5,7 +5,7 @@
 import { type PartKey, partFor } from "./scene/parts";
 
 /** Lines in the current atlas, for text shown before it loads (a test keeps it in step). */
-export const RULE_LINES = 14_766;
+export const RULE_LINES = 14_764;
 
 export interface AtlasEntry {
   id: string; // "technical:C3.10.2", as in the API

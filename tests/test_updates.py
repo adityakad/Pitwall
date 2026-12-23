@@ -1,0 +1,74 @@
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from pitwall.ingest.updates import Issue, issue_of, listed, newer, report
+
+BASE = "https://www.fia.com/system/files/documents/"
+
+
+def issue(season: int, key: str, number: int) -> Issue:
+    return Issue(season, key, number, "")
+
+
+PINNED = [issue(2026, "sporting", 9), issue(2026, "technical", 21), issue(2027, "technical", 5)]
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("fia_2027_f1_regulations_-_section_c_technical_-_iss_05_-_2026-12-10.pdf", (2027, 5)),
+        ("fia_2027_f1_regulations_-_section_c_technical_-_iss_2_-_2026-08-05_0.pdf", (2027, 2)),
+        ("fia_2026_f1_regulations_-_section_c_technical_-_iss11_-_2025-02-26.pdf", (2026, 11)),
+    ],
+)
+def test_the_issue_is_read_from_the_fias_file_names(name, expected):
+    found = issue_of(BASE + name)
+    assert (found.season, found.number, found.key) == (*expected, "technical")
+
+
+def test_other_documents_on_the_page_are_left_out():
+    html = f"""
+    <a href="/system/files/documents/fia_2027_f1_regulations_-_section_b_sporting_-_iss_02_-_x.pdf">
+    <a href="{BASE}fia_2027_f1_regulations_-_section_d_financial_-_iss_02_-_2026-12-10.pdf">
+    <a href="{BASE}fia_2025_formula_1_sporting_regulations_-_issue_5_-_2025-04-30.pdf">
+    <a href="/news">News</a>
+    """
+    assert [(i.season, i.key, i.number) for i in listed(html)] == [(2027, "sporting", 2)]
+    assert listed(html)[0].url.startswith(BASE)  # also when the page's link is relative
+
+
+def test_nothing_is_reported_when_the_pinned_issues_are_the_latest():
+    assert newer(PINNED, [*PINNED, issue(2026, "technical", 20), issue(2025, "sporting", 5)]) == []
+
+
+def test_a_newer_issue_and_a_new_season_are_reported_once_each():
+    published = [*PINNED, issue(2027, "technical", 7), issue(2027, "technical", 6)]
+    published += [issue(2028, "sporting", 1)]
+    found = newer(PINNED, published)
+    assert found == [issue(2027, "technical", 7), issue(2028, "sporting", 1)]
+    title = report(found).splitlines()[0]
+    assert title == (
+        "New from the FIA: 2027 Technical Regulations, Issue 07; "
+        "2028 Sporting Regulations, Issue 01"
+    )
+
+
+def test_a_page_without_the_pinned_issues_is_an_error_not_good_news():
+    with pytest.raises(LookupError, match="2027 Technical Regulations, Issue 05"):
+        newer(PINNED, PINNED[:2])
+    with pytest.raises(LookupError):
+        newer(PINNED, [])
+
+
+def test_the_pinned_files_can_be_read_and_the_web_app_knows_their_edition():
+    documents = json.loads(Path("data/sources.json").read_text())["documents"]
+    issues = [issue_of(d["url"]) for d in documents]
+    assert [(i.season, i.key) for i in issues] == [(d["season"], d["key"]) for d in documents]
+    # every address the web app asks for carries this, so that a cache can't outlive an update
+    edition = re.search(r'EDITION = "([\d-]+)"', Path("web/lib/regulations.ts").read_text())[1]
+    last = max(i.season for i in issues)
+    numbers = {i.key: i.number for i in issues if i.season == last}
+    assert edition == f"{last}-{numbers['sporting']:02d}-{numbers['technical']:02d}"

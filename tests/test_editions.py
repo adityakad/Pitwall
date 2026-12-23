@@ -2,7 +2,7 @@
 
 from fakes import make_chunk
 from pitwall.ingest.changes import family_of
-from pitwall.ingest.editions import add_edition, load_editions, save_editions
+from pitwall.ingest.editions import add_edition, combine, load_editions, save_editions
 
 NEXT = "2027 F1 Regulations - Section B [Sporting]"
 SEALS = "The FIA attaches seals to each element of the Power Unit before its first use."
@@ -155,6 +155,27 @@ def test_split_articles_keep_their_parts():
         "sporting:B8.2.7@2027#1",
         "sporting:B8.2.7@2027#2",
     ]
+
+
+def test_an_announced_text_is_filed_under_the_chapter_of_its_rule():
+    now = rulebook({"B8.2.9": SEALS, "B8.2.10": FUEL})
+    then = rulebook(
+        {"B8.2.7": SEALS, "B8.2.8": FUEL}, NEXT, in_2028={"B8.2.7": SEALS + " Twice.", "B9.9": GRID}
+    )
+    for chunk in then:
+        where = ["ARTICLE B8: LIMITATIONS", "B8.2 Power Unit"]
+        announced = ["APPENDIX B5: APPROVED CHANGES", "Changes for 2028"]
+        chunk.heading_path = announced if chunk.applies_from else where
+    for chunk in now:
+        chunk.heading_path = ["ARTICLE B8: LIMITATIONS", "B8.2 Power Unit"]
+    chunks = {c.chunk_id: c for c in combine([now, then])[0]}
+    assert chunks["sporting:B8.2.7@2028"].heading_path == [
+        "APPENDIX B5: APPROVED CHANGES",
+        "Changes for 2028",
+        "ARTICLE B8: LIMITATIONS",
+        "B8.2 Power Unit",
+    ]
+    assert len(chunks["sporting:B9.9@2028"].heading_path) == 2  # new: it has no other place
 
 
 def test_editions_are_saved_and_loaded(tmp_path):

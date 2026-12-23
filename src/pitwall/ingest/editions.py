@@ -16,7 +16,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from pitwall.ingest.changes import comparable, edits, entry_of, mark_changes
+from pitwall.ingest.changes import comparable, edits, entry_of, family_of, mark_changes
 from pitwall.ingest.chunker import join_parts
 from pitwall.ingest.models import Change, Chunk
 
@@ -190,7 +190,17 @@ def combine(rulebooks: Sequence[list[Chunk]]) -> tuple[list[Chunk], list[Edition
     for rulebook in later:
         chunks, edition = add_edition(chunks, rulebook)
         editions.append(edition)
+    _file_under_chapters(chunks)
     return chunks, editions
+
+
+def _file_under_chapters(chunks: Sequence[Chunk]) -> None:
+    """An announced text is printed as "Changes for 2028 > C5.5", without its chapter, "Power
+    unit". The rule it changes says which that is, and search needs to know."""
+    home = {entry_of(c): c.heading_path for c in chunks if not c.announced}
+    for chunk in chunks:
+        if chunk.announced and (path := home.get(family_of(chunk))):
+            chunk.heading_path = [*chunk.heading_path[:2], *path]
 
 
 def save_editions(path: Path, editions: Sequence[Edition]) -> None:

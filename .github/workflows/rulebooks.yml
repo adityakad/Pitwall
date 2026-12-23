@@ -1,0 +1,45 @@
+name: Rulebooks
+
+# Once a week: has the FIA published a newer issue than the ones in data/sources.json? PitWall's
+# answers are only as current as the PDFs it has read. A new issue opens one GitHub issue that says
+# what to update; nothing changes by itself. No Gemini calls.
+# GitHub pauses schedules in repositories without a commit for 60 days, and says so by e-mail.
+on:
+  schedule:
+    - cron: "23 13 * * 1" # Mondays, 13:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  check:
+    name: Compare with the FIA's list
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Look for newer issues
+        run: |
+          uv run python -m pitwall.ingest check > new.md
+          cat new.md >> "$GITHUB_STEP_SUMMARY"
+          [ -s new.md ] || echo "The pinned issues are the latest." >> "$GITHUB_STEP_SUMMARY"
+      - name: Open an issue about them, once
+        if: hashFiles('new.md') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -s new.md ] || exit 0
+          title=$(head -1 new.md)
+          # also closed ones: an issue the owner has closed isn't opened again every Monday
+          if gh issue list --state all --limit 200 --json title --jq '.[].title' | grep -qxF "$title"; then
+            echo "Already reported."
+          else
+            tail -n +2 new.md | gh issue create --title "$title" --body-file -
+          fi

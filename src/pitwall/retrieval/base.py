@@ -46,7 +46,8 @@ def summarize(hits: list[RetrievedChunk], n: int = 10) -> list[dict]:
 
 def index_text(chunk: Chunk) -> str:
     """Text that BM25, the embedder and the reranker see: headings give context to short clauses."""
-    head = " > ".join(chunk.heading_path)
+    path = chunk.heading_path[2:] if chunk.announced else chunk.heading_path
+    head = " > ".join(path)
     title = f"{chunk.article_id} {chunk.title}" if chunk.title else chunk.article_id
     return "\n".join(filter(None, (head, title, _seasons(chunk), chunk.text)))
 

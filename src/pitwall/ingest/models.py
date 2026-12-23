@@ -107,6 +107,11 @@ class Chunk(BaseModel):
     total_parts: int = 1
     text: str = Field(description="Verbatim regulation text (page headers removed).")
 
+    @property
+    def announced(self) -> bool:
+        """Printed ahead of its season, in an appendix under "Changes for 2028"."""
+        return len(self.heading_path) > 1 and self.heading_path[1].startswith("Changes for ")
+
     def citation(self) -> str:
         label = f" ({self.title})" if self.title else ""
         future = f", from {self.applies_from}" if self.applies_from else ""
