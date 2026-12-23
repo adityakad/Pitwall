@@ -9,7 +9,7 @@ from pitwall.ingest.chunker import spell_out_tables
 from pitwall.ingest.models import Change, Chunk
 from pitwall.retrieval.base import RetrievedChunk
 from pitwall.retrieval.glossary import translations
-from pitwall.retrieval.seasons import years_asked
+from pitwall.retrieval.seasons import in_force, years_asked
 
 SYSTEM = """\
 You answer questions about the FIA Formula 1 Sporting and Technical Regulations: those in force \
@@ -149,8 +149,7 @@ def format_passages(hits: list[RetrievedChunk]) -> str:
 
 def about_later_years(question: str, hits: list[RetrievedChunk]) -> str:
     """For a question that names a later year: what becomes of each of these articles by then."""
-    # a text for a later season says that this one is an earlier one
-    now = min((season(h.chunk) - bool(h.chunk.applies_from) for h in hits), default=0)
+    now = _this_season(hits)
     notes = []
     for year in years_asked(question, now):
         if year <= now:
@@ -204,22 +203,30 @@ def rulebook_words(question: str) -> str:
     return f"What the regulations may call the words of the question: {words}." if words else ""
 
 
-_IN_A_SEASON = re.compile(r"^[a-z]\. (In the (20\d\d) Championship)\W*$", re.MULTILINE)
+_IN_SEASONS = re.compile(
+    r"^[a-z]\. (In the 20\d\d(?:(?:, | and )20\d\d)* Championships?)\W*$", re.M
+)
 
 
-def met_now(question: str, hits: list[RetrievedChunk]) -> str:
-    """Conditions that only name this season ("a. In the 2026 Championship") are met by everyone.
+def _this_season(hits: list[RetrievedChunk]) -> int:
+    # a text for a later season says that this one is an earlier one
+    return min((season(h.chunk) - bool(h.chunk.applies_from) for h in hits), default=0)
+
+
+def met_by_season(question: str, hits: list[RetrievedChunk]) -> str:
+    """Conditions that only name the season ("a. In the 2026 Championship") are met by everyone.
     The model often read them together with the condition after it, and gave only that one."""
+    now = _this_season(hits)
     lines = []
-    for n, chunk in enumerate((h.chunk for h in hits), start=1):
-        now = season(chunk)
-        if chunk.applies_from or max(years_asked(question, now), default=now) > now:
-            continue
+    for year in [y for y in years_asked(question, now) if y >= now] or [now]:
+        when = "today" if year == now else f"in {year}"
         lines += [
-            f'PASSAGE {n} applies to every driver today, because its condition "{condition}" is '
+            f'PASSAGE {n} applies to every driver {when}, because its condition "{condition}" is '
             "met by itself. Say so; it doesn't depend on its other conditions."
-            for condition, year in _IN_A_SEASON.findall(chunk.text)
-            if int(year) == now
+            for n, hit in enumerate(hits, start=1)
+            if in_force(hit.chunk, year)
+            for condition in _IN_SEASONS.findall(hit.chunk.text)
+            if str(year) in condition
         ]
     return "\n".join(lines)
 
@@ -244,7 +251,7 @@ def build_prompt(question: str, hits: list[RetrievedChunk]) -> str:
         about_later_years(question, hits),
         rulebook_words(question),
         read_together(hits),
-        met_now(question, hits),
+        met_by_season(question, hits),
     ]
     return "\n\n".join([*filter(None, parts), f"Question: {question}"])
 

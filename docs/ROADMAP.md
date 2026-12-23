@@ -128,11 +128,11 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - One article (C5.2.4) and part of a definition had been missing from the 2026 rules since the start. They stood out as "new in 2027".
 - Texts announced for 2028 were filed under "Approved changes" instead of their chapter, so the search missed "How heavy must the power unit be in 2028?". A new eval question showed it.
 - The full eval refused a right answer about the 2027 pit lane: "may be amended by the Race Director", the rule's own words, looked like an invented change. It also refused "this sentence is removed", because the model quoted the note about the change and not the rule.
-- With a second season to read, the model often left out that every driver gets an extra set of power unit parts in 2026. Whether that condition is met is now worked out in code.
+- With a second season to read, the model often left out that every driver gets an extra set of power unit parts in 2026. Whether that condition is met is now worked out in code. After going live, the same gap showed for 2027 ("In the 2026, 2027 and 2028 Championship"), so it is worked out for the season asked about.
 
 **Measured:** 146 of 151 questions right (before: 128 of 134), 13 of the 14 about 2027, and no invented change. An answer costs an estimated $1.72 per 1,000 instead of $1.32, because the model reads both seasons' text.
 
-**Next:** the 2026 season is over. When 2027 becomes the season in force, the 2026 files come out of `data/sources.json`, the prompt's "now" moves on, and the eval questions are revised.
+**Next:** compare each eval answer with its reference answer, because an answer that leaves out an exception still counts as right. And the 2026 season is over. When 2027 becomes the season in force, the 2026 files come out of `data/sources.json`, the prompt's "now" moves on, and the eval questions are revised.
 
 **Done when:** the scores for 2026 questions hold, and questions about 2027 are answered from the 2027 rulebook.
 

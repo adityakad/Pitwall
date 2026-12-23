@@ -39,8 +39,12 @@ CHUNKS = mark_changes(
 BY_ID = {c.chunk_id.removeprefix("sporting:"): c for c in CHUNKS}
 
 
+def hit(chunk) -> RetrievedChunk:
+    return RetrievedChunk(chunk=chunk, score=1.0)
+
+
 def hits(*ids: str) -> list[RetrievedChunk]:
-    return [RetrievedChunk(chunk=BY_ID[i], score=1.0) for i in ids]
+    return [hit(BY_ID[i]) for i in ids]
 
 
 def ids(found: list[RetrievedChunk]) -> list[str]:
@@ -213,13 +217,30 @@ def test_a_condition_that_only_names_this_season_is_met_by_everyone():
         "a. In the 2026 Championship\n"
         "b. If the supplier is in its first year.",
     )
-    hits = [RetrievedChunk(chunk=c, score=1.0) for c in (BY_ID["B8.2.2"], extra)]
+    hits = [hit(BY_ID["B8.2.2"]), hit(extra)]
     said = 'PASSAGE 2 applies to every driver today, because its condition "In the 2026 Champ'
     assert said in build_prompt("How many MGU-Ks?", hits)
     assert "applies to every driver" not in build_prompt("How many MGU-Ks in 2027?", hits)
-    later = extra.model_copy(update={"text": extra.text.replace("2026", "2027")})
-    unmet = [RetrievedChunk(chunk=later, score=1.0)]
-    assert "applies to every driver" not in build_prompt("How many MGU-Ks?", unmet)
+    unmet = extra.model_copy(update={"text": extra.text.replace("2026", "2027")})
+    assert "applies to every driver" not in build_prompt("How many MGU-Ks?", [hit(unmet)])
+
+
+def test_a_condition_is_met_in_the_season_the_question_is_about():
+    """Seen live: the 2027 answer left out the extra unit that every driver gets."""
+    text = "B8.2.3 One more:\na. In the {} Championship"
+    now = version("B8.2.3", text.format("2026")).model_copy(update={"applies_until": 2026})
+    later = version("B8.2.3", text.format("2026, 2027 and 2028"), 2027)
+    every = 'PASSAGE {} applies to every driver {}, because its condition "In the 2026'
+    both = [hit(now), hit(later)]
+    asked_2027 = build_prompt("How many MGU-Ks in 2027?", both)
+    assert every.format(2, "in 2027") in asked_2027
+    assert "PASSAGE 1 applies to every driver" not in asked_2027
+    assert every.format(2, "in 2028") in build_prompt("How many MGU-Ks in 2028?", both)
+    assert "applies to every driver" not in build_prompt("How many MGU-Ks in 2029?", both)
+    today = build_prompt("How many MGU-Ks?", both)
+    assert every.format(1, "today") in today and "PASSAGE 2 applies to every" not in today
+    compared = build_prompt("More MGU-Ks in 2027 than in 2026?", both)
+    assert every.format(1, "today") in compared and every.format(2, "in 2027") in compared
 
 
 def test_versions_that_share_only_a_number_are_not_read_together():

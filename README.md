@@ -199,7 +199,7 @@ An answer about 2026 also says what the rule becomes in 2027 or 2028. Both texts
 - **Checked afterwards.** A sentence that says a rule changes in a later year is removed unless that year's version is among the cited passages or the computed changes. Removals are listed in the response (`dropped_claims`), and the eval counts any that get through as *false changes*. The rule's own words don't count as such a claim ("this limit may be amended by the Race Director").
 - **A deleted sentence can be quoted.** Its only trace in the next rulebook is the note about the change. When the model quotes that note, the words of the rule in it are checked against the version that has them, and that one is cited.
 
-An article that others add to or limit is given to the model together with them. "How many power units may a driver use?" needs Art. B8.2.2 for the limits *and* Art. B8.2.3 for the extra ones allowed in 2026; that this condition is met this season is worked out in code. A long article that is stored in two or three parts is given whole.
+An article that others add to or limit is given to the model together with them. "How many power units may a driver use?" needs Art. B8.2.2 for the limits *and* Art. B8.2.3 for the extra ones: "In the 2026 Championship" is a condition every driver meets, and code works that out for the season asked about, because the model kept missing it. A long article that is stored in two or three parts is given whole.
 
 ### When it refuses
 
@@ -589,6 +589,7 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 - **The glossary is a hand-written list.** It covers the everyday words seen so far; a new one ("How long is the interval between sessions?") can still miss. Real questions from the live app are the best source of additions.
 - Broad questions ("what changes in 2027?") see at most six articles and what belongs with them, so the answer can be right but incomplete. For that one there is a [page with all of them](https://pitwall-web-one.vercel.app/regulations/changes).
 - The false-change check reads years and articles, not meaning: a claim that names the right article and year but words the change wrongly is left to the prompt and the judge.
+- **The eval doesn't see what an answer leaves out.** Citing an expected article with a true sentence counts as right. "How many power units can a driver use in 2027?" got the limits right but gave the extra unit only to new manufacturers, when every driver gets one; that was found by reading live answers, not by a score. Comparing each answer with its reference answer is the next thing to measure.
 - Quote verification proves a snippet exists in the cited article, not that it supports the answer; faithfulness is measured separately by the LLM judge.
 - The retrieval-gate threshold (-8, `hybrid_rerank` only) is a first guess from a handful of questions. In-scope and out-of-scope scores overlap above it, so most refusals rely on the model and the quote check.
 - The flash-lite models answer these lookups well, but harder multi-article questions may do better on a larger model; `GEMINI_MODEL` switches it.
