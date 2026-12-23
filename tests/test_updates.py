@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from pitwall.ingest.updates import Issue, issue_of, listed, newer, report
+from pitwall.ingest.updates import Issue, edition, issue_of, listed, newer, report
 
 BASE = "https://www.fia.com/system/files/documents/"
 
@@ -68,7 +68,17 @@ def test_the_pinned_files_can_be_read_and_the_web_app_knows_their_edition():
     issues = [issue_of(d["url"]) for d in documents]
     assert [(i.season, i.key) for i in issues] == [(d["season"], d["key"]) for d in documents]
     # every address the web app asks for carries this, so that a cache can't outlive an update
-    edition = re.search(r'EDITION = "([\d-]+)"', Path("web/lib/regulations.ts").read_text())[1]
-    last = max(i.season for i in issues)
-    numbers = {i.key: i.number for i in issues if i.season == last}
-    assert edition == f"{last}-{numbers['sporting']:02d}-{numbers['technical']:02d}"
+    known = re.search(r'EDITION = "([\d-]+)"', Path("web/lib/regulations.ts").read_text())[1]
+    assert known == edition(d["url"] for d in documents)
+
+
+def test_an_edition_names_every_issue_whatever_their_order():
+    name = "https://fia.com/fia_{}_f1_regulations_-_section_{}_-_iss_{}_-_2026-12-10.pdf"
+    urls = [
+        name.format(2027, "b_sporting", "02"),
+        name.format(2026, "c_technical", 21),
+        name.format(2026, "b_sporting", "09"),
+    ]
+    assert edition(urls) == "2026-09-21-2027-02"
+    assert edition([*urls, "https://fia.com/other.pdf"]) == edition(reversed(urls))
+    assert edition([]) == ""

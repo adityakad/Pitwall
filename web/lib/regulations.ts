@@ -122,12 +122,15 @@ export interface SearchHit {
 // hour, so most page views never wait for the (sleeping) free API host.
 const REVALIDATE_SECONDS = 3600;
 // That cache outlives a deploy. Part of every address, so that a new edition of the rulebooks
-// (or of what the API says about them) is asked for at once: change it with data/sources.json.
-const EDITION = "2027-02-05";
+// is asked for at once: change it with data/sources.json. Until the API has that edition too (its
+// deploy takes minutes longer), it answers 409, and what it has instead is kept for a minute only.
+const EDITION = "2026-09-21-2027-02-05";
 
 async function get<T>(path: string): Promise<T | null> {
-  const url = `${API_URL}${path}${path.includes("?") ? "&" : "?"}edition=${EDITION}`;
-  const response = await fetch(url, { next: { revalidate: REVALIDATE_SECONDS } });
+  const url = `${API_URL}${path}`;
+  const edition = `${path.includes("?") ? "&" : "?"}edition=${EDITION}`;
+  let response = await fetch(url + edition, { next: { revalidate: REVALIDATE_SECONDS } });
+  if (response.status === 409) response = await fetch(url, { next: { revalidate: 60 } });
   if (response.status === 404) return null;
   if (!response.ok) throw new ApiError(response.status, `The API answered ${response.status}.`);
   return (await response.json()) as T;

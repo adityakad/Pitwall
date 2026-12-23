@@ -269,6 +269,20 @@ def test_regulations_lists_documents_with_cache_header(with_library):
     assert response.headers["cache-control"] == api.BROWSE_CACHE
 
 
+def test_text_of_another_edition_is_refused(with_library):
+    """The web app is deployed first, and would keep the old text for an hour."""
+    from test_library import CHUNKS
+
+    url = "https://fia.com/fia_2026_f1_regulations_-_section_b_sporting_-_iss_09_-_2026-10-01.pdf"
+    library = Library(CHUNKS, {("sporting", 2026): url})
+    api.app.dependency_overrides[api.get_library] = lambda: library
+    assert client.get("/regulations?edition=2026-09").status_code == 200
+    assert client.get("/regulations").status_code == 200
+    refused = client.get("/regulations?edition=2026-10")
+    assert refused.status_code == 409 and "2026-09" in refused.json()["detail"]
+    assert "cache-control" not in refused.headers
+
+
 def test_contents_and_unknown_document(with_library):
     toc = client.get("/regulations/sporting/contents").json()
     assert toc["chapters"][0]["heading"] == "ARTICLE B1: ORGANISATION"

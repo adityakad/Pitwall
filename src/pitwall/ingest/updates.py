@@ -8,6 +8,7 @@ import json
 import re
 import urllib.request
 from collections.abc import Iterable
+from itertools import groupby
 from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urljoin
@@ -40,6 +41,16 @@ def issue_of(url: str) -> Issue | None:
     if not m:
         return None
     return Issue(int(m["season"]), _SECTIONS[m["section"].lower()], int(m["number"]), url)
+
+
+def edition(urls: Iterable[str]) -> str:
+    """Which files the texts are from: "2026-09-21-2027-02-05" stands for Issue 09 of the 2026
+    Sporting Regulations, Issue 21 of the Technical ones, and so on."""
+    issues = sorted(i for url in urls if (i := issue_of(url)))
+    return "-".join(
+        f"{season}-" + "-".join(f"{i.number:02d}" for i in found)
+        for season, found in groupby(issues, key=lambda i: i.season)
+    )
 
 
 def listed(html: str) -> list[Issue]:

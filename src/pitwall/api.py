@@ -28,6 +28,7 @@ from pitwall.answer.generator import is_quota_error
 from pitwall.config import Settings, get_settings
 from pitwall.headlines import Headline, headlines
 from pitwall.ingest.chunker import without_table_marks
+from pitwall.ingest.updates import edition as edition_of
 from pitwall.library import (
     ChangedEntry,
     Contents,
@@ -372,9 +373,25 @@ def shared(
 # --- regulations browser --------------------------------------------------------------
 
 
+def browsed_library(
+    library: Annotated[Library, Depends(get_library)],
+    edition: Annotated[
+        str | None, Query(description="Only answer from these issues, e.g. 2026-09-21-2027-02-05")
+    ] = None,
+) -> Library:
+    """The web app is deployed minutes before this API and keeps what it gets for an hour. It says
+    which issues it was built for, so that it doesn't keep the text of the ones before."""
+    if edition:
+        books = [book for d in library.documents() for book in (d, *d.later)]
+        ours = edition_of(book.pdf_url for book in books if book.pdf_url)
+        if ours and edition != ours:
+            raise HTTPException(status_code=409, detail=f"This API has edition {ours}")
+    return library
+
+
 @app.get("/regulations", response_model=list[Document])
 def regulations(
-    response: Response, library: Annotated[Library, Depends(get_library)]
+    response: Response, library: Annotated[Library, Depends(browsed_library)]
 ) -> list[Document]:
     """The indexed regulation documents."""
     response.headers["Cache-Control"] = BROWSE_CACHE
@@ -383,7 +400,7 @@ def regulations(
 
 @app.get("/regulations/changes", response_model=list[ChangedEntry])
 def changes(
-    response: Response, library: Annotated[Library, Depends(get_library)]
+    response: Response, library: Annotated[Library, Depends(browsed_library)]
 ) -> list[ChangedEntry]:
     """Every approved change for a later season, with its first edits. An article's own page has
     them all."""
@@ -393,7 +410,7 @@ def changes(
 
 @app.get("/regulations/changes/numbers", response_model=list[Headline])
 def changed_numbers(
-    response: Response, library: Annotated[Library, Depends(get_library)]
+    response: Response, library: Annotated[Library, Depends(browsed_library)]
 ) -> list[Headline]:
     """Well-known numbers that change, with their value in every season: race distance, electric
     power, turbo pressure and so on."""
@@ -409,7 +426,7 @@ def snippet(text: str, chars: int = 220) -> str:
 @app.get("/regulations/search", response_model=list[SearchHit])
 def search(
     q: Annotated[str, Query(min_length=2, max_length=200)],
-    library: Annotated[Library, Depends(get_library)],
+    library: Annotated[Library, Depends(browsed_library)],
     answerer: Annotated[Answerer, Depends(get_answerer)],
     limit: Annotated[int, Query(ge=1, le=30)] = 10,
 ) -> list[SearchHit]:
@@ -440,7 +457,7 @@ def search(
 def contents(
     document: str,
     response: Response,
-    library: Annotated[Library, Depends(get_library)],
+    library: Annotated[Library, Depends(browsed_library)],
     season: Annotated[int | None, Query(description="A later season's rulebook")] = None,
 ) -> Contents:
     """Table of contents: chapters, sections and their entries, in reading order."""
@@ -457,7 +474,7 @@ def contents(
     responses={404: {"description": "Unknown entry"}},
 )
 def regulation_entry(
-    entry: str, response: Response, library: Annotated[Library, Depends(get_library)]
+    entry: str, response: Response, library: Annotated[Library, Depends(browsed_library)]
 ) -> Entry:
     """One article (or definition, or appendix) in full, with its other versions (current rule,
     approved future change) and its neighbours. Ids look like `sporting:B1.7.1`."""

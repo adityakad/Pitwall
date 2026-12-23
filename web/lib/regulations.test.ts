@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   type Entry,
   type Season,
   entryHref,
   entryIdFrom,
   entryLabel,
+  getDocuments,
   listTitle,
   seasonHref,
   seasonLabel,
@@ -106,4 +107,17 @@ describe("seasons", () => {
     const only = { id: "sporting:B8.2.4", applies_from: null, seasons: [{ ...seasons[0], entry_id: "sporting:B8.2.4" }, gone] };
     expect(shownSeason(only as unknown as Entry, "2027")).toBe(0);
   });
+});
+
+it("keeps the text of the edition before for a minute only, while the API is being deployed", async () => {
+  const fetched = vi.fn(async (url: string, _options: { next: { revalidate: number } }) =>
+    url.includes("edition=") ? new Response("{}", { status: 409 }) : Response.json([{ key: "sporting" }]),
+  );
+  vi.stubGlobal("fetch", fetched);
+  expect(await getDocuments()).toEqual([{ key: "sporting" }]);
+  expect(fetched.mock.calls.map(([, options]) => options.next.revalidate)).toEqual([3600, 60]);
+  fetched.mockImplementation(async () => Response.json([]));
+  await getDocuments();
+  expect(fetched).toHaveBeenCalledTimes(3); // the right edition is asked for once
+  vi.unstubAllGlobals();
 });
