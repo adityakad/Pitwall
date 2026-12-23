@@ -160,6 +160,12 @@ class LLMAnswer(BaseModel):
         description="Written first, in under 60 words: each passage that bears on the question "
         "and what it contributes (a limit, an addition or exception to it, a later year).",
     )
+    exceptions: list[str] = Field(
+        default_factory=list,
+        description="Written second: each exception, condition or different value that the "
+        "passages give for what was asked, in under 20 words, with its article. Empty if there "
+        "is none. Everything listed here must also be in the answer.",
+    )
     supported: bool = Field(description="True only if the passages contain the answer.")
     answer: str
     citations: list[LLMCitation]

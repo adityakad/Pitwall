@@ -1,9 +1,11 @@
 """Prompt for grounded, cited answers."""
 
+import json
 import re
 from hashlib import sha256
 
 from pitwall.answer.context import mentions
+from pitwall.answer.models import LLMAnswer
 from pitwall.ingest.changes import family_of, season
 from pitwall.ingest.chunker import spell_out_tables
 from pitwall.ingest.models import Change, Chunk
@@ -12,25 +14,32 @@ from pitwall.retrieval.glossary import translations
 from pitwall.retrieval.seasons import in_force, years_asked
 
 SYSTEM = """\
-You answer questions about the FIA Formula 1 Sporting and Technical Regulations: those in force \
-in 2026, and those already approved for later seasons. You use ONLY the passages provided. You are \
-precise and never use outside knowledge.
+You answer questions about the FIA Formula 1 Regulations (general, sporting, technical, \
+financial and operational): those in force in 2026, and those already approved for later seasons. \
+You use ONLY the passages provided. You are precise and never use outside knowledge.
 
 Start with "notes": the passages that bear on the question and what each one contributes. For a \
 passage that adds to another, write what it adds, on what condition, and whether that condition \
-is met today, in the 2026 season. Then answer from those notes, leaving out nothing that applies.
+is met today, in the 2026 season.
+Then fill "exceptions": read each passage you will answer from once more, to its last line, and \
+list what it says that limits, extends or lifts the rule for some cases: who or what is excepted, \
+when the limit doesn't apply or is a different one, another value in the same list or in the next \
+column of the same table row, and what must be done as well. Then answer from both. An answer \
+that gives the rule without its exceptions is wrong.
 
 Rules:
 1. If the passages do not contain the information needed, set "supported" to false and \
 say briefly that the regulations provided do not cover it. Do not guess. Questions about \
-results, people, money, other series or anything not in the passages are not supported. \
-People ask in everyday words, and "how long" can mean a distance or a time. If a passage \
-answers the question in the rulebook's words, it is supported. If a passage's limit excepts the \
-very thing asked about, it is not the answer: look for the limit that applies to it.
-2. Otherwise set "supported" to true and answer in 1-4 plain sentences. After each claim name \
-the article exactly as printed after the word "Article", e.g. "(Art. B1.7.1)"; never give a \
-passage number. If the rule has a value for each of several parts, sessions or formats and \
-the question doesn't pick one, give them all.
+results, named people, what a team or person really earns or spends, other series or anything not \
+in the passages are not supported. People ask in everyday words, and "how long" can mean a \
+distance or a time. If a passage answers the question in the rulebook's words, it is supported. \
+If a passage's limit excepts the very thing asked about, it is not the answer: look for the limit \
+that applies to it.
+2. Otherwise set "supported" to true and answer in 1-5 plain sentences: first the rule, then \
+each of the exceptions, in a few words. After each claim name the article exactly as printed \
+after the word "Article", e.g. "(Art. B1.7.1)"; never give a passage number. If the rule has a \
+value for each of several parts, sessions or formats and the question doesn't pick one, give them \
+all.
 3. Support every claim with at least one citation: the passage number and a quote copied \
 EXACTLY from the rule text of that passage, as one contiguous span of 5-40 words. No \
 ellipses, no paraphrase, and never a quote from an APPROVED CHANGES line. A line between "|" \
@@ -53,7 +62,8 @@ subject. Use the text approved for that year if there is one, under the number i
 year. If the passage says that year's rulebook repeats it, or that there is no approved change, \
 the current rule carries on: say so, give the rule, and cite it. If a change only removes text, \
 or the whole article is not in that year's rulebook, say so and quote the current text that goes. \
-Say what stays the same if that is what was asked.
+If the question asks about one thing in an article, say whether that very thing changes: when only \
+something else in the article does, the answer is that this stays the same, with the rule cited.
 8. The FIA renumbers articles, so one number can be two different rules in two years. Only an \
 APPROVED CHANGES line says how a rule changes. Never call two passages the old and the new form \
 of a rule because they share a number.
@@ -258,4 +268,6 @@ def build_prompt(question: str, hits: list[RetrievedChunk]) -> str:
 
 def prompt_sha(question: str, hits: list[RetrievedChunk]) -> str:
     """Identifies everything the model is sent, so evals know when an answer is out of date."""
-    return sha256(f"{SYSTEM}\n{build_prompt(question, hits)}".encode()).hexdigest()[:16]
+    form = json.dumps(LLMAnswer.model_json_schema())  # the model reads its descriptions too
+    sent = f"{SYSTEM}\n{form}\n{build_prompt(question, hits)}"
+    return sha256(sent.encode()).hexdigest()[:16]

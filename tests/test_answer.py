@@ -4,7 +4,7 @@ from fakes import CORPUS, make_chunk
 from pitwall.answer import Answerer
 from pitwall.answer.generator import Generation
 from pitwall.answer.models import LLMAnswer, LLMCitation, Usage
-from pitwall.answer.prompt import build_prompt
+from pitwall.answer.prompt import build_prompt, prompt_sha
 from pitwall.answer.verify import (
     list_quote,
     normalise,
@@ -322,6 +322,16 @@ def test_future_change_citation_is_labelled():
     assert resp.cited_article_ids == ["B5.2.2"]
     assert "PASSAGE 2: Article B5.2.2" in gen.prompts[0]
     assert "NOT IN FORCE YET: approved for 2027 onwards" in gen.prompts[0]
+
+
+def test_an_answer_is_out_of_date_when_the_form_it_fills_in_changes(monkeypatch):
+    hits = [RetrievedChunk(chunk=CORPUS[0], score=1.0)]
+    before = prompt_sha("How many drivers?", hits)
+    assert before == prompt_sha("How many drivers?", hits)
+    fields = list(LLMAnswer.model_fields)
+    assert fields.index("exceptions") < fields.index("answer")  # written first, so it can be used
+    monkeypatch.setattr(LLMAnswer, "model_json_schema", lambda: {"title": "Another form"})
+    assert prompt_sha("How many drivers?", hits) != before
 
 
 def test_prompt_numbers_passages_with_source_details():
