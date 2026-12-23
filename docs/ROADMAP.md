@@ -132,7 +132,9 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 **Measured:** 146 of 151 questions right (before: 128 of 134), 13 of the 14 about 2027, and no invented change. An answer costs an estimated $1.72 per 1,000 instead of $1.32, because the model reads both seasons' text.
 
-**Next:** compare each eval answer with its reference answer, because an answer that leaves out an exception still counts as right. And the 2026 season is over. When 2027 becomes the season in force, the 2026 files come out of `data/sources.json`, the prompt's "now" moves on, and the eval questions are revised.
+**Added after:** the eval now checks what an answer [leaves out](../README.md#what-an-answer-leaves-out). The incomplete 2027 answer above had cited the right article, so no score had shown it. Seven answers that counted as right turned out to miss an exception: 140 of 152 questions are right by the stricter count.
+
+**Next:** get those exceptions into the answers. The prompt can ask for them, but that changes every answer, so it needs a full eval run before and after. And the 2026 season is over. When 2027 becomes the season in force, the 2026 files come out of `data/sources.json`, the prompt's "now" moves on, and the eval questions are revised.
 
 **Done when:** the scores for 2026 questions hold, and questions about 2027 are answered from the 2027 rulebook.
 
