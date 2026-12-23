@@ -14,9 +14,8 @@ MAX_TURNS = 6  # the last few turns are enough to resolve "it", "that", "the sam
 MAX_ASSISTANT_CHARS = 600  # answers are long; their first sentences carry the subject
 
 SYSTEM = """\
-You rewrite the user's latest message in a conversation about the FIA Formula 1 Sporting and \
-Technical Regulations into ONE standalone question that can be understood without the \
-conversation.
+You rewrite the user's latest message in a conversation about the FIA Formula 1 Regulations \
+into ONE standalone question that can be understood without the conversation.
 
 Rules:
 - Use the conversation only to resolve references such as "it", "that", "them", "the same", \

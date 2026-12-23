@@ -32,7 +32,7 @@ from pitwall.tracing import Tracer, span
 
 logger = logging.getLogger("pitwall.answer")
 
-REFUSAL_NO_TEXT = "I couldn't find anything in the F1 Sporting or Technical Regulations about this."
+REFUSAL_NO_TEXT = "I couldn't find anything in the F1 regulations about this."
 REFUSAL_UNSUPPORTED = "The regulation passages I found don't answer this, so I won't guess."
 
 # Progress callback: (event, data). Used by the streaming endpoint; a no-op otherwise.

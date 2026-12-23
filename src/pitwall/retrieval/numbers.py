@@ -15,7 +15,7 @@ from pitwall.ingest.models import Chunk
 from pitwall.retrieval.base import RetrievedChunk, Retriever
 from pitwall.retrieval.seasons import Seasons, in_force
 
-_NUMBER = re.compile(r"\b([BC]\d{1,2}(?:\.\d{1,2})+)(?![\d.]*\d)", re.IGNORECASE)
+_NUMBER = re.compile(r"\b([A-F]\d{1,2}(?:\.\d{1,2})+)(?![\d.]*\d)", re.IGNORECASE)
 
 
 def articles_named(question: str) -> list[str]:

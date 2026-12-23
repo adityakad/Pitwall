@@ -28,6 +28,7 @@ from pitwall.answer.generator import is_quota_error
 from pitwall.config import Settings, get_settings
 from pitwall.headlines import Headline, headlines
 from pitwall.ingest.chunker import without_table_marks
+from pitwall.ingest.models import Chunk
 from pitwall.ingest.updates import edition as edition_of
 from pitwall.library import (
     ChangedEntry,
@@ -110,6 +111,14 @@ def get_cache() -> AnswerCache:
     return AnswerCache(get_settings().answer_cache_size, prepared_answers())
 
 
+@lru_cache(maxsize=1)
+def _chunks(path: Path) -> list[Chunk]:
+    """The regulations' text, once: search and the browser share it."""
+    from pitwall.retrieval.base import load_chunks
+
+    return load_chunks(path)
+
+
 def build_answerer(settings: Settings, tracer: Tracer | None = None) -> Answerer:
     from pitwall.answer.condense import GeminiCondenser
     from pitwall.answer.context import Context
@@ -120,7 +129,7 @@ def build_answerer(settings: Settings, tracer: Tracer | None = None) -> Answerer
     if settings.gemini_api_key is None:
         raise NotConfiguredError("GEMINI_API_KEY is not set")
     try:
-        components = RetrievalComponents(settings)
+        components = RetrievalComponents(settings, chunks=_chunks(settings.chunks_path))
         retriever = components.build(settings.retrieval_setup)
         context = Context(components.chunks)
     except (FileNotFoundError, RuntimeError) as exc:
@@ -155,7 +164,7 @@ def get_answerer() -> Answerer:
 @lru_cache
 def _library() -> Library:
     settings = get_settings()
-    return Library.load(settings.chunks_path, settings.sources_path)
+    return Library.load(settings.chunks_path, settings.sources_path, _chunks(settings.chunks_path))
 
 
 def get_library() -> Library:
@@ -193,7 +202,7 @@ app = FastAPI(
     lifespan=lifespan,
     title="PitWall",
     version=__version__,
-    description="Cited answers from the FIA F1 Sporting and Technical Regulations: the rules in "
+    description="Cited answers from all six sections of the FIA F1 Regulations: the rules in "
     "force, and those already approved for later seasons.",
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")

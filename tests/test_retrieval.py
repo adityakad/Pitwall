@@ -7,7 +7,7 @@ from pitwall.retrieval import SETUPS, RetrievalComponents, RetrievedChunk
 from pitwall.retrieval.base import index_text, load_chunks
 from pitwall.retrieval.bm25 import BM25Retriever, tokenize
 from pitwall.retrieval.hybrid import HybridRetriever, RerankRetriever, reciprocal_rank_fusion
-from pitwall.retrieval.vector import QdrantIndex, VectorRetriever, point_id
+from pitwall.retrieval.vector import QdrantIndex, VectorRetriever, open_index, point_id
 
 
 @pytest.fixture
@@ -117,27 +117,51 @@ def test_bm25_returns_nothing_without_overlap():
     assert BM25Retriever(CORPUS).search("helicopter", 5) == []
 
 
-def test_vector_roundtrips_chunk_payload(index):
-    hits = VectorRetriever(index, HashEmbedder()).search("wheelbase planes XF XR 3400mm", 1)
+def test_vector_finds_the_closest_chunk(index):
+    hits = VectorRetriever(index, HashEmbedder(), CORPUS).search("wheelbase planes XF 3400mm", 1)
     assert hits[0].chunk == CORPUS[3]
     assert "vector" in hits[0].scores
 
 
-def test_text_is_only_read_for_the_results(index, monkeypatch):
-    """Copying the text of every match took 60 MB more with ten people searching at once."""
-    asked = []
-    query = index.client.query_points
-    monkeypatch.setattr(
-        index.client, "query_points", lambda *a, **kw: asked.append(kw) or query(*a, **kw)
-    )
-    assert len(index.search(HashEmbedder().embed_query("maximum of four drivers"), 2)) == 2
-    assert asked[0]["with_payload"] == ["chunk_id", "item"]
+def test_the_index_holds_ids_and_no_text(index):
+    """The embedded store keeps all of it in memory, next to the texts the app has already: with
+    all six sections that was too much for a 512 MB host."""
+    points, _ = index.client.scroll(index.collection)
+    assert {tuple(sorted(p.payload)) for p in points} == {("chunk_id", "item")}
+    everything = {c.chunk_id for c in CORPUS}
+    vector = HashEmbedder().embed_query("maximum of four drivers")
+    assert len(index.search(vector, 2, among=everything)) == 2
+    assert index.search(vector, 2, among=set()) == []
+
+
+def test_without_a_server_the_vectors_are_kept_in_a_file(tmp_path):
+    settings = Settings(_env_file=None, qdrant_url=None, qdrant_path=tmp_path / "index")
+    built = open_index(settings)
+    assert built.count() == 0
+    built.build(CORPUS, HashEmbedder())
+    opened = open_index(settings)  # the first is still in use: nothing is locked
+    assert opened.count() == built.count() == len(CORPUS)
+    query = "wheelbase planes XF XR 3400mm"
+    assert [
+        (h.chunk.chunk_id, pytest.approx(h.score, abs=1e-6))
+        for h in VectorRetriever(built, HashEmbedder(), CORPUS).search(query)
+    ] == [
+        (h.chunk.chunk_id, h.score)
+        for h in VectorRetriever(opened, HashEmbedder(), CORPUS).search(query)
+    ]
+    assert opened.vectors().keys() == {c.chunk_id for c in CORPUS}
+
+
+def test_an_index_older_than_the_chunks_is_no_error(index):
+    """After `make ingest` without `make index`, it knows chunks that are gone."""
+    hits = VectorRetriever(index, HashEmbedder(), CORPUS[:2]).search("wheelbase", 5)
+    assert {h.chunk.chunk_id for h in hits} <= {c.chunk_id for c in CORPUS[:2]}
 
 
 def test_vector_refuses_empty_collection():
     empty = QdrantIndex(QdrantClient(":memory:"), "empty")
     with pytest.raises(RuntimeError, match="make index"):
-        VectorRetriever(empty, HashEmbedder())
+        VectorRetriever(empty, HashEmbedder(), CORPUS)
 
 
 def test_index_build_is_idempotent(index):

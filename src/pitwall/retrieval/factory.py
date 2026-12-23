@@ -10,7 +10,7 @@ from pitwall.retrieval.glossary import GlossaryRetriever
 from pitwall.retrieval.hybrid import VECTOR_WEIGHT, HybridRetriever, RerankRetriever
 from pitwall.retrieval.models import Embedder, FastEmbedEmbedder, FastEmbedReranker, Reranker
 from pitwall.retrieval.numbers import NamedArticles
-from pitwall.retrieval.vector import QdrantIndex, VectorRetriever, qdrant_client
+from pitwall.retrieval.vector import QdrantIndex, VectorRetriever, open_index
 
 SETUPS = ("bm25", "vector", "hybrid", "hybrid_rerank")
 PLAIN = "_plain"  # suffix: search with the question's own words only, to measure the glossary
@@ -63,7 +63,7 @@ class RetrievalComponents:
     def index(self) -> QdrantIndex:
         if self._index is not None:
             return self._index
-        return QdrantIndex(qdrant_client(self.settings), self.settings.qdrant_collection)
+        return open_index(self.settings)
 
     @cached_property
     def bm25(self) -> BM25Retriever:

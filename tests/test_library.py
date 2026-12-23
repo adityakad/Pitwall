@@ -231,6 +231,11 @@ def test_load_reads_chunks_and_source_urls(tmp_path):
     assert Library.load(chunks, tmp_path / "missing.json").documents()[0].pdf_url is None
 
 
+def test_find_article_in_every_section():
+    chunk = make_chunk("D4.1.2", "D4.1.2 The Cost Cap", chunk_id="financial:D4.1.2")
+    assert [e.id for e in Library([chunk]).find_article("art. d4.1.2")] == ["financial:D4.1.2"]
+
+
 def test_find_article_heading_gives_its_clauses():
     chunks = [
         make_chunk("C3.10.1", "C3.10.1 a", chunk_id="technical:C3.10.1"),

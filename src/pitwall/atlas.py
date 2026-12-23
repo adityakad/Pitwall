@@ -1,7 +1,9 @@
-"""Build two files for the web app from the embeddings the vector search uses:
+"""Build the web app's files about the whole rulebook, two of them from the embeddings the vector
+search uses:
 
 - `web/public/atlas.json`: every regulation entry as a point in 3D, for the scene
 - `web/data/related.json`: for every entry, the rules closest to it in meaning
+- `web/public/rulebook.json`: every rule by section and chapter (see pitwall.wall)
 
     make atlas      (after `make ingest index`)
 
@@ -24,7 +26,7 @@ import numpy as np
 from pitwall.ingest.changes import family_of
 from pitwall.ingest.chunker import is_table_rule, join_parts
 from pitwall.ingest.models import Chunk
-from pitwall.library import chapter_id, entry_id, without_year
+from pitwall.library import Library, chapter_id, entry_id, without_year
 
 ATLAS_PATH = Path("web/public/atlas.json")
 RELATED_PATH = Path("web/data/related.json")
@@ -143,21 +145,15 @@ def write(path: Path, content: dict) -> None:
 
 
 def main() -> None:
+    from pitwall import wall
     from pitwall.config import get_settings
-    from pitwall.retrieval.vector import qdrant_client
+    from pitwall.retrieval.vector import open_index
 
     settings = get_settings()
     lines = settings.chunks_path.read_text().splitlines()
     chunks = [Chunk.model_validate_json(line) for line in lines]
-    client = qdrant_client(settings)
-    points, _ = client.scroll(
-        settings.qdrant_collection,
-        limit=client.count(settings.qdrant_collection).count,
-        with_vectors=True,
-        with_payload=["chunk_id", "item"],
-    )
     # list items have vectors of their own; an entry's place comes from its whole text
-    vectors = {p.payload["chunk_id"]: p.vector for p in points if "item" not in p.payload}
+    vectors = open_index(settings).vectors()
     first_vectors = {}
     for chunk in chunks:
         if chunk.chunk_id in vectors:
@@ -169,6 +165,8 @@ def main() -> None:
     atlas = build(chunks, vectors, sources)
     write(ATLAS_PATH, atlas)
     write(RELATED_PATH, related(chunks, vectors, sources))
+    library = Library.load(settings.chunks_path, settings.sources_path, chunks)
+    write(wall.WALL_PATH, wall.build(library, sources))
     total = sum(e[3] for e in atlas["entries"])
     print(f"{ATLAS_PATH}: {len(atlas['entries'])} entries, {total} lines")
 

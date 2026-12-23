@@ -1,7 +1,7 @@
 [project]
 name = "pitwall"
 version = "0.1.0"
-description = "Cited question answering over the FIA Formula 1 Sporting and Technical Regulations."
+description = "Cited question answering over the FIA Formula 1 Regulations."
 readme = "README.md"
 requires-python = ">=3.12,<3.13"
 license = { text = "MIT" }

@@ -1,9 +1,10 @@
 // One point per line of the rulebook. Every point has two homes: a place on the car (technical
-// rules) or on the grid under it (sporting rules), and a place on the map of the rulebook, next
-// to the other lines of its article. The renderer moves points between the two.
+// rules), on the grid under it (sporting rules) or on the pit wall it drives past (the general,
+// financial and operational ones), and a place on the map of the rulebook, next to the other lines
+// of its article. The renderer moves points between the two.
 
 import type { Atlas } from "../atlas";
-import { type Stroke, type Vec3, carStrokes, gridStrokes } from "./car";
+import { type Stroke, type Vec3, carStrokes, gridStrokes, pitWallStrokes } from "./car";
 import { PARTS, type PartKey } from "./parts";
 
 export const KIND = { body: 0, wheel: 1, ground: 2 } as const;
@@ -79,8 +80,11 @@ export function buildPoints(atlas: Atlas): PointCloud {
   const own = new Map<PartKey, number[]>(keys.map((k) => [k, []])); // entry index per point
   const shared: number[] = [];
   const ground: number[] = [];
+  const wall: number[] = [];
   atlas.entries.forEach((e, i) => {
-    const list = e.id.startsWith("sporting:") ? ground : e.part ? own.get(e.part)! : shared;
+    const document = e.id.split(":", 1)[0];
+    const car = e.part ? own.get(e.part)! : shared;
+    const list = document === "technical" ? car : document === "sporting" ? ground : wall;
     for (let n = 0; n < e.lines; n++) list.push(i);
   });
 
@@ -122,6 +126,8 @@ export function buildPoints(atlas: Atlas): PointCloud {
   });
   const grid = along(gridStrokes().map((points) => ({ points, weight: 1 })), ground.length);
   ground.forEach((index, i) => write(index, -1, KIND.ground, grid[i]));
+  const pitWall = along(pitWallStrokes(), wall.length);
+  wall.forEach((index, i) => write(index, -1, KIND.ground, pitWall[i]));
   return { count, data, curves: buildCurves(strokes) };
 }
 

@@ -129,6 +129,12 @@ def test_the_year_picks_the_rules_and_is_not_searched_for(question, searched):
 
 def test_articles_named():
     assert articles_named("Compare B8.2.1 with Art. c5.2.7 and B8.2.1.") == ["B8.2.1", "C5.2.7"]
+    assert articles_named("What do A2.2.1, D4.1.2, E2.3.1 and F3.1.1 say about F1?") == [
+        "A2.2.1",
+        "D4.1.2",
+        "E2.3.1",
+        "F3.1.1",
+    ]
     assert articles_named("What does Article B8.2.7.a say?") == ["B8.2.7"]
     assert articles_named("What is in B8, or 5.2.7, or section C?") == []
 

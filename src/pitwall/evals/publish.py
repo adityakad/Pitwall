@@ -46,6 +46,7 @@ class Run(BaseModel):
     rulebook: Scores | None = None  # questions in the rulebook's words
     everyday: Scores | None = None  # in the words people use
     next_season: Scores | None = None  # about the 2027 rulebook
+    other_sections: Scores | None = None  # general, financial and operational
 
 
 class Question(BaseModel):

@@ -24,7 +24,7 @@ from pitwall.ingest.models import Chunk, Edit
 
 _YEAR_IN_ID = re.compile(r"@\d{4}")
 _FUTURE_CHAPTER = re.compile(r"\bChanges for \d{4}\b")
-ARTICLE_QUERY = re.compile(r"^(?:art(?:icle)?\.?\s*)?([bc]\d+(?:\.\d+)*)\.?$", re.IGNORECASE)
+ARTICLE_QUERY = re.compile(r"^(?:art(?:icle)?\.?\s*)?([a-f]\d+(?:\.\d+)*)\.?$", re.IGNORECASE)
 
 
 class EntrySummary(BaseModel):
@@ -216,7 +216,13 @@ class Library:
                 ]
 
     @classmethod
-    def load(cls, chunks_path: Path, sources_path: Path | None = None) -> "Library":
+    def load(
+        cls,
+        chunks_path: Path,
+        sources_path: Path | None = None,
+        chunks: list[Chunk] | None = None,
+    ) -> "Library":
+        """`chunks`: those of `chunks_path`, if they are loaded already."""
         from pitwall.retrieval.base import load_chunks
 
         urls = {}
@@ -224,7 +230,7 @@ class Library:
             docs = json.loads(sources_path.read_text())["documents"]
             urls = {(d["key"], d["season"]): d["url"] for d in docs}
         editions = load_editions(chunks_path.with_name("editions.json"))
-        return cls(load_chunks(chunks_path), urls, editions)
+        return cls(load_chunks(chunks_path) if chunks is None else chunks, urls, editions)
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -249,7 +255,8 @@ class Library:
             out.setdefault(family_of(parts[0]), []).append(eid)
         return out
 
-    def _family(self, eid: str) -> str:
+    def family(self, eid: str) -> str:
+        """The rule through all its versions, by its id now."""
         return family_of(self._entries[eid][0])
 
     def documents(self) -> list[Document]:
@@ -366,12 +373,12 @@ class Library:
 
     def seasons(self, eid: str) -> list[Season]:
         """The article's texts in the order they apply. Compared once, then remembered."""
-        if (name := self._family(eid)) not in self._seasons:
+        if (name := self.family(eid)) not in self._seasons:
             self._seasons[name] = self._compare_seasons(eid)
         return self._seasons[name]
 
     def _compare_seasons(self, eid: str) -> list[Season]:
-        versions = self._versions[self._family(eid)]
+        versions = self._versions[self.family(eid)]
         first = self._entries[eid][0]
         out = []
         for vid in versions:
@@ -414,7 +421,7 @@ class Library:
         found = []
         seen = set()
         for eid, parts in self._entries.items():
-            if (name := self._family(eid)) in seen or not parts[0].changes:
+            if (name := self.family(eid)) in seen or not parts[0].changes:
                 continue
             seen.add(name)
             number = None

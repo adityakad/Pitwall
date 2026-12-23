@@ -426,3 +426,50 @@ export function gridStrokes(): Vec3[][] {
   }
   return out;
 }
+
+// --- the pit wall it drives past ------------------------------------------------------------
+
+const WALL = { z: -9.4, height: 1.05, depth: 0.35 };
+
+/** Where the rules that aren't about the car or the track are drawn: the people, the money and the
+ * factories behind it all. A wall along the track, with a stand of screens every now and then. */
+export function pitWallStrokes(): { points: Vec3[]; weight: number }[] {
+  const out: { points: Vec3[]; weight: number }[] = [];
+  const add = (weight: number, ...lines: Vec3[][]) => out.push(...lines.map((points) => ({ points, weight })));
+  const half = TRACK_LENGTH / 2;
+  const { z, height, depth } = WALL;
+  for (const y of [0, height]) add(0.8, [[-half, y, z], [half, y, z]]);
+  add(0.8, [[-half, height, z - depth], [half, height, z - depth]]);
+  for (let x = -half; x < half; x += 2) add(0.5, [[x, 0, z], [x, height, z], [x, height, z - depth]]);
+
+  const stand = (from: number, screens: number) => {
+    const width = 0.95;
+    const to = from + screens * width + 0.3;
+    const [front, back, roof] = [z - 0.1, z - 1.9, 2.75];
+    // roof, posts and desk
+    add(1.2, [[from, roof, front + 0.35], [to, roof, front + 0.35], [to, roof + 0.22, back], [from, roof + 0.22, back], [from, roof, front + 0.35]]);
+    add(0.6, [[from, roof + 0.12, front + 0.35], [to, roof + 0.12, front + 0.35]]);
+    for (const x of [from + 0.1, to - 0.1]) add(0.7, [[x, height, front - 0.1], [x, roof, front - 0.1]], [[x, 0, back + 0.2], [x, roof + 0.2, back + 0.2]]);
+    add(1, [[from, 1.2, front - 0.45], [to, 1.2, front - 0.45], [to, 1.2, front - 0.9], [from, 1.2, front - 0.9], [from, 1.2, front - 0.45]]);
+    for (let i = 0; i < screens; i++) {
+      const x = from + 0.22 + i * width;
+      // two rows of screens, each with a few lines of timing on it, and a stool in front
+      for (const y of [1.36, 1.98]) {
+        const [w, h] = [0.82, 0.52];
+        add(1.6, [[x, y, front - 0.4], [x + w, y, front - 0.4], [x + w, y + h, front - 0.4], [x, y + h, front - 0.4], [x, y, front - 0.4]]);
+        for (let row = 1; row < 5; row++) {
+          const end = 0.3 + 0.42 * ((i * 7 + row * 5 + (y > 1.5 ? 3 : 0)) % 6) / 5;
+          add(1.1, [[x + 0.08, y + (row * h) / 5, front - 0.4], [x + 0.08 + end, y + (row * h) / 5, front - 0.4]]);
+        }
+      }
+      const seat = Array.from({ length: 13 }, (_, k): Vec3 => {
+        const a = (k / 12) * Math.PI * 2;
+        return [x + 0.4 + Math.cos(a) * 0.19, 0.78, back + 0.55 + Math.sin(a) * 0.19];
+      });
+      add(0.8, seat, [[x + 0.4, 0, back + 0.55], [x + 0.4, 0.78, back + 0.55]]);
+    }
+  };
+  stand(-13.5, 6);
+  stand(1.8, 4);
+  return out;
+}

@@ -98,6 +98,32 @@ def test_ordinary_words_are_not_terms_of_the_other_document():
     assert found.used_in("all AS products", "technical", 2026) != []
 
 
+def test_section_a_defines_terms_for_every_section():
+    everywhere = definition("Competition", "“Competition” means an event.", "general")
+    technical = definition("Competition", "“Competition”: the FIA's own", "technical")
+    found = definitions(technical, everywhere)
+    for document in ("sporting", "operational", "financial"):
+        assert found.used_in("a Competition", document, 2026)[0].text == everywhere.text
+    assert found.used_in("a Competition", "technical", 2026)[0].text == technical.text
+
+
+def test_a_word_section_a_defines_is_an_ordinary_one_elsewhere():
+    control = definition("Control", "“Control” means the power to conduct.", "general")
+    found = definitions(control)
+    assert found.used_in("they cross the Control Line", "sporting", 2026) == []
+    assert found.used_in("under common Control", "general", 2026) != []
+
+
+def test_the_financial_sections_define_business_words_for_themselves():
+    testing = definition("Testing", "“Testing” means all testing.", "financial")
+    turbo = definition("Turbo Charger", "“Turbo Charger” (“TC”): a compressor.", "technical")
+    found = definitions(testing, turbo)
+    assert found.used_in("Wind Tunnel Testing", "operational", 2026) == []
+    assert found.used_in("Testing", "pu-financial", 2026) != []
+    assert found.used_in("the TC", "pu-financial", 2026) != []  # they pay for the turbo
+    assert found.used_in("TCR/TC, where TC is a cost", "financial", 2026) == []
+
+
 def test_references():
     text = "see Article B5.14.2, B2.3.3b, Appendix\nC4 and Articles B9.5: XB1.2 or 5.1.2. B5.14.2."
     assert reference_ids(text) == ["B5.14.2", "B2.3.3", "Appendix C4", "B9.5"]

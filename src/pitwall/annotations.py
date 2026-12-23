@@ -16,8 +16,9 @@ _OPEN, _CLOSE = "\N{LEFT DOUBLE QUOTATION MARK}", "\N{RIGHT DOUBLE QUOTATION MAR
 # “Mule Car” (or “MC”) is ..., “Concave Curvature”, “Convex Curvature”: ...
 _NAME = re.compile(rf"\s*(?:\(|,|and|or|also|\s)*{_OPEN}([^{_CLOSE}]+){_CLOSE}\)?")
 _REFERENCE = re.compile(r"(?<![\w.])(?:Appendix\s+[A-F]\d+|[A-F]\d+(?:\.\d+)+)")
-# Defined for the technical rules, but ordinary words in the sporting ones ("AS AGREED").
-_OWN_DOCUMENT_ONLY = {"AS", "Normal"}
+# Defined for one section, but ordinary words in the others ("AS AGREED", "Control Line").
+_OWN_DOCUMENT_ONLY = {"AS", "Normal", "Control", "Objectives"}
+_MONEY = {"financial", "pu-financial"}
 
 
 class Term(BaseModel):
@@ -42,6 +43,19 @@ def written_forms(name: str) -> list[str]:
     return [base] if base.endswith("s") else [base, plural]
 
 
+def applies_in(defined_in: str, document: str, form: str) -> bool:
+    """Whether a section's definition holds for the text of another. Section A's hold everywhere
+    (it says so). The financial sections define business words such as "Testing" and "Property"
+    for themselves, and those about teams use none of the car's abbreviations ("TC")."""
+    if defined_in == document:
+        return True
+    if form in _OWN_DOCUMENT_ONLY:
+        return False
+    if defined_in in _MONEY:
+        return document in _MONEY
+    return document != "financial" or defined_in == "general"
+
+
 class Definitions:
     def __init__(self, entries: Mapping[str, tuple[Chunk, str]]) -> None:
         self._found: dict[str, list[tuple[Chunk, str, str]]] = {}  # form -> definitions
@@ -58,7 +72,8 @@ class Definitions:
 
     def used_in(self, text: str, document: str, year: int, exclude: str = "") -> list[Term]:
         """Definitions of the terms in a text, in the order they are used. The text's own
-        document comes first where both define a term; `year` picks the version in force."""
+        document comes first where several define a term, then Section A; `year` picks the version
+        in force."""
         if self._pattern is None:
             return []
         terms: dict[str, Term] = {}
@@ -67,13 +82,17 @@ class Definitions:
             options = [
                 d
                 for d in self._found[form]
-                if (d[0].applies_from or 0) <= year
-                and (d[0].document == document or form not in _OWN_DOCUMENT_ONLY)
+                if (d[0].applies_from or 0) <= year and applies_in(d[0].document, document, form)
             ]
             if not options:
                 continue
             _, eid, definition = max(
-                options, key=lambda d: (d[0].document == document, d[0].applies_from or 0)
+                options,
+                key=lambda d: (
+                    d[0].document == document,
+                    d[0].document == "general",
+                    d[0].applies_from or 0,
+                ),
             )
             if eid == exclude:
                 continue

@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     data_dir: Path = Path("data")
 
     # Retrieval (milestone 3)
-    # QDRANT_URL set -> Qdrant server (docker compose / Qdrant Cloud). Unset -> embedded on disk.
+    # QDRANT_URL set -> Qdrant server (docker compose / Qdrant Cloud). Unset -> inside the app.
     qdrant_url: str | None = None
     qdrant_api_key: SecretStr | None = None
     qdrant_path: Path = Path("data/qdrant")

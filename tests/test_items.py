@@ -41,7 +41,8 @@ def test_short_lists_and_prose_have_no_items():
 def test_a_match_on_an_item_counts_for_its_article_once():
     index = QdrantIndex(QdrantClient(":memory:"), "items")
     passing = make_chunk("B1.1.1", "MGU-K is mentioned in passing here.")
-    index.build([LIMITS, TABLE, passing], HashEmbedder())
-    hits = VectorRetriever(index, HashEmbedder()).search("2 MGU-K units", k=3)
+    chunks = [LIMITS, TABLE, passing]
+    index.build(chunks, HashEmbedder())
+    hits = VectorRetriever(index, HashEmbedder(), chunks).search("2 MGU-K units", k=3)
     ids = [h.chunk.article_id for h in hits]
     assert len(ids) == len(set(ids)) == 3

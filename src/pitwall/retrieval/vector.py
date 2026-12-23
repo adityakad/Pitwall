@@ -1,8 +1,11 @@
-"""Dense retrieval: chunk embeddings stored in Qdrant (server, or embedded local mode)."""
+"""Dense retrieval: chunk embeddings stored in Qdrant (a server, or inside this process)."""
 
 import uuid
-from collections.abc import Container, Iterable
+from collections.abc import Container
+from pathlib import Path
+from threading import Lock
 
+import numpy as np
 from qdrant_client import QdrantClient, models
 
 from pitwall.config import Settings
@@ -15,6 +18,7 @@ from pitwall.retrieval.seasons import Seasons, without_years
 # A list item is short, so it scores a little higher than a whole article that fits as well.
 # Taking this off keeps the two comparable (measured on the eval questions: 0.01-0.04 all work).
 ITEM_HANDICAP = 0.02
+WHOLE = -1  # the "item" of a vector that stands for the whole chunk
 
 _NAMESPACE = uuid.UUID("6f1d3c52-6a6e-4a59-9d55-3b6f0f7c1a10")
 
@@ -23,95 +27,129 @@ def point_id(chunk_id: str) -> str:
     return str(uuid.uuid5(_NAMESPACE, chunk_id))
 
 
-def qdrant_client(settings: Settings) -> QdrantClient:
-    """QDRANT_URL set -> Qdrant server (Docker / Cloud); unset -> embedded store on disk."""
+def open_index(settings: Settings) -> "QdrantIndex":
+    """QDRANT_URL set -> Qdrant server (Docker / Cloud); unset -> Qdrant inside this process, with
+    its vectors in a file."""
     if settings.qdrant_url:
         key = settings.qdrant_api_key.get_secret_value() if settings.qdrant_api_key else None
-        return QdrantClient(url=settings.qdrant_url, api_key=key)
-    settings.qdrant_path.mkdir(parents=True, exist_ok=True)
-    return QdrantClient(path=str(settings.qdrant_path))
+        client = QdrantClient(url=settings.qdrant_url, api_key=key)
+        return QdrantIndex(client, settings.qdrant_collection)
+    file = settings.qdrant_path / f"{settings.qdrant_collection}.npz"
+    return QdrantIndex(QdrantClient(":memory:"), settings.qdrant_collection, file)
 
 
 class QdrantIndex:
-    def __init__(self, client: QdrantClient, collection: str) -> None:
+    """One vector per chunk, and one per item of a list. Next to each is only the chunk's id: Qdrant
+    in this process keeps everything in memory, and the app has the texts there already.
+
+    `file` keeps the vectors when there is no server. Qdrant can keep them on disk itself, but
+    opening that left some 90 MB of memory behind that Python can't give back, too much for a
+    512 MB host. Read from here, in small batches, they need about 25 MB."""
+
+    def __init__(self, client: QdrantClient, collection: str, file: Path | None = None) -> None:
         self.client = client
         self.collection = collection
+        self.file = file
+        if file and file.exists():
+            with np.load(file) as saved:
+                self._fill(saved["chunk_ids"], saved["items"], saved["vectors"])
 
     def build(self, chunks: list[Chunk], embedder: Embedder, batch_size: int = 128) -> int:
-        """(Re)create the collection: one embedding per chunk, and one per item of a list."""
+        """Embed the chunks and (re)create the collection."""
+        entries = [(c.chunk_id, WHOLE, index_text(c)) for c in chunks]
+        entries += [(c.chunk_id, n, text) for c in chunks for n, text in enumerate(list_items(c))]
+        entries.sort(key=lambda e: len(e[2]))  # similar lengths together: far less padding
+        vectors = np.empty((len(entries), embedder.dim), dtype=np.float32)
+        for start in range(0, len(entries), batch_size):
+            texts = [text for _, _, text in entries[start : start + batch_size]]
+            vectors[start : start + batch_size] = embedder.embed_documents(texts)
+        chunk_ids = np.array([chunk_id for chunk_id, _, _ in entries], dtype=np.str_)
+        items = np.array([item for _, item, _ in entries], dtype=np.int32)
+        self._fill(chunk_ids, items, vectors)
+        if self.file:
+            self.file.parent.mkdir(parents=True, exist_ok=True)
+            np.savez(self.file, chunk_ids=chunk_ids, items=items, vectors=vectors)
+        return self.count()
+
+    def _fill(
+        self, chunk_ids: np.ndarray, items: np.ndarray, vectors: np.ndarray, batch_size: int = 256
+    ) -> None:
         if self.client.collection_exists(self.collection):
             self.client.delete_collection(self.collection)
         self.client.create_collection(
             self.collection,
-            vectors_config=models.VectorParams(size=embedder.dim, distance=models.Distance.COSINE),
+            vectors_config=models.VectorParams(
+                size=vectors.shape[1], distance=models.Distance.COSINE
+            ),
         )
-        entries = [(c, None, index_text(c)) for c in chunks]
-        entries += [(c, n, text) for c in chunks for n, text in enumerate(list_items(c))]
-        entries.sort(key=lambda e: len(e[2]))  # similar lengths together: far less padding
-        for start in range(0, len(entries), batch_size):
-            batch = entries[start : start + batch_size]
-            vectors = embedder.embed_documents([text for _, _, text in batch])
+        for start in range(0, len(vectors), batch_size):
+            batch = slice(start, start + batch_size)
             self.client.upsert(
                 self.collection,
                 points=[
                     models.PointStruct(
-                        id=point_id(c.chunk_id if item is None else f"{c.chunk_id}/{item}"),
+                        id=point_id(chunk_id if item == WHOLE else f"{chunk_id}/{item}"),
                         vector=vector,
-                        payload=c.model_dump()
-                        if item is None
-                        else {"chunk_id": c.chunk_id, "item": item},
+                        payload={"chunk_id": chunk_id, "item": item},
                     )
-                    for (c, item, _), vector in zip(batch, vectors, strict=True)
+                    for chunk_id, item, vector in zip(
+                        chunk_ids[batch].tolist(),
+                        items[batch].tolist(),
+                        vectors[batch].tolist(),
+                        strict=True,
+                    )
                 ],
             )
-        return self.count()
 
     def count(self) -> int:
         if not self.client.collection_exists(self.collection):
             return 0
         return self.client.count(self.collection).count
 
-    def search(
-        self, vector: list[float], k: int, among: Container[str] | None = None
-    ) -> list[tuple[Chunk, float]]:
-        """The k best chunks, each scored by its best match: the whole text or one item.
+    def vectors(self) -> dict[str, list[float]]:
+        """The vector of each whole chunk, by its id."""
+        points, _ = self.client.scroll(self.collection, limit=self.count(), with_vectors=True)
+        return {p.payload["chunk_id"]: p.vector for p in points if p.payload["item"] == WHOLE}
+
+    def search(self, vector: list[float], k: int, among: Container[str]) -> list[tuple[str, float]]:
+        """Ids of the k best chunks, each scored by its best match: the whole text or one item.
         `among`: only these chunk ids count."""
         points = self.client.query_points(
-            self.collection, query=vector, limit=4 * k, with_payload=["chunk_id", "item"]
+            self.collection, query=vector, limit=4 * k, with_payload=True
         ).points
         best: dict[str, float] = {}
         for p in points:
-            score = p.score - (ITEM_HANDICAP if "item" in p.payload else 0.0)
+            score = p.score - (ITEM_HANDICAP if p.payload["item"] != WHOLE else 0.0)
             chunk_id = p.payload["chunk_id"]
-            if among is not None and chunk_id not in among:
+            if chunk_id not in among:
                 continue
             best[chunk_id] = max(score, best.get(chunk_id, score))
-        top = sorted(best, key=best.__getitem__, reverse=True)[:k]
-        # Text only for the winners: copying it for every match costs far too much memory when
-        # several people search at once.
-        found = self.client.retrieve(self.collection, [point_id(c) for c in top])
-        chunks = {p.payload["chunk_id"]: Chunk.model_validate(p.payload) for p in found}
-        return [(chunks[c], best[c]) for c in top]
+        return sorted(best.items(), key=lambda b: b[1], reverse=True)[:k]
 
 
 class VectorRetriever:
     name = "vector"
 
-    def __init__(
-        self, index: QdrantIndex, embedder: Embedder, chunks: Iterable[Chunk] = ()
-    ) -> None:
+    def __init__(self, index: QdrantIndex, embedder: Embedder, chunks: list[Chunk]) -> None:
         if index.count() == 0:
             raise RuntimeError(
                 f"Qdrant collection '{index.collection}' is empty. Run `make index` first."
             )
         self.index = index
         self.embedder = embedder
+        self._chunks = {c.chunk_id: c for c in chunks}
         self._seasons = Seasons(chunks)
+        # One at a time: each search needs memory of its own, and a small host has no second
+        # processor to make several at once any faster.
+        self._turn = Lock()
 
     def search(self, query: str, k: int = 5) -> list[RetrievedChunk]:
         if not query.strip():
             return []
-        rules = self._seasons.rules(self._seasons.asked(query)) or None
+        rules = self._seasons.rules(self._seasons.asked(query))
         vector = self.embedder.embed_query(without_years(query))
-        hits = self.index.search(vector, k, among=rules)
-        return [RetrievedChunk(chunk=c, score=s, scores={"vector": s}) for c, s in hits]
+        with self._turn:
+            hits = self.index.search(vector, k, among=rules)
+        return [
+            RetrievedChunk(chunk=self._chunks[c], score=s, scores={"vector": s}) for c, s in hits
+        ]

@@ -72,18 +72,23 @@ def _cost(record: EvalRecord) -> float:
     return cost.total if cost else 0.0
 
 
-Group = Literal["rulebook", "everyday", "next_season"]
+Group = Literal["rulebook", "everyday", "next_season", "other_sections"]
 GROUPS: dict[Group, str] = {
     "rulebook": "rulebook's words",
     "everyday": "everyday words",
     "next_season": "about 2027",
+    "other_sections": "general, financial and operational",
 }
 
 
 def group_of(record: EvalRecord) -> Group:
-    """Questions worded the way the rulebook writes, the way people ask them ('e' ids), or
-    about a later season's rules ('n' ids)."""
-    return {"e": "everyday", "n": "next_season"}.get(record.id[0], "rulebook")
+    """Questions worded the way the rulebook writes, the way people ask them ('e' ids), about a
+    later season's rules ('n' ids), or about the sections that came in after the sporting and
+    technical ones ('r' ids, and the first 'o' ones, which had to be refused before that)."""
+    if record.id[0] == "o" and record.in_scope:
+        return "other_sections"
+    groups = {"e": "everyday", "n": "next_season", "r": "other_sections"}
+    return groups.get(record.id[0], "rulebook")
 
 
 def compute_metrics(setup: str, records: list[EvalRecord]) -> SetupMetrics:

@@ -95,6 +95,24 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
         "State of Deployment Front Wing Rear Wing",
     ),
     (r"gears", "gear ratios"),
+    # the championship
+    (r"(?:car|race|racing|driver'?s?|start) numbers?|numbers? \d+", "Competition Numbers"),
+    (r"tie[ds]?|level on points|equal points", "Dead heat"),
+    (r"race bans?|bann?ed", "Super Licence suspended"),
+    # money
+    (r"(?:budget|spending) (?:caps?|limits?)", "Cost Cap"),
+    (
+        r"(?:how (?:much|high|big)|what) (?:is|are|was|will) (?:\w+ ){0,3}"
+        r"(?:cost|budget|spending) (?:cap|limit)",
+        "amount of the Cost Cap US Dollars",
+    ),
+    (r"over ?spen(?:d(?:s|ing)?|t)", "Overspend Breach"),
+    (r"salar(?:y|ies)|wages?|pay|paid", "Consideration"),
+    (r"fine[sd]?", "Financial Penalty"),
+    # the factory
+    (r"(?:summer|winter|factory|august) (?:shut ?down|break|holiday)s?", "Shutdown Period"),
+    (r"dynos?|dynamometers?", "Power Unit Test Bench"),
+    (r"engine (?:makers?|manufacturers?|suppliers?)", "Power Unit Manufacturer"),
     # testing and shows
     (r"testing|test days?", "Testing of Current Car TCC"),
     (r"old(?:er)? cars?", "Previous Car TPC"),
