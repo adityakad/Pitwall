@@ -95,5 +95,4 @@ def test_the_committed_file_has_every_rule_and_change():
     assert missing == [
         "general:Appendix A1:reserve-drivers",
         "technical:Appendix C3",
-        "operational:Appendix F2@2027",
     ]

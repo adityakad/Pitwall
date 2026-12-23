@@ -269,12 +269,12 @@ def test_the_2027_rules_are_the_real_differences(combined):
         found = {(family_of(c), ch.kind) for c in chunks for ch in c.changes if ch.year == year}
         return {kind: sum(k == kind for _, k in found) for _, kind in found}
 
-    assert kinds("general", 2027) == {"amended": 88, "moved": 5, "new": 13, "removed": 4}
+    assert kinds("general", 2027) == {"amended": 87, "moved": 5, "new": 13, "removed": 4}
     assert kinds("sporting", 2027) == {"amended": 20, "moved": 4, "new": 3, "removed": 2}
     assert kinds("technical", 2027) == {"amended": 139, "moved": 19, "new": 26, "removed": 7}
     assert kinds("financial", 2027) == {"amended": 7, "new": 5}
     assert kinds("pu-financial", 2027) == {}  # the 2027 issue is this season's, word for word
-    assert kinds("operational", 2027) == {"amended": 2, "new": 67}
+    assert kinds("operational", 2027) == {"amended": 2, "new": 66}
 
     entries, edition = combined["sporting"]
     distance = entries["sporting:B2.5.2"].changes

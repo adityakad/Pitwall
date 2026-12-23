@@ -345,7 +345,8 @@ async function askStream(req, res) {
       entry_id: s.id, article_id: s.article_id, title: s.title, document: s.document, page: s.page, applies_from: s.applies_from,
     })),
   });
-  await send("stage", { stage: "generating" }, 400);
+  // long enough for a busy machine to see: chat.spec.ts looks at three things during this stage
+  await send("stage", { stage: "generating" }, 1200);
   if (/fail/i.test(question)) {
     await send("error", { status: 502, detail: "Answer generation failed" }, 0);
   } else if (/monaco/i.test(question)) {

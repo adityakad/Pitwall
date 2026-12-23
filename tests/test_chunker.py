@@ -360,6 +360,8 @@ def test_notes_on_where_a_rule_went_are_not_rules():
         "ARTICLE B1: ORG\nB1.1 General\nB1.1.1 First rule applies.\n[Moved to Article B1.1.4]\n"
         "B1.1.2 Second rule applies.\nRemoved from 2027 regs\n/…/\n[now covered by B1.1.5]\n"
         "[Advisory Committee: Sporting]\nB1.1.3 [Replaced by Article B1.1.4]\n"
+        "[driver definitions to be reviewed]\n"
+        "[Article B4 will be entirely replaced with the text below]\n"
     )
     assert [c.text for c in chunks] == [
         "B1.1.1 First rule applies.",

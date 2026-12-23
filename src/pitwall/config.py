@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     reranker_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
     model_cache_dir: Path | None = Path(".cache/fastembed")
     # hybrid is the deployed default: it matched hybrid_rerank on the full eval and fits in
-    # 512 MB of RAM (Render's free plan); hybrid_rerank peaks near 560 MB.
+    # 512 MB of RAM (Render's free plan); hybrid_rerank needs about 150 MB more.
     retrieval_setup: str = "hybrid"
     retrieval_candidates: int = 100  # taken from each search before they are merged
     rerank_candidates: int = 30  # merged results the cross-encoder re-scores

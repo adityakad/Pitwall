@@ -2415,7 +2415,7 @@ kbd {
 }
 
 .wall-section h2 {
-  scroll-margin-top: 32px;
+  scroll-margin-top: 88px; /* clear of the top bar, which stays */
   margin: 0 0 6px;
   font-size: 21px;
   font-weight: 750;
@@ -2607,6 +2607,7 @@ kbd {
 }
 
 .chapter {
+  scroll-margin-top: 76px;
   border-top: 1px solid var(--line);
 }
 

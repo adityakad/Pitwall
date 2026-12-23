@@ -11,7 +11,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 | 5. Show the work | Public eval results and a look inside each answer | Done |
 | 6. Two seasons | The 2027 rulebooks beside the 2026 ones, and a check for new issues | Done |
 | 7. Lights out | The last forty minutes before a race in 3D, then a start of your own | Done |
-| 8. The whole rulebook | The financial, operational and general rules, for both seasons | Next |
+| 8. The whole rulebook | The financial, operational and general rules, for both seasons | Being measured |
 | 9. PitWall in other hands | The rules inside other AI assistants, and feedback from visitors | Planned |
 | 10. The car in numbers | Sizes and masses drawn on the car, season against season | Planned |
 
@@ -159,15 +159,19 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 **Found:** PitWall reads two of the six sections. The FIA publishes the other four in the same format, for 2026 and 2027: general provisions (A), financial rules for teams (D) and for power unit manufacturers (E), and operational rules (F). "What is the cost cap?" is one of the first things people ask, and PitWall refuses it.
 
-**To change**
+**Found out first**
 
-- Read all six sections for both seasons, with the same matching of articles and the same page of changes.
-- The weekly check for new issues covers them too.
-- About 25 eval questions on them, written before the change. The cost cap moves from "must refuse" to "must answer".
-- Exceptions no longer left out of answers: the seven answers the completeness check found.
-- A front page for the regulations that shows all six sections at a glance, instead of a list of links.
+- *Does it fit in 512 MB?* Not at first: 538 MB. The rules are now loaded once, and the vectors are read from a file in small batches. It peaks at 394 MB, less than with two sections.
+- *Do questions about the car still find the technical rule?* Nearly always. On the 131 older questions the right article is among the first five for 96.9%, against 98.5% before: two lost their place to rules from the new sections.
 
-**To find out first:** whether four more sections for two seasons fit in the free host's 512 MB, and whether questions about parts of the car still find the technical rule when the operational and financial rules use the same words.
+**Changed**
+
+- All six sections are read for both seasons, with the same matching of articles and the same page of changes: 409 rules change in 2027. The weekly check for new issues covers them too.
+- 28 eval questions on the new sections, committed before search was touched. The cost cap moved from "must refuse" to "must answer". The right article is among the first five for 96.7% of them, once the glossary knew that people say *budget cap*, *salaries* and *summer break*.
+- The regulations have a front page that shows [the whole rulebook](https://pitwall-web-one.vercel.app/regulations): one block for each of 2,436 rules, coloured by what becomes of it in 2027.
+- Before it answers, the model lists what limits, extends or lifts the rule, so that exceptions aren't left out.
+
+**Still to do:** the full eval of the answers, before this goes live.
 
 **Done when:** the new questions reach the same scores as the old ones, and the old ones don't drop.
 

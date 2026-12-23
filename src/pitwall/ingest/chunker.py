@@ -42,7 +42,8 @@ _HEADER_PATTERNS = [
 # content. Neither does "• None" under a year with no approved changes.
 _NOISE = re.compile(
     r"^(\[?(Advisory Committee|Governance):.*|[.…]*/[.…]+/?|•?\s*None"
-    r"|\[(Moved to|now covered by) [^\]]+\]|Removed from \d{4} regs"
+    r"|\[([Mm]oved to|now covered by) [^\]]+\]|Removed from \d{4} regs"
+    r"|\[Article [^\]]+ will be entirely replaced [^\]]+\]|\[[^\]]+ to be reviewed\]"
     r"|[A-F]\d+(\.\d+)+ \[Replaced by Art[^\]]+\])$"
 )
 

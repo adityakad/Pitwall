@@ -29,7 +29,7 @@ download: ## Fetch the pinned regulation PDFs into data/raw (sha256-checked)
 ingest: ## Parse data/raw/*.pdf into data/processed/chunks.jsonl
 	uv run python -m pitwall.ingest build
 
-index: ## Embed chunks into Qdrant (embedded on disk unless QDRANT_URL is set)
+index: ## Embed the chunks and save the vectors in data/qdrant (or in Qdrant, if QDRANT_URL is set)
 	uv run python -m pitwall.retrieval index
 
 atlas: ## Rebuild the web app's map of the rulebook and its closest rules from the index
