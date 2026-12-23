@@ -889,6 +889,27 @@ kbd {
   content: "✓ ";
 }
 
+/* A rule the FIA has crossed out, crossed out here too. */
+.deleted-rule {
+  margin-top: 22px;
+  border-style: dashed;
+}
+
+.deleted-rule del,
+.deleted-rule .citation-head .article-id {
+  color: var(--muted); /* not purple: nothing rests on it */
+}
+
+.deleted-rule del {
+  text-decoration: none;
+  background: linear-gradient(var(--accent), var(--accent)) no-repeat 0 54% / 100% 1.5px;
+}
+
+.badge.gone {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .meta {
   display: flex;
   flex-wrap: wrap;
@@ -1557,6 +1578,26 @@ kbd {
     background-size: 100% 100%;
     opacity: 1;
     background-image: linear-gradient(transparent, transparent);
+  }
+}
+
+/* The line is drawn through the deleted rule as it arrives: its number, its name, its text. */
+.fresh .deleted-rule del {
+  animation: strike 0.3s 0.7s backwards ease-in-out;
+}
+
+.fresh .deleted-rule .citation-title {
+  animation-delay: 1s;
+}
+
+.fresh .deleted-rule .quote del {
+  animation-duration: 1.4s;
+  animation-delay: 1.3s;
+}
+
+@keyframes strike {
+  from {
+    background-size: 0 1.5px;
   }
 }
 

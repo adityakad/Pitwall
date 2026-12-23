@@ -3,7 +3,7 @@
 Plain text extraction loses three things that change the meaning of the rules:
 
 - Struck-out text. The FIA publishes with its edits showing: a deleted rule is still on the page
-  with a line through it. It is not a rule any more, so it is dropped.
+  with a line through it. It is not a rule any more, so it is kept apart from the rules.
 - Page furniture. Headers and footers are tagged as artifacts, and dropped.
 - Tables. The tag tree says which text is in which cell. Tables come out as Markdown rows, so a
   number keeps its row and column names.
@@ -287,6 +287,11 @@ class _PageText:
 
 def page_texts(reader: PdfReader) -> list[str]:
     """The text of every page: rules only, tables as Markdown."""
+    return [rules for rules, _ in rules_and_struck(reader)]
+
+
+def rules_and_struck(reader: PdfReader) -> list[tuple[str, str]]:
+    """For every page: its rules, tables as Markdown, and the text it shows crossed out."""
     pages = [_PageText(reader, page) for page in reader.pages]
     kept = [[r for r in page.runs if not (r.furniture or r.struck)] for page in pages]
 
@@ -332,7 +337,8 @@ def page_texts(reader: PdfReader) -> list[str]:
                 if rows := on_page.get((number, id(table))):
                     parts.append("\n".join(table_lines(table, rows)))
         parts.append(page.of(plain))
-        texts.append("\n".join(p for p in parts if p))
+        struck = page.of([r for r in page.runs if r.struck and not r.furniture])
+        texts.append(("\n".join(p for p in parts if p), struck))
     return texts
 
 

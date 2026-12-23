@@ -13,6 +13,7 @@ const REFUSAL_TEXT = {
   not_supported: "The passages found don't answer this, so PitWall won't guess.",
   unverified_citations:
     "The quotes behind this answer couldn't be verified against the regulation text, so it was withheld.",
+  deleted_rule: "This was a rule, but the FIA has deleted it.",
 };
 const DOCUMENT_NAME = { sporting: "Sporting Regulations", technical: "Technical Regulations" };
 const SLOW_AFTER_MS = 6000;

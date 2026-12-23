@@ -1,22 +1,25 @@
 """CLI: `python -m pitwall.ingest download|build`."""
 
 import argparse
+import json
 from collections import Counter
 from pathlib import Path
 
 from pitwall.config import get_settings
 from pitwall.ingest.changes import mark_changes
 from pitwall.ingest.chunker import chunk_pages
+from pitwall.ingest.deleted import deleted_rules, save_deleted
 from pitwall.ingest.download import download_sources
 from pitwall.ingest.pdf import detect_document, read_pages
 
 
-def build(raw_dir: Path, out: Path, max_chars: int) -> None:
+def build(raw_dir: Path, out: Path, max_chars: int, sources: Path) -> None:
     pdfs = sorted(raw_dir.glob("*.pdf"))
     if not pdfs:
         raise SystemExit(f"No PDFs in {raw_dir}. Run `make download` first.")
     out.parent.mkdir(parents=True, exist_ok=True)
-    total = 0
+    urls = {d["filename"]: d["url"] for d in json.loads(sources.read_text())["documents"]}
+    total, deleted = 0, []
     with out.open("w") as fh:
         for pdf in pdfs:
             pages = read_pages(pdf)
@@ -36,7 +39,10 @@ def build(raw_dir: Path, out: Path, max_chars: int) -> None:
                 f"{doc.title} {doc.issue}: {len(pages)} pages -> {len(chunks)} chunks", dict(kinds)
             )
             total += len(chunks)
+            deleted += deleted_rules(pages, doc, chunks, urls.get(pdf.name))
+    save_deleted(out.with_name("deleted.json"), deleted)
     print(f"wrote {total} chunks to {out}")
+    print("rules crossed out:", ", ".join(f"{r.article_id} {r.title}" for r in deleted) or "none")
 
 
 def main() -> None:
@@ -52,7 +58,7 @@ def main() -> None:
     if args.command == "download":
         download_sources(settings.data_dir / "sources.json", settings.raw_dir)
     else:
-        build(settings.raw_dir, args.out, args.max_chars)
+        build(settings.raw_dir, args.out, args.max_chars, settings.sources_path)
 
 
 if __name__ == "__main__":

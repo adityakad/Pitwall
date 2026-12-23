@@ -109,6 +109,17 @@ test("a question the rules don't cover is refused, without citations", async ({ 
   await expect(page.locator(".citation")).toHaveCount(0);
 });
 
+test("a rule the FIA has deleted is named, and shown crossed out", async ({ page }) => {
+  await page.goto("/");
+  await ask(page, "What is a Rain Hazard?");
+  await expect(page.locator(".refusal-label")).toHaveText("No longer a rule");
+  const card = page.getByRole("region", { name: "Deleted rule: Rain Hazard" });
+  await expect(card.locator("del")).toHaveCount(3);
+  await expect(card.getByRole("link", { name: /See it crossed out/ })).toHaveAttribute("href", /iss_09.*\.pdf#page=8$/);
+  await page.getByText("How this was answered").click();
+  await expect(page.locator(".how-steps")).toContainText("a rule the FIA has crossed out");
+});
+
 test("failures explain themselves and offer a retry; rate limits don't", async ({ page }) => {
   await page.goto("/");
   const box = page.getByLabel("Question");

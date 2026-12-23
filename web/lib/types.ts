@@ -40,13 +40,26 @@ export interface ReadPassage {
   added: string | null; // "related" or "other_year": not among the best results itself
 }
 
-export type RefusalReason = "no_relevant_text" | "not_supported" | "unverified_citations";
+export type RefusalReason = "no_relevant_text" | "not_supported" | "unverified_citations" | "deleted_rule";
+
+/** A rule the FIA has crossed out. The PDF still shows it, so people ask about it. */
+export interface DeletedRule {
+  article_id: string; // the number it had
+  title: string;
+  text: string; // its opening paragraph
+  document: string;
+  issue: string;
+  page: number;
+  pdf_url: string | null;
+  number_now: string | null; // title of the rule that has the number now
+}
 
 export interface AskResponse {
   question: string;
   answer: string;
   refused: boolean;
   refusal_reason: RefusalReason | null;
+  deleted?: DeletedRule | null; // set when the question names one
   citations: Citation[];
   cited_article_ids: string[];
   read_entry_ids?: string[]; // what the model was given; absent in answers saved before Dec 2026

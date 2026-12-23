@@ -97,7 +97,7 @@ The PDFs are not committed. `make download` fetches the exact issues pinned in [
 
 `pitwall.ingest` turns each PDF into article-level chunks:
 
-- **Deleted rules are dropped.** The FIA publishes with its edits showing: a deleted rule stays on the page with a line drawn through it, and plain text extraction can't tell. [`layout.py`](src/pitwall/ingest/layout.py) reads the page's drawing commands and leaves out text with a line through it: 4,872 characters across both documents, matching an independent check with PyMuPDF character for character. Before this, PitWall explained the "Rain Hazard" rule, which no longer exists.
+- **Deleted rules are dropped.** The FIA publishes with its edits showing: a deleted rule stays on the page with a line drawn through it, and plain text extraction can't tell. [`layout.py`](src/pitwall/ingest/layout.py) reads the page's drawing commands and leaves out text with a line through it: 4,872 characters across both documents, matching an independent check with PyMuPDF character for character. Before this, PitWall explained the "Rain Hazard" rule, which no longer exists. Most of that text is a word or a clause that was replaced; a rule that is gone entirely goes into `deleted.json` with its name and page ([`deleted.py`](src/pitwall/ingest/deleted.py)), so PitWall can [say so](#when-it-refuses) when someone asks about it.
 - **Tables keep their rows and columns.** They are read from the PDF's own tags and stored as Markdown rows. The model sees each value beside its column's name ("Soft Specification | Standard Format Competition: 8"), and a table split over pages or chunks repeats its headings.
 - **Headers and footers are dropped** by their tags in the PDF, not by guessing from their position.
 - Article ids follow the 2026 numbering, with the section letter: `B1.7.4`, `C3.10`. Each chunk is the deepest numbered unit, so a citation names the exact clause, and it keeps its heading (`Changes Of Driver`), heading path, PDF page range, document and issue.
@@ -193,6 +193,8 @@ PitWall refuses rather than guesses, at three points:
 | Model judgement | the model reports the passages don't contain the answer | `not_supported` |
 | Quote verification | no citation quotes its passage verbatim (case, whitespace, typographic quotes and words cut by a line break ignored; a table row counts as a quote) | `unverified_citations` |
 
+When one of these happens and the question names a rule the FIA has deleted, that is the reason given (`deleted_rule`): "The FIA has deleted the 'Rain Hazard' rule, so it no longer applies", with the page of the PDF where it is crossed out. The web app shows the rule the way the PDF does, with a line through it. The sentence is written by code from what ingestion found. Deleted text is never searched, given to the model or cited. If the rules do answer a question that also names a deleted one, the answer stands and the deleted rule is shown beside it.
+
 Citations whose quote isn't in the cited passage are dropped even when others survive, so every returned snippet exists in the regulations.
 
 **Quote repair.** Models sometimes miscopy a long quote by a single word (seen live: "must use at / at least" where the PDF wraps "must use at / least"). That refused a correctly grounded answer in 4 of the 12 attempts observed on that question. If a quote of 8+ words differs from a window of its passage by at most one word per 20, and no changed word contains a digit, the citation is kept with the **passage's own text** swapped in. A changed number is never repaired, because in regulations the number is the rule. Repairs are counted in the `verify` span.
@@ -238,7 +240,7 @@ The six example questions and the question for each of the 14 car parts ([`sugge
 [`evals/questions.jsonl`](evals/questions.jsonl) holds 135 questions, each with the article ids a correct answer should cite and a short reference answer for reviewers:
 
 - **100 in the rulebook's words** (85 the regulations answer, 15 they don't), drafted from the regulation text and reviewed by a person;
-- **35 in everyday words** (31 and 4), written before the fixes they were meant to measure and since reviewed by a person, all but one (`e029`). They include three PitWall got wrong on the live site: "how many pu can a driver use in a year?" and two like it;
+- **35 in everyday words** (31 and 4), written before the fixes they were meant to measure and since reviewed by a person. They include three PitWall got wrong on the live site: "how many pu can a driver use in a year?" and two like it;
 - the ones that must be refused are race results, people, the Financial regulations, other series and general knowledge.
 
 25 of them (`"ci": true`, 19 in scope and 6 out) form the CI subset.
@@ -325,7 +327,7 @@ ask                         question in; answer, refusal reason, cited ids out
 └── verify                  citations proposed vs. quote-verified, and repaired
 ```
 
-Each trace also gets an `outcome` score: `answered`, or why PitWall refused (`not_supported`, `unverified_citations` and so on). Filtering on anything but `answered` lists what people ask that it can't answer yet, which is where new eval questions should come from. `/health` reports `records_questions` while tracing is on, and the web app then says under the question box that questions are kept.
+Each trace also gets an `outcome` score: `answered`, or why PitWall refused (`not_supported`, `deleted_rule` and so on). Filtering on anything but `answered` lists what people ask that it can't answer yet, which is where new eval questions should come from. `/health` reports `records_questions` while tracing is on, and the web app then says under the question box that questions are kept.
 
 Langfuse shows each span's latency. The generation span carries token counts and a cost estimate, so Langfuse's cost dashboards work without configuring model prices there. Spans are opened through [`tracing.py`](src/pitwall/tracing.py), a thin wrapper over the Langfuse SDK. It uses a context variable, so the retrievers add spans without a tracer being passed through them. Tracing can never fail a request: a Langfuse error is logged and the request carries on untraced. Without keys the same spans still time themselves.
 
@@ -568,7 +570,7 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 
 **Evals**
 
-- **The questions were drafted from the regulation text** (by Claude, then reviewed by a person), so the first 100 share the articles' vocabulary and overstate how well search works for a visitor. The 35 everyday questions were added to measure that gap. Their review corrected seven: `e028` said the 2027 red-flag text is the same as today's, when it drops a sentence, and the other six left out a detail or an article. One label was widened after checking the text: `s035` also accepts B5.13.2, which states the same ten-car-length rule as B5.15.2.
+- **The questions were drafted from the regulation text** (by Claude, then reviewed by a person), so the first 100 share the articles' vocabulary and overstate how well search works for a visitor. The 35 everyday questions were added to measure that gap. Their review corrected seven: `e028` said the 2027 red-flag text is the same as today's, when it drops a sentence, and the other six left out a detail or an article. An eighth, `e029` ("What is a Rain Hazard?"), had the right label but a poor answer, "not covered": PitWall now says the rule was deleted. One label was widened after checking the text: `s035` also accepts B5.13.2, which states the same ten-car-length rule as B5.15.2.
 - **One judge, no human calibration yet.** Faithfulness is a single LLM judge's verdict, with no human-labelled agreement check; "partially supported" counts as a fail.
 - **116 in-scope questions is small.** One question is 0.9 points, so differences of a few points between setups are noise.
 - Latency in the eval is mostly Gemini network time and varies with load between runs, so compare setups on quality, not latency.

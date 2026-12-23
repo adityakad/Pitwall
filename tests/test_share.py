@@ -9,6 +9,7 @@ import pytest
 
 from fakes import CORPUS, make_chunk
 from pitwall.answer.models import AskResponse, Citation
+from pitwall.ingest.models import DeletedRule
 from pitwall.share import MAX_TOKEN_CHARS, make_token, read_token
 
 SECRET = "a long random secret"
@@ -65,6 +66,21 @@ def test_refusal_keeps_its_reason():
     response = answer(refused=True, refusal_reason="not_supported", citations=[])
     shared = read_token(make_token(response, SECRET), SECRET, PARTS)
     assert (shared.refused, shared.refusal_reason) == (True, "not_supported")
+    assert shared.deleted is None
+
+
+def test_link_shows_the_deleted_rule_the_question_named():
+    rule = DeletedRule(
+        article_id="B1.5.11",
+        title="Rain Hazard",
+        text="A “Rain Hazard” may be declared.",
+        document="sporting",
+        issue="Issue 09",
+        page=8,
+    )
+    response = answer(refused=True, refusal_reason="deleted_rule", citations=[], deleted=rule)
+    shared = read_token(make_token(response, SECRET), SECRET, PARTS)
+    assert (shared.refusal_reason, shared.deleted) == ("deleted_rule", rule)
 
 
 def test_token_is_safe_in_a_url():

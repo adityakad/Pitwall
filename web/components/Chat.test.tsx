@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { STORAGE_KEY } from "@/lib/conversations";
-import { answer, jsonResponse, sseBody, streamResponse } from "@/test/fixtures";
+import { RAIN_HAZARD, answer, jsonResponse, sseBody, streamResponse } from "@/test/fixtures";
 import { Chat } from "./Chat";
 import type { SceneProps } from "./Scene";
 
@@ -224,6 +224,20 @@ it("shows a refusal as a refusal", async () => {
   render(<Chat />);
   ask("Who won Monaco in 2023?");
   expect(await screen.findByText("The regulations found don't answer this")).toBeTruthy();
+  expect(screen.queryByRole("list", { name: "Cited articles" })).toBeNull();
+});
+
+it("shows a deleted rule crossed out, and not as a citation", async () => {
+  const gone = answer({ refused: true, refusal_reason: "deleted_rule", citations: [], cited_article_ids: [], deleted: RAIN_HAZARD, answer: "The FIA has deleted it." });
+  mockApi(() => streamResponse(sseBody([{ event: "answer", data: gone }])));
+  render(<Chat />);
+  ask("What is a Rain Hazard?");
+  const card = await screen.findByRole("region", { name: "Deleted rule: Rain Hazard" });
+  expect([...card.querySelectorAll("del")].map((d) => d.textContent)).toEqual(["Art. B1.5.11", "Rain Hazard", RAIN_HAZARD.text]);
+  expect(within(card).getByRole("link", { name: /See it crossed out/ }).getAttribute("href")).toBe("https://www.fia.com/sporting.pdf#page=8");
+  expect(within(card).getByRole("link", { name: /as it is now/ }).getAttribute("href")).toBe("/regulations/sporting/B1.5.11");
+  expect(within(card).queryByText("Checked word for word")).toBeNull();
+  expect(screen.getByText("No longer a rule")).toBeTruthy();
   expect(screen.queryByRole("list", { name: "Cited articles" })).toBeNull();
 });
 

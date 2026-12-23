@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from pitwall.answer.models import AskResponse, Citation
 from pitwall.answer.verify import quote_in_text, table_row
-from pitwall.ingest.models import Chunk
+from pitwall.ingest.models import Chunk, DeletedRule
 
 MAX_TOKEN_CHARS = 8000
 _SIGNATURE_BYTES = 16
@@ -28,6 +28,7 @@ class SharedAnswer(BaseModel):
     answer: str
     refused: bool
     refusal_reason: str | None = None
+    deleted: DeletedRule | None = None
     citations: list[Citation] = Field(default_factory=list)
     answered_on: date
     outdated: bool = Field(
@@ -58,6 +59,8 @@ def make_token(response: AskResponse, secret: str, today: date | None = None) ->
     }
     if response.refused:
         content["r"] = response.refusal_reason
+    if response.deleted:
+        content["x"] = response.deleted.model_dump()
     packed = json.dumps(content, ensure_ascii=False, separators=(",", ":")).encode()
     body = _encode(zlib.compress(packed, level=9, wbits=-15))
     token = f"{body}.{_sign(secret, body)}"
@@ -96,6 +99,7 @@ def read_token(
         answer=content["a"],
         refused="r" in content,
         refusal_reason=content.get("r"),
+        deleted=content.get("x"),
         citations=citations,
         answered_on=content["d"],
         outdated=outdated,

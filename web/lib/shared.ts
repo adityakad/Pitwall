@@ -2,13 +2,14 @@
 
 import { API_URL, ApiError } from "./api";
 import { preparedShare } from "./prepared";
-import type { AskResponse, Citation, RefusalReason } from "./types";
+import type { AskResponse, Citation, DeletedRule, RefusalReason } from "./types";
 
 export interface SharedAnswer {
   question: string;
   answer: string;
   refused: boolean;
   refusal_reason: RefusalReason | null;
+  deleted?: DeletedRule | null;
   citations: Citation[];
   answered_on: string; // YYYY-MM-DD
   outdated: boolean; // a quote is no longer in the regulations

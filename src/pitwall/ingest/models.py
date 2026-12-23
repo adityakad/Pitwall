@@ -17,6 +17,22 @@ class DocumentInfo(BaseModel):
 class Page(BaseModel):
     number: int = Field(description="1-based PDF page number (use for #page= links).")
     text: str
+    struck: str = Field(default="", description="Text the page shows crossed out: not a rule.")
+
+
+class DeletedRule(BaseModel):
+    """A whole rule the FIA has crossed out. The PDF still shows it, so people ask about it."""
+
+    article_id: str = Field(description="The number it had. Another rule may use it now.")
+    title: str
+    text: str = Field(description="Its opening paragraph, to recognise it by. Not a rule.")
+    document: str = Field(description="DocumentInfo.key")
+    issue: str
+    page: int = Field(description="1-based PDF page it is shown on.")
+    pdf_url: str | None = None
+    number_now: str | None = Field(
+        default=None, description="Title of the current rule with the same number, if any."
+    )
 
 
 class Change(BaseModel):

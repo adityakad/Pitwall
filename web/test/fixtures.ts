@@ -1,4 +1,15 @@
-import type { AskResponse, StreamEvent } from "@/lib/types";
+import type { AskResponse, DeletedRule, StreamEvent } from "@/lib/types";
+
+export const RAIN_HAZARD: DeletedRule = {
+  article_id: "B1.5.11",
+  title: "Rain Hazard",
+  text: "If the Official Weather Service predicts rain, a “Rain Hazard” may be declared.",
+  document: "sporting",
+  issue: "Issue 09",
+  page: 8,
+  pdf_url: "https://www.fia.com/sporting.pdf",
+  number_now: "Normal & Low Grip Condition(s)",
+};
 
 export function answer(overrides: Partial<AskResponse> = {}): AskResponse {
   return {

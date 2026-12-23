@@ -12,7 +12,7 @@ from pypdf.generic import (
     NumberObject,
 )
 
-from pitwall.ingest.layout import page_texts
+from pitwall.ingest.layout import page_texts, rules_and_struck
 
 
 def text(words: str, x: float = 50, y: float = 700, mcid: int | None = None) -> str:
@@ -78,6 +78,7 @@ def test_struck_out_text_is_dropped():
     )
     [page] = page_texts(reader)
     assert "limit" in page and "two" in page and "four" not in page
+    assert rules_and_struck(reader) == [(page, "four")]  # kept apart, to say what was deleted
 
 
 def test_underlines_and_table_borders_are_not_strikes():

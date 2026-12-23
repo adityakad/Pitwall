@@ -260,8 +260,8 @@ function Limits() {
           three points between runs is noise.
         </li>
         <li>
-          <strong>An AI model drafted the questions</strong> from the regulations. A person has reviewed all
-          but one, and corrected the expected answers of seven.
+          <strong>An AI model drafted the questions</strong> from the regulations. A person has since
+          reviewed them all, and corrected the expected answers of seven.
         </li>
         <li>
           <strong>One judge.</strong> Whether an answer is fully backed is decided by a single model, different

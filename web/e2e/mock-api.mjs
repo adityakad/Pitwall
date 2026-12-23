@@ -243,6 +243,26 @@ function refusal(question) {
   };
 }
 
+function deletedRule(question) {
+  return {
+    ...refusal(question),
+    answer:
+      "The FIA has deleted the “Rain Hazard” rule, so it no longer applies. Issue 09 of the Sporting Regulations still shows it on page 8, as Art. B1.5.11, with a line through it. Its number now belongs to “Normal & Low Grip Condition(s)”.",
+    refusal_reason: "deleted_rule",
+    timings_ms: { retrieval: 40.1, generation: 1190.2 },
+    deleted: {
+      article_id: "B1.5.11",
+      title: "Rain Hazard",
+      text: "If the Official Weather Service predicts that the probability of precipitation is greater than 40% at some point during the Sprint or the Race at a Competition, or at the sole discretion of the Race Director, a “Rain Hazard” may be declared.",
+      document: "sporting",
+      issue: "Issue 09",
+      page: 8,
+      pdf_url: "https://www.fia.com/system/files/documents/fia_2026_f1_regulations_-_section_b_sporting_-_iss_09_-_2026-10-01.pdf",
+      number_now: "Normal & Low Grip Condition(s)",
+    },
+  };
+}
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -286,6 +306,8 @@ async function askStream(req, res) {
     await send("error", { status: 502, detail: "Answer generation failed" }, 0);
   } else if (/monaco/i.test(question)) {
     await send("answer", refusal(question), 0);
+  } else if (/rain hazard/i.test(question)) {
+    await send("answer", deletedRule(question), 0);
   } else if (/softs/i.test(question)) {
     await send("answer", tableAnswer(question), 0);
   } else {

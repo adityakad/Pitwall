@@ -99,6 +99,10 @@ class Settings(BaseSettings):
         return self.processed_dir / "chunks.jsonl"
 
     @property
+    def deleted_path(self) -> Path:
+        return self.processed_dir / "deleted.json"
+
+    @property
     def sources_path(self) -> Path:
         return self.data_dir / "sources.json"
 

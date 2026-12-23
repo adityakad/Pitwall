@@ -7,6 +7,7 @@ import pytest
 
 from pitwall.ingest.changes import mark_changes
 from pitwall.ingest.chunker import chunk_pages, strip_page_header
+from pitwall.ingest.deleted import asked_about, deleted_rules
 from pitwall.ingest.download import download_sources
 from pitwall.ingest.models import Page
 from pitwall.ingest.pdf import detect_document, read_pages
@@ -14,6 +15,7 @@ from pitwall.library import entry_id
 from pitwall.prepared import load_saved, quotes_hold
 
 RAW = Path(__file__).resolve().parents[1] / "data" / "raw"
+QUESTIONS = RAW.parents[1] / "evals" / "questions.jsonl"
 SOURCES = json.loads((RAW.parent / "sources.json").read_text())["documents"]
 
 COVER = """SECTION B: SPORTING REGULATIONS
@@ -123,6 +125,22 @@ def test_struck_out_rules_are_gone(parsed):
     chunks = parsed["sporting"][1]
     assert not any("Rain Hazard" in c.text or c.title == "Rain Hazard" for c in chunks)
     assert not any("~" in c.chunk_id for c in chunks if c.article_id.startswith("B1.5"))
+
+
+@needs_pdfs
+def test_the_one_whole_rule_crossed_out_is_known(parsed):
+    """Most crossed-out text is a word or a clause. Two articles are cut for 2027 and 2028 only."""
+    found = []
+    for key, path in PDFS.items():
+        pages, chunks = parsed[key]
+        found += deleted_rules(pages, detect_document(pages, path.name), chunks)
+    assert [(r.article_id, r.title, r.page) for r in found] == [("B1.5.11", "Rain Hazard", 8)]
+    assert found[0].text.startswith("If the Official Weather Service predicts that")
+    assert found[0].text.endswith("a “Rain Hazard” may be declared.")
+    assert found[0].number_now == "Normal & Low Grip Condition(s)"
+    questions = [json.loads(line) for line in QUESTIONS.read_text().splitlines()]
+    named = [q["id"] for q in questions if asked_about(q["question"], found)]
+    assert named == ["e029"]  # and no other question in the evals
 
 
 @needs_pdfs

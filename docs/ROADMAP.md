@@ -100,6 +100,8 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - Each shared answer has its own preview image: the question, and the map of the rules with the cited articles lit up. When the API is asleep, a general one comes after four seconds.
 - The README opens with a 15-second film, recorded by a script (`make web-demo`), and the code has a licence (MIT).
 
+- **Deleted rules are named.** A person reviewed the 35 everyday questions and didn't accept "not covered" for "What is a Rain Hazard?": the rule is still in the PDF, crossed out. PitWall now says it was deleted and shows it with the line through it. Its text still never reaches the search or the model.
+
 **Caught on the way:** the first version of the preview images sent any letter our fonts lack to an outside service, and failed without it. They now draw only what is in the repository.
 
 **Done when:** someone can judge the engineering without opening the code.

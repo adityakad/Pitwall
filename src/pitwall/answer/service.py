@@ -16,7 +16,8 @@ from pitwall.answer.generator import Generation, Generator
 from pitwall.answer.models import AskResponse, Citation, ReadPassage, Turn, Usage
 from pitwall.answer.prompt import SYSTEM, build_prompt
 from pitwall.answer.verify import list_quote, quote_in_text, repair_quote, table_row
-from pitwall.ingest.models import Chunk
+from pitwall.ingest.deleted import asked_about, load_deleted
+from pitwall.ingest.models import Chunk, DeletedRule
 from pitwall.library import entry_id, family
 from pitwall.pricing import estimate_cost
 from pitwall.retrieval.base import RetrievedChunk, Retriever, summarize
@@ -48,12 +49,14 @@ class Answerer:
         prices: Mapping[str, tuple[float, float]] | None = None,
         condenser: Condenser | None = None,
         context: Context | None = None,
+        deleted: Sequence[DeletedRule] = (),
     ) -> None:
         """`min_score`: refuse without calling the LLM if the best retrieval score is lower.
         Only meaningful for setups whose scores are comparable across queries (rerank).
         `prices`: per-1M-token overrides for the cost estimate (see pitwall.pricing).
         `condenser`: rewrites follow-ups into standalone questions (else a simple fallback).
-        `context`: adds neighbouring articles and other years' versions to what was found."""
+        `context`: adds neighbouring articles and other years' versions to what was found.
+        `deleted`: rules the FIA has crossed out, to say so when someone asks about one."""
         self.retriever = retriever
         self.generator = generator
         self.k = k
@@ -62,6 +65,7 @@ class Answerer:
         self.prices = prices
         self.condenser = condenser
         self.context = context or Context()
+        self.deleted = deleted
 
     def passages(self, hits: list[RetrievedChunk]) -> list[RetrievedChunk]:
         """What the model reads: the best k hits, their neighbours and other years' versions."""
@@ -166,8 +170,17 @@ class Answerer:
     def answer(
         self, question: str, hits: list[RetrievedChunk], on_event: Events | None = None
     ) -> AskResponse:
-        """Answer from already-retrieved hits (lets evals score retrieval and answer together)."""
-        emit = on_event or _ignore
+        """Answer from already-retrieved hits (lets evals score retrieval and answer together).
+        The model never sees crossed-out text. If it finds no answer and the question names a
+        deleted rule, that is the reason, and more use than "the rules don't cover this"."""
+        response = self._answer(question, hits, on_event or _ignore)
+        response.deleted = asked_about(question, self.deleted)
+        if response.refused and response.deleted:
+            response.answer = say_deleted(response.deleted)
+            response.refusal_reason = "deleted_rule"
+        return response
+
+    def _answer(self, question: str, hits: list[RetrievedChunk], emit: Events) -> AskResponse:
         hits = self.passages(hits)
         base = {"question": question, "retrieval_setup": self.retriever.name}
         if not hits or (self.min_score is not None and hits[0].score < self.min_score):
@@ -279,6 +292,15 @@ def total_cost(response: AskResponse) -> float | None:
     return round(response.usage.cost_usd + extra, 8)
 
 
+def say_deleted(rule: DeletedRule) -> str:
+    number = f" Its number now belongs to “{rule.number_now}”." if rule.number_now else ""
+    return (
+        f"The FIA has deleted the “{rule.title}” rule, so it no longer applies. {rule.issue} of "
+        f"the {rule.document.capitalize()} Regulations still shows it on page {rule.page}, as "
+        f"Art. {rule.article_id}, with a line through it.{number}"
+    )
+
+
 def passage_summary(hit: RetrievedChunk) -> dict:
     """What the client can show while the answer is generated: which articles were found."""
     c = hit.chunk
@@ -372,4 +394,5 @@ def make_answerer(
         prices=settings.model_prices,
         condenser=condenser,
         context=context,
+        deleted=load_deleted(settings.deleted_path),
     )

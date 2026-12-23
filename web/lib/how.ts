@@ -36,6 +36,9 @@ export interface Step {
 
 /** The steps the answer went through, in order, with the time each took. */
 export function steps(response: AskResponse): Step[] {
+  const { refusal_reason: reason, timings_ms: times } = response;
+  // a model that says the rules don't answer the question gives nothing to check
+  const unchecked = reason === "not_supported" || (reason === "deleted_rule" && !("verify" in times));
   const names: [Step["key"], string][] = [
     ["condense", "Follow-up reworded"],
     ["retrieval", "Rules searched"],
@@ -48,10 +51,9 @@ export function steps(response: AskResponse): Step[] {
         key === "retrieval" ||
         (key === "condense" && !!response.standalone_question) ||
         (key === "generation" && !!response.usage) ||
-        // a model that says the rules don't answer the question gives nothing to check
-        (key === "verify" && !!response.usage && response.refusal_reason !== "not_supported"),
+        (key === "verify" && !!response.usage && !unchecked),
     )
-    .map(([key, name]) => ({ key, name, ms: response.timings_ms[key] ?? null }));
+    .map(([key, name]) => ({ key, name, ms: times[key] ?? null }));
 }
 
 const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;

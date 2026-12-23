@@ -47,6 +47,7 @@ export function HowAnswered({
                   <> That would cost {formatCost(response.usage.cost_usd)} at list price; PitWall runs on the free tier.</>
                 )}
                 {response.refusal_reason === "not_supported" && " It said they don't answer the question, so there is no answer."}
+                {response.refusal_reason === "deleted_rule" && " They don't answer the question. It names a rule the FIA has crossed out, which is never searched or shown to the model, so PitWall says that it was deleted."}
               </p>
             )}
             {step.key === "verify" && <p>{checkResult(response)}</p>}

@@ -10,6 +10,7 @@ import {
   segments,
 } from "@/lib/answerText";
 import type { AskResponse } from "@/lib/types";
+import { DeletedRuleCard } from "./DeletedRuleCard";
 import { CitationCard } from "./CitationCard";
 import { HowAnswered } from "./HowAnswered";
 import { ShareButton } from "./ShareButton";
@@ -99,6 +100,7 @@ export function AnswerView({
           ))}
         </ul>
       )}
+      {response.deleted && <DeletedRuleCard rule={response.deleted} />}
       {(meta.length > 0 || response.share) && (
         <div className="meta">
           {response.share && (

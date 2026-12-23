@@ -12,6 +12,7 @@ from pitwall.answer.verify import (
     repair_quote,
     table_row,
 )
+from pitwall.ingest.models import DeletedRule
 from pitwall.retrieval.base import RetrievedChunk
 
 BY_ID = {c.chunk_id: c for c in CORPUS}
@@ -238,6 +239,56 @@ def test_refuses_when_model_says_unsupported():
     assert resp.refusal_reason == "not_supported"
     assert resp.answer == "The regulations don't cover this."
     assert resp.usage is not None
+
+
+RAIN = DeletedRule(
+    article_id="B1.5.11",
+    title="Rain Hazard",
+    text="A “Rain Hazard” may be declared.",
+    document="sporting",
+    issue="Issue 09",
+    page=8,
+    number_now="Low Grip",
+)
+
+
+def ask_about_rain(answer: LLMAnswer, question="What is a Rain Hazard?", rule=RAIN):
+    gen = ScriptedGenerator(answer)
+    resp = Answerer(StubRetriever(["sporting:B1.7.1"]), gen, deleted=[rule]).ask(question)
+    assert not any("may be declared" in p for p in gen.prompts)  # the model never reads it
+    return resp
+
+
+@pytest.mark.parametrize(
+    "unanswered", [llm(supported=False, answer="Not covered."), llm(citations=[(1, "made up")])]
+)
+def test_says_a_rule_was_deleted_instead_of_not_covered(unanswered):
+    resp = ask_about_rain(unanswered)
+    assert (resp.refused, resp.refusal_reason, resp.deleted) == (True, "deleted_rule", RAIN)
+    assert resp.answer == (
+        "The FIA has deleted the “Rain Hazard” rule, so it no longer applies. Issue 09 of the "
+        "Sporting Regulations still shows it on page 8, as Art. B1.5.11, with a line through it. "
+        "Its number now belongs to “Low Grip”."
+    )
+    assert resp.citations == []  # a deleted rule is never a source
+
+    alone = ask_about_rain(unanswered, rule=RAIN.model_copy(update={"number_now": None}))
+    assert alone.answer.endswith("with a line through it.")
+
+
+def test_an_answer_the_rules_do_support_stands_beside_the_deleted_rule():
+    resp = ask_about_rain(llm(citations=[(1, DRIVERS_QUOTE)]), "How many drivers in a rain hazard?")
+    assert not resp.refused and resp.citations
+    assert resp.answer == "Four drivers (Art. B1.7.1)." and resp.deleted == RAIN
+
+
+def test_other_refusals_are_unchanged():
+    resp = ask_about_rain(llm(supported=False, answer="Not covered."), "Who won Monaco 2023?")
+    assert (resp.refusal_reason, resp.answer, resp.deleted) == (
+        "not_supported",
+        "Not covered.",
+        None,
+    )
 
 
 def test_low_retrieval_score_refuses_without_calling_llm():

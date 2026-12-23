@@ -89,6 +89,7 @@ export const REFUSAL_LABELS: Record<string, string> = {
   no_relevant_text: "Nothing relevant found in the regulations",
   not_supported: "The regulations found don't answer this",
   unverified_citations: "No quote could be verified against the regulations",
+  deleted_rule: "No longer a rule",
 };
 
 export function formatCost(usd: number | null | undefined): string | null {

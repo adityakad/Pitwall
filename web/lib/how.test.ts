@@ -14,6 +14,9 @@ it("lists only the steps an answer went through", () => {
   expect(names(answer({ standalone_question: "In 2027?" }))[0]).toBe("condense");
   expect(names(answer({ refused: true, refusal_reason: "not_supported", citations: [] }))).toEqual(["retrieval", "generation"]);
   expect(names(answer({ refused: true, refusal_reason: "no_relevant_text", usage: null, citations: [] }))).toEqual(["retrieval"]);
+  const deleted = answer({ refused: true, refusal_reason: "deleted_rule", citations: [] });
+  expect(names({ ...deleted, timings_ms: { generation: 900 } })).toEqual(["retrieval", "generation"]);
+  expect(names(deleted)).toContain("verify"); // the model did answer, but no quote held
   expect(steps(answer()).at(-1)!.ms).toBe(0.5);
 });
 

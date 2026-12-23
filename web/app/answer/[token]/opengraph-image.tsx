@@ -42,9 +42,11 @@ export default async function Image({ params }: { params: Promise<{ token: strin
       <div style={{ position: "absolute", left: 64, bottom: 48, width: 610, display: "flex", fontSize: 27, lineHeight: 1.35, color: INK.muted }}>
         {!shared
           ? "PitWall quotes the exact article, word for word."
-          : shared.refused
-            ? "The rules don't say, and PitWall doesn't guess."
-            : "Answered from the 2026 F1 regulations, with the rule quoted word for word."}
+          : shared.refusal_reason === "deleted_rule"
+            ? "The FIA has crossed this rule out: it no longer applies."
+            : shared.refused
+              ? "The rules don't say, and PitWall doesn't guess."
+              : "Answered from the 2026 F1 regulations, with the rule quoted word for word."}
       </div>
     </>,
     // without the answer it is a stand-in: the next one to ask may get the real picture

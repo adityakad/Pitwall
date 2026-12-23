@@ -154,6 +154,14 @@ def _looks_like_title(rest: str | None) -> bool:
     )
 
 
+def article_heading(line: str) -> tuple[str, str] | None:
+    """'B1.7.4 Changes Of Driver' -> the number and the title. None for any other line."""
+    match = _ID_LINE.match(_clean(line))
+    if match is None or not _looks_like_title(match["rest"]):
+        return None
+    return match["id"], match["rest"]
+
+
 def looks_like_article_start(rest: str | None) -> bool:
     """Does the text after an id read like the start of an article?
 

@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from pitwall.ingest.models import DeletedRule
+
 
 class Turn(BaseModel):
     """One earlier message in a conversation, as the client shows it."""
@@ -87,7 +89,11 @@ class AskResponse(BaseModel):
     refused: bool
     refusal_reason: str | None = Field(
         default=None,
-        description="no_relevant_text | not_supported | unverified_citations",
+        description="no_relevant_text | not_supported | unverified_citations | deleted_rule",
+    )
+    deleted: DeletedRule | None = Field(
+        default=None,
+        description="Set when the question names a rule the FIA has crossed out in the PDF.",
     )
     citations: list[Citation] = Field(default_factory=list)
     cited_article_ids: list[str] = Field(default_factory=list)
