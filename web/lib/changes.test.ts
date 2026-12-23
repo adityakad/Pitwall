@@ -29,7 +29,7 @@ it("reads the filter from the address, and writes it back", () => {
   expect(round({ in: "sporting" })).toBe("/regulations/changes?in=sporting");
   // a part of the car is always in the technical rules
   expect(round({ in: "sporting", part: "front-wing", season: "2027" })).toBe("/regulations/changes?part=front-wing");
-  expect(round({ season: "2031", in: "financial", part: "steering" })).toBe("/regulations/changes");
+  expect(round({ season: "2031", in: "football", part: "steering" })).toBe("/regulations/changes");
 });
 
 describe("changes", () => {

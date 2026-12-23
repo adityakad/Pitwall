@@ -9,7 +9,6 @@ import {
   type Entry,
   type Printed,
   type Season,
-  documentShortName,
   entryHref,
   entryIdFrom,
   entryLabel,
@@ -19,6 +18,7 @@ import {
   shownSeason,
 } from "@/lib/regulations";
 import { closestRules, placeOf } from "@/lib/related";
+import { sectionName } from "@/lib/sections";
 
 export const dynamic = "force-dynamic";
 
@@ -59,7 +59,7 @@ export default async function EntryPage({ params, searchParams }: Props) {
     : `Art. ${entry.article_id}`;
   const pages = entry.page === entry.page_end ? `page ${entry.page}` : `pages ${entry.page}–${entry.page_end}`;
   const later = season && season.kind !== "current" ? season : undefined;
-  const ask = `Explain ${isAppendix ? entry.title ?? entry.article_id : `Art. ${entry.article_id}`}${later ? ` (from ${later.year})` : ""} of the ${documentShortName(entry.document)} Regulations.`;
+  const ask = `Explain ${isAppendix ? entry.title ?? entry.article_id : `Art. ${entry.article_id}`}${later ? ` (from ${later.year})` : ""} of the ${sectionName(entry.document)}.`;
   const place = placeOf(entry.id);
   const closest = closestRules(entry.id);
 
@@ -67,7 +67,7 @@ export default async function EntryPage({ params, searchParams }: Props) {
     <article className="entry">
       <nav className="breadcrumbs" aria-label="Breadcrumb">
         <Link href="/regulations">Regulations</Link>
-        <Link href={`/regulations/${entry.document}`}>{documentShortName(entry.document)}</Link>
+        <Link href={`/regulations/${entry.document}`}>{sectionName(entry.document)}</Link>
         {entry.heading_path.map((h) => (
           <span key={h}>{h}</span>
         ))}

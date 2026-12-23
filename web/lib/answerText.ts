@@ -1,6 +1,7 @@
 // Find article references in an answer ("(Art. B5.2.2)", "(Art. B5.2.2, 2027 version)") so they
 // can link to their citation cards.
 
+import { sectionName } from "./sections";
 import type { Citation } from "./types";
 
 export type Segment =
@@ -10,7 +11,7 @@ export type Segment =
 // The model sometimes adds the clause: "Art. B1.6.2.b.i" and "Art. B8.2.2 f." link to the whole
 // article. A year names which version is meant: "2027 version", "from 2027", "in 2027".
 const REFERENCE =
-  /\bArt(?:icle)?s?\.?\s+((?:Appendix\s+)?[BC]\d+(?:\.\d+)*)(?:\.?[a-z]\b\.?|\.[a-z]{1,4}\b|\s[a-z]\b\.?(?=[,;)]))*(?:,\s*(?:from\s+|in\s+)?(\d{4})(?:\s+version)?)?/g;
+  /\bArt(?:icle)?s?\.?\s+((?:Appendix\s+)?[A-F]\d+(?:\.\d+)*)(?:\.?[a-z]\b\.?|\.[a-z]{1,4}\b|\s[a-z]\b\.?(?=[,;)]))*(?:,\s*(?:from\s+|in\s+)?(\d{4})(?:\s+version)?)?/g;
 
 export function segments(answer: string): Segment[] {
   const out: Segment[] = [];
@@ -79,16 +80,10 @@ export function pagesLabel(quotes: { page: number }[]): string {
   return `pages ${pages.slice(0, -1).join(", ")} and ${pages.at(-1)}`;
 }
 
-export function documentLabel(document: string): string {
-  if (document === "sporting") return "Sporting Regulations";
-  if (document === "technical") return "Technical Regulations";
-  return document;
-}
-
 /** "2027 Technical Regulations": the rulebook a quote is printed in. */
 export function rulebookLabel({ document, document_title }: Pick<Citation, "document" | "document_title">): string {
   const season = /^20\d\d\b/.exec(document_title)?.[0];
-  return [season, documentLabel(document)].filter(Boolean).join(" ");
+  return [season, sectionName(document)].filter(Boolean).join(" ");
 }
 
 export const REFUSAL_LABELS: Record<string, string> = {

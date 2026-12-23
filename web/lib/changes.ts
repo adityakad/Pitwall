@@ -1,11 +1,12 @@
 // The page of changes: which of them to show, and under which chapter.
 
-import { type ChangedEntry, documentShortName } from "./regulations";
+import type { ChangedEntry } from "./regulations";
 import { PARTS, type PartKey, partFor } from "./scene/parts";
+import { type SectionKey, sectionName, sectionOf } from "./sections";
 
 export interface Filter {
   season: number;
-  document?: "sporting" | "technical";
+  document?: SectionKey;
   part?: PartKey;
 }
 
@@ -21,7 +22,7 @@ export function filterFrom(query: Query, seasons: number[]): Filter {
   const season = seasons.find((year) => String(year) === query.season) ?? seasons[0];
   const part = PARTS.find((p) => p.key === query.part)?.key;
   if (part) return { season, part };
-  const document = query.in === "sporting" || query.in === "technical" ? query.in : undefined;
+  const document = sectionOf(String(query.in))?.key;
   return { season, document };
 }
 
@@ -93,5 +94,5 @@ export function tally(changes: ChangedEntry[]): string {
 /** What the list below is about: "the front wing", "the Sporting Regulations". */
 export function scopeOf({ document, part }: Filter): string | null {
   if (part) return PARTS.find((p) => p.key === part)!.label;
-  return document ? `${documentShortName(document)} Regulations` : null;
+  return document ? sectionName(document) : null;
 }

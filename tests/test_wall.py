@@ -1,6 +1,7 @@
 """The whole rulebook at a glance: every rule by section and chapter, and what becomes of it."""
 
 import json
+from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -8,8 +9,8 @@ import pytest
 from fakes import make_chunk
 from pitwall.atlas import source_hashes
 from pitwall.config import Settings
-from pitwall.ingest.changes import mark_changes
-from pitwall.ingest.editions import Edition, Printed
+from pitwall.ingest.editions import combine
+from pitwall.ingest.models import Chunk
 from pitwall.library import Library
 from pitwall.wall import WALL_PATH, build, chapter_key, label
 
@@ -28,38 +29,44 @@ def test_a_clause_is_named_by_its_own_words_if_the_title_is_its_sections():
     assert label(entry, "B8.2 Something else") == "Limits"
 
 
-def test_every_rule_is_there_once_with_what_becomes_of_it():
+def _rulebook(season: int, *texts: str) -> list[Chunk]:
     path = ["ARTICLE B8: LIMITS", "B8.2 Units"]
-    now = [
-        make_chunk("B8.2.1", "B8.2.1 Stays.", heading_path=path),
-        make_chunk("B8.2.2", "B8.2.2 Is reworded.", heading_path=path),
-        make_chunk("B8.2.3", "B8.2.3 Goes.", heading_path=path),
-        make_chunk("B8.2.4", "B8.2.4 Gets another number.", heading_path=path),
-    ]
-    then = [
-        make_chunk("B8.2.2", "B8.2.2 Was reworded.", heading_path=path, applies_from=2027),
-        make_chunk("B8.2.5", "B8.2.5 Is new.", heading_path=path, applies_from=2027),
-    ]
-    then[0] = then[0].model_copy(update={"chunk_id": "sporting:B8.2.2@2027"})
-    then[1] = then[1].model_copy(update={"chunk_id": "sporting:B8.2.5@2027"})
-    ids = ["sporting:B8.2.1", "sporting:B8.2.2@2027", "sporting:B8.2.4", "sporting:B8.2.5@2027"]
-    edition = Edition(
-        document="sporting",
-        season=2027,
-        title="2027 F1 Regulations - Section B [Sporting]",
-        issue="Issue 01",
-        entries=[Printed(entry_id=i, page=1) for i in ids],
+    title = f"{season} F1 Regulations - Section B [Sporting]"
+    chunks = [make_chunk(text.split()[0], text, heading_path=path) for text in texts]
+    return [chunk.model_copy(update={"document_title": title}) for chunk in chunks]
+
+
+def test_every_rule_is_there_once_with_what_becomes_of_it():
+    stays = "Each driver may use no more than three engines in a season."
+    goes = "Seals must be painted green by the team before the first race."
+    moves = "Spare gearboxes are kept in a locked room next to the garage at every circuit."
+    now = _rulebook(
+        2026,
+        f"B8.2.1 {stays}",
+        "B8.2.2 A battery may be charged for thirty minutes on the grid.",
+        f"B8.2.3 {goes}",
+        f"B8.2.4 {moves}",
+        "B8.2.5 tbc",
     )
-    library = Library(mark_changes([*now, *then]), editions=[edition])
-    [section] = build(library, {})["sections"]
+    then = _rulebook(
+        2027,
+        f"B8.2.1 {stays}",
+        "B8.2.2 A battery may be charged for forty minutes on the grid.",
+        f"B8.2.3 {moves}",
+        "B8.2.4 Fans that cool the brakes have to be switched off when the signal is given.",
+    )
+    chunks, editions = combine([now, then])
+    [section] = build(Library(chunks, editions=editions), {})["sections"]
     assert (section["letter"], [b["season"] for b in section["books"]]) == ("B", [2026, 2027])
     [chapter] = section["chapters"]
     assert chapter["id"] == "B8"
-    rules = {rule[1]: rule for rule in chapter["rules"]}
-    assert list(rules) == ["Stays.", "Was reworded.", "Goes.", "Gets another number.", "Is new."]
-    assert rules["Stays."] == ["sporting:B8.2.1", "Stays."]
-    assert rules["Was reworded."][2:] == ["amended", "sporting:B8.2.2@2027"]
-    assert rules["Is new."] == ["", "Is new.", "new", "sporting:B8.2.5@2027"]
+    assert [[now, *fate] for now, _, *fate in chapter["rules"]] == [
+        ["sporting:B8.2.1"],
+        ["sporting:B8.2.2", "amended", "sporting:B8.2.2@2027"],
+        ["sporting:B8.2.3", "removed"],
+        ["sporting:B8.2.4", "moved", "sporting:B8.2.3@2027"],
+        ["", "new", "sporting:B8.2.4@2027"],
+    ]  # and not the "tbc", which says nothing
 
 
 def test_the_committed_file_matches_the_pinned_documents():
@@ -73,5 +80,20 @@ def test_the_committed_file_has_every_rule_and_change():
     if not (ROOT / settings.chunks_path).exists():
         pytest.skip("chunks.jsonl not built")
     library = Library.load(ROOT / settings.chunks_path, ROOT / settings.sources_path)
-    sources = source_hashes(ROOT / "data/sources.json")
-    assert build(library, sources) == json.loads((ROOT / WALL_PATH).read_text()), "run `make atlas`"
+    wall = json.loads((ROOT / WALL_PATH).read_text())
+    assert build(library, source_hashes(ROOT / "data/sources.json")) == wall, "run `make atlas`"
+    missing = []
+    for section in wall["sections"]:
+        rules = [rule for chapter in section["chapters"] for rule in chapter["rules"]]
+        for at, book in enumerate(section["books"]):
+            shown = [rule[3] if at and len(rule) > 3 else rule[0] for rule in rules]
+            assert max(Counter(filter(None, shown)).values()) == 1
+            contents = library.contents(section["key"], book["season"])
+            entries = [e for c in contents.chapters for s in c.sections for e in s.entries]
+            missing += [e.id for e in entries if e.id not in shown]
+    # what the PDFs hold a place for, without saying anything
+    assert missing == [
+        "general:Appendix A1:reserve-drivers",
+        "technical:Appendix C3",
+        "operational:Appendix F2@2027",
+    ]

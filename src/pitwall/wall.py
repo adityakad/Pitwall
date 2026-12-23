@@ -71,8 +71,11 @@ def section_rules(library: Library, document: str, season: int) -> list[dict]:
     for key, families in order.items():
         for family in families:
             now, then = ids[season].get(family, ""), ids[season + 1].get(family, "")
+            kind = kinds.get(family)
+            if not kind and not (now and then):
+                continue  # a placeholder that says nothing, e.g. "tbc": not a rule that is gone
             rule = [now, names[family][1]]
-            if kind := kinds.get(family):
+            if kind:
                 rule += [kind] + ([then] if then and then != now else [])
             chapters[key]["rules"].append(rule)
     # the chapter that lists later years' versions holds no rules of its own
@@ -91,10 +94,7 @@ def build(library: Library, sources: Mapping[str, str]) -> dict:
             {
                 "key": section.key,
                 "letter": letter,
-                "books": [
-                    {"season": b.season, "issue": b.issue, "rules": b.entries, "pdf": b.pdf_url}
-                    for b in books
-                ],
+                "books": [{"season": b.season, "issue": b.issue, "pdf": b.pdf_url} for b in books],
                 "chapters": section_rules(library, section.key, doc.season),
             }
         )

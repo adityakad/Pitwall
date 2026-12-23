@@ -31,12 +31,13 @@ export interface Run {
   rulebook: Scores | null;
   everyday: Scores | null;
   next_season?: Scores | null; // about the 2027 rulebook: not in the runs before it
+  other_sections?: Scores | null; // about sections A, D, E and F: read since phase 8
 }
 
 export interface EvalQuestion {
   id: string;
   question: string;
-  group: "rulebook" | "everyday" | "next_season";
+  group: "rulebook" | "everyday" | "next_season" | "other_sections";
   in_scope: boolean;
   outcome: Outcome;
   expected: string[];
@@ -78,7 +79,7 @@ export const result = (q: EvalQuestion): Result =>
   q.outcome === "failed" ? "out" : q.outcome === "right" || q.outcome === "refused" ? "good" : "bad";
 
 export interface Group {
-  key: "rulebook" | "everyday" | "next_season" | "outside";
+  key: EvalQuestion["group"] | "outside";
   name: string;
   questions: EvalQuestion[];
 }
@@ -90,6 +91,11 @@ export function groups(questions: EvalQuestion[]): Group[] {
     { key: "rulebook", name: "Asked in the rulebook's words", questions: inside.filter((q) => q.group === "rulebook") },
     { key: "everyday", name: "Asked in everyday words", questions: inside.filter((q) => q.group === "everyday") },
     { key: "next_season", name: "About the 2027 rulebook", questions: inside.filter((q) => q.group === "next_season") },
+    {
+      key: "other_sections",
+      name: "About points, money and the factory",
+      questions: inside.filter((q) => q.group === "other_sections"),
+    },
     { key: "outside", name: "Not in the rules, so it should refuse", questions: questions.filter((q) => !q.in_scope) },
   ];
   return all.filter((g) => g.questions.length > 0);

@@ -5,7 +5,7 @@
 import { type PartKey, partFor } from "./scene/parts";
 
 /** Lines in the current atlas, for text shown before it loads (a test keeps it in step). */
-export const RULE_LINES = 14_764;
+export const RULE_LINES = 25_545;
 
 export interface AtlasEntry {
   id: string; // "technical:C3.10.2", as in the API
@@ -19,7 +19,7 @@ export interface AtlasEntry {
 export interface Atlas {
   chapters: { document: string; heading: string }[];
   entries: AtlasEntry[];
-  lines: { sporting: number; technical: number };
+  lines: number;
   parts: Map<PartKey, { rules: number; lines: number; first: string }>; // per part of the car, now
   index: Map<string, number>; // entry id -> position in `entries`
 }
@@ -31,11 +31,11 @@ export interface RawAtlas {
 }
 
 export function parseAtlas(raw: RawAtlas): Atlas {
-  const lines = { sporting: 0, technical: 0 };
+  let lines = 0;
   const parts: Atlas["parts"] = new Map();
   const entries = raw.entries.map(([id, title, chapter, count, x, y, z]): AtlasEntry => {
     const part = partFor(id);
-    lines[id.startsWith("sporting:") ? "sporting" : "technical"] += count;
+    lines += count;
     if (part && !id.includes("@")) {
       const seen = parts.get(part) ?? { rules: 0, lines: 0, first: id };
       parts.set(part, { ...seen, rules: seen.rules + 1, lines: seen.lines + count });
@@ -77,7 +77,8 @@ export interface Region {
 
 /** Chapters whose entries sit close together on the map, so their name says what is there. */
 export function regions(atlas: Atlas, radius = 0.25, share = 0.75): Region[] {
-  return atlas.chapters.flatMap(({ heading }, chapter) => {
+  const found = atlas.chapters.flatMap(({ heading }, chapter) => {
+    if (/: DEFINITIONS/.test(heading)) return []; // says nothing about the place
     const own = atlas.entries.filter((e) => e.chapter === chapter);
     if (own.length < 5) return [];
     const middle = (k: number) => own.map((e) => e.position[k]).sort((a, b) => a - b)[own.length >> 1];
@@ -85,10 +86,20 @@ export function regions(atlas: Atlas, radius = 0.25, share = 0.75): Region[] {
     const near = own.filter((e) => Math.hypot(...e.position.map((v, k) => v - centre[k])) < radius);
     return near.length >= own.length * share ? [{ name: chapterName(heading), centre }] : [];
   });
+  // teams and engine makers have chapters of the same name, often in the same place
+  return found.filter(
+    ({ name, centre }, i) =>
+      !found.slice(0, i).some((r) => r.name === name && Math.hypot(...r.centre.map((v, k) => v - centre[k])) < 2 * radius),
+  );
 }
 
 /** "ARTICLE B4: LAP TIME CLASSIFIED SESSIONS (LTCS)" -> "Lap time classified sessions" */
 export function chapterName(heading: string): string {
-  const name = heading.replace(/^[^:]*:\s*/, "").replace(/\s*\(.*?\)/g, "").toLowerCase();
+  const name = heading
+    .replace(/^[^:]*:\s*/, "")
+    .replace(/\s*\(.*?\)/g, "")
+    .toLowerCase()
+    .replace(/\b(?:fia|f1|pu|it)\b/g, (word) => word.toUpperCase())
+    .replace("formula one world championship", "Formula One World Championship");
   return name.charAt(0).toUpperCase() + name.slice(1);
 }

@@ -7,16 +7,16 @@ import { type ChangedChapter, byChapter, changesHref, countByPart, filterFrom, m
 import {
   type ChangedEntry,
   type Words,
-  documentShortName,
   entryHref,
   getChangedNumbers,
   getChanges,
   getDocuments,
 } from "@/lib/regulations";
 import { PARTS } from "@/lib/scene/parts";
+import { SECTIONS, sectionShort } from "@/lib/sections";
 
 export const metadata: Metadata = {
-  title: "What changes in 2027 and 2028 · PitWall",
+  title: "What changes in 2027 and after · PitWall",
   description: "Every rule that changes in the 2027 F1 regulations, compared with 2026 word by word.",
 };
 export const dynamic = "force-dynamic";
@@ -38,9 +38,8 @@ export default async function ChangesPage({ searchParams }: Props) {
   const chapters = byChapter(shown, !!filter.part);
   const perPart = countByPart(changes, season);
   const most = Math.max(...perPart.values());
-  const rulebooks = documents.flatMap((d) =>
-    (d.later ?? []).filter((r) => r.season === season).map((r) => `${documentShortName(d.key)} ${r.issue}`),
-  );
+  const published = documents.some((d) => d.later?.some((r) => r.season === season));
+  const sections = SECTIONS.filter(({ key }) => all.some((c) => c.entry.document === key));
   const href = (next: Partial<typeof filter>) => changesHref({ season, ...next }, seasons);
 
   return (
@@ -50,18 +49,21 @@ export default async function ChangesPage({ searchParams }: Props) {
       </nav>
       <h1>What changes next</h1>
       <p className="lede">
-        {rulebooks.length > 0
-          ? `The FIA has published the rulebooks for ${season} (${rulebooks.join(", ")}). PitWall compared every article with the one before, word by word.`
+        {published
+          ? `The FIA has published the rulebook for ${season}. PitWall compared every article in all six sections with the one before, word by word.`
           : `The rulebooks already hold some rules for ${season}. PitWall compared them with the season before, word by word.`}
       </p>
 
       <nav className="season-links" aria-label="Season">
-        {seasons.map((year) => (
-          <Link key={year} href={changesHref({ season: year }, seasons)} aria-current={year === season ? "page" : undefined} scroll={false}>
-            <strong>{year}</strong>
-            <span>{matching(changes, { season: year }).length} rules change</span>
-          </Link>
-        ))}
+        {seasons.map((year) => {
+          const { length } = matching(changes, { season: year });
+          return (
+            <Link key={year} href={changesHref({ season: year }, seasons)} aria-current={year === season ? "page" : undefined} scroll={false}>
+              <strong>{year}</strong>
+              <span>{length === 1 ? "1 rule changes" : `${length} rules change`}</span>
+            </Link>
+          );
+        })}
       </nav>
 
       <div className="changes-hero">
@@ -95,14 +97,14 @@ export default async function ChangesPage({ searchParams }: Props) {
             {shown.length} {shown.length === 1 ? "rule" : "rules"}: {tally(shown)}.
           </p>
           <nav className="choice" aria-label="Show">
-            {([undefined, "sporting", "technical"] as const).map((document) => (
+            {[undefined, ...sections.map((s) => s.key)].map((document) => (
               <Link
                 key={document ?? "all"}
                 href={href({ document })}
                 aria-current={!filter.part && filter.document === document ? "true" : undefined}
                 scroll={false}
               >
-                {document ? documentShortName(document) : "All"}
+                {document ? sectionShort(document) : "All"}
               </Link>
             ))}
           </nav>

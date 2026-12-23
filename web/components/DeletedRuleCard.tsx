@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { documentLabel } from "@/lib/answerText";
 import { entryHref } from "@/lib/regulations";
+import { sectionName } from "@/lib/sections";
 import type { DeletedRule } from "@/lib/types";
 
 /** A rule the FIA has crossed out, shown the way the PDF shows it. It is not a citation: nothing
@@ -18,7 +18,7 @@ export function DeletedRuleCard({ rule }: { rule: DeletedRule }) {
       </blockquote>
       <div className="citation-meta">
         <span>
-          {documentLabel(rule.document)}, {rule.issue}, page {rule.page}
+          {sectionName(rule.document)}, {rule.issue}, page {rule.page}
         </span>
         {rule.pdf_url && (
           <a href={`${rule.pdf_url}#page=${rule.page}`} target="_blank" rel="noreferrer">

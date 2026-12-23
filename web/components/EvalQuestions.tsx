@@ -8,6 +8,7 @@ const FILTERS: { key: string; name: string; keep: (q: EvalQuestion) => boolean }
   { key: "wrong", name: "What went wrong", keep: (q) => result(q) !== "good" },
   { key: "everyday", name: "In everyday words", keep: (q) => q.group === "everyday" && q.in_scope },
   { key: "next_season", name: "About 2027", keep: (q) => q.group === "next_season" && q.in_scope },
+  { key: "other_sections", name: "Points, money, factory", keep: (q) => q.group === "other_sections" && q.in_scope },
   { key: "outside", name: "Not in the rules", keep: (q) => !q.in_scope },
   { key: "all", name: "All", keep: () => true },
 ];

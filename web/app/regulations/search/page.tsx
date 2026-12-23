@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { SearchForm } from "@/components/SearchForm";
-import { documentShortName, entryHref, searchRegulations, seasonLabel } from "@/lib/regulations";
+import { entryHref, searchRegulations, seasonLabel } from "@/lib/regulations";
+import { sectionName } from "@/lib/sections";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +45,7 @@ export default async function SearchPage({ searchParams }: Props) {
               </span>
               <span className="snippet">{snippet}</span>
               <span className="result-meta">
-                {documentShortName(entry.document)} Regulations · page {entry.page}
+                {sectionName(entry.document)} · page {entry.page}
               </span>
             </Link>
           </li>

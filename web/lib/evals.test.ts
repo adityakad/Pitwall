@@ -8,10 +8,10 @@ it("puts every question in one group, and counts the same as the last run", () =
   expect([last.date, last.commit]).toEqual([evals.date, evals.commit]);
   // refusals are one group on the page, and counted with the wording in the history
   const outside = tally(all.find((g) => g.key === "outside")!.questions);
-  const kinds = [last.rulebook, last.everyday, last.next_season];
+  const kinds = [last.rulebook, last.everyday, last.next_season, last.other_sections];
   expect(outside[0]).toBe(kinds.reduce((n, scores) => n + (scores?.refused?.[0] ?? 0), 0));
   for (const g of all.filter((g) => g.key !== "outside")) {
-    const scores = last[g.key as "rulebook" | "everyday" | "next_season"]!;
+    const scores = last[g.key as Exclude<typeof g.key, "outside">]!;
     const cited = g.questions.filter((q) => ["right", "doubtful", "incomplete"].includes(q.outcome)).length;
     expect([cited, tally(g.questions)[1]], g.name).toEqual(scores.cited);
     const [complete, checked] = scores.complete!;

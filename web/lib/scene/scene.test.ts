@@ -43,7 +43,7 @@ it("draws every part with finite curves inside the car's outline", () => {
 
 it("makes exactly one point per line of the rulebook", () => {
   const cloud = buildPoints(atlas);
-  expect(cloud.count).toBe(atlas.lines.sporting + atlas.lines.technical);
+  expect(cloud.count).toBe(atlas.lines);
   expect(cloud.data.length).toBe(cloud.count * FLOATS);
   expect(cloud.data.every(Number.isFinite)).toBe(true);
 
@@ -54,7 +54,9 @@ it("makes exactly one point per line of the rulebook", () => {
     perEntry.set(entry, (perEntry.get(entry) ?? 0) + 1);
     if (cloud.data[i * FLOATS + 9] === KIND.ground) ground++;
   }
-  expect(ground).toBe(atlas.lines.sporting);
+  // everything but the technical rules is around the car: on the grid, or on the pit wall
+  const around = atlas.entries.filter((e) => !e.id.startsWith("technical:"));
+  expect(ground).toBe(around.reduce((n, e) => n + e.lines, 0));
   expect(atlas.entries.every((e, i) => (perEntry.get(i) ?? 0) === e.lines)).toBe(true);
   expect(buildPoints(atlas).data).toEqual(cloud.data); // same rulebook, same car
 });
@@ -94,5 +96,5 @@ it("names the map's regions only where a chapter sits together", () => {
 });
 
 it("states the number of rules it draws", () => {
-  expect(RULE_LINES).toBe(atlas.lines.sporting + atlas.lines.technical);
+  expect(RULE_LINES).toBe(atlas.lines);
 });

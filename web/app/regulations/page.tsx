@@ -1,52 +1,122 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { RuleWall } from "@/components/RuleWall";
 import { SearchForm } from "@/components/SearchForm";
-import { documentShortName, getDocuments } from "@/lib/regulations";
+import { chapterName } from "@/lib/atlas";
+import { type RawChapter, type RawRulebook, chapterHref, countStates, stateOf } from "@/lib/rulebook";
+import { sectionOf, sectionShort } from "@/lib/sections";
+import data from "@/public/rulebook.json";
 
-export const metadata: Metadata = { title: "Regulations · PitWall" };
-// Rendered per request (the API may be unreachable at build time); the data itself is cached.
-export const dynamic = "force-dynamic";
+const { sections } = data as unknown as RawRulebook;
+const chapters = sections.flatMap((s) => s.chapters);
+const counts = countStates(chapters);
+const total = Object.values(counts).reduce((a, b) => a + b);
+const [now, next] = sections[0].books.map((b) => b.season);
 
-export default async function RegulationsHome() {
-  const documents = await getDocuments();
-  const seasons = [...new Set(documents.flatMap((d) => [d, ...(d.later ?? [])].map((r) => r.season ?? 2026)))].sort();
+export const metadata: Metadata = {
+  title: "Regulations · PitWall",
+  description: `All six sections of the FIA Formula 1 Regulations at a glance: ${total.toLocaleString("en")} rules, and what ${next} changes.`,
+};
+
+export default function RegulationsHome() {
   return (
     <>
-      <h1>F1 Regulations</h1>
+      <h1>The whole rulebook</h1>
       <p className="lede">
-        The full text PitWall answers from, one page per article, for {seasons.join(" and ")}. Search
-        by topic or jump to an article number.
+        Six sections, {total.toLocaleString("en")} rules, one block for each.{" "}
+        <span className="with-mouse">Point at a block to see which rule it is.</span> Pick a chapter to read it.
       </p>
       <SearchForm />
+      <nav className="section-nav" aria-label="Sections">
+        {sections.map(({ key, letter, chapters: own }) => {
+          const { same, ...changes } = countStates(own);
+          const changed = Object.values(changes).reduce((a, b) => a + b);
+          return (
+            <a key={key} href={`#section-${letter}`}>
+              <strong>{letter}</strong> <span>{sectionShort(key)}</span>
+              <small>
+                {(same + changed).toLocaleString("en")} rules, {changed || "none"} {changed === 1 ? "changes" : "change"}
+              </small>
+            </a>
+          );
+        })}
+      </nav>
+      <RuleWall next={next} counts={counts}>
+        {sections.map((section) => (
+          <Section key={section.key} section={section} />
+        ))}
+      </RuleWall>
       <Link href="/regulations/changes" className="changes-link">
-        <strong>What changes in 2027 and 2028</strong>
+        <strong>See what changes in {next}</strong>
         <span>Every rule compared with the season before, word by word</span>
       </Link>
-      <ul className="documents">
-        {documents.map((doc) => (
-          <li key={doc.key} className="document-card">
-            <h2>{documentShortName(doc.key)} Regulations</h2>
-            <ul>
-              {[doc, ...(doc.later ?? [])].map((book, i) => (
-                <li key={book.issue + book.title} className={i ? "later" : undefined}>
-                  <Link href={`/regulations/${doc.key}${i ? `?season=${book.season}` : ""}`}>
-                    <strong>{book.season ?? book.title.slice(0, 4)}</strong>
-                    <span>
-                      {book.issue}
-                      <small>{book.entries.toLocaleString("en")} articles and definitions</small>
-                    </span>
-                  </Link>
-                  {book.pdf_url && (
-                    <a className="pdf-link" href={book.pdf_url} target="_blank" rel="noreferrer">
-                      Official PDF ↗
-                    </a>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </li>
+    </>
+  );
+}
+
+function Section({ section: { key, letter, books, chapters: own } }: { section: RawRulebook["sections"][number] }) {
+  const { name, about } = sectionOf(key)!;
+  return (
+    <section className="wall-section" aria-labelledby={`section-${letter}`}>
+      <header>
+        <span className="wall-letter" aria-hidden>
+          {letter}
+        </span>
+        <div>
+          <h2 id={`section-${letter}`}>
+            <Link href={`/regulations/${key}`}>
+              <span className="visually-hidden">Section {letter}: </span>
+              {name}
+            </Link>
+          </h2>
+          <p>{about}</p>
+          <ul className="wall-books">
+            {books.map(({ season, issue, pdf }) => (
+              <li key={season}>
+                <Link href={`/regulations/${key}${season === now ? "" : `?season=${season}`}`}>
+                  <strong>{season}</strong> {issue}
+                </Link>
+                {pdf && (
+                  <a href={pdf} target="_blank" rel="noreferrer" aria-label={`Official PDF of the ${name}, ${season}`}>
+                    PDF ↗
+                  </a>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      </header>
+      <ul className="wall-chapters">
+        {own.map((chapter) => (
+          <Chapter key={chapter.id} document={key} chapter={chapter} />
         ))}
       </ul>
-    </>
+    </section>
+  );
+}
+
+/** Blocks fill a few rows, more of them the longer the chapter, so that small ones stay readable. */
+const columns = (rules: number) => Math.ceil(rules / (rules <= 12 ? 1 : rules <= 40 ? 2 : rules <= 90 ? 3 : 4));
+
+function Chapter({ document, chapter }: { document: string; chapter: RawChapter }) {
+  const { id, heading, rules } = chapter;
+  const { same, ...changes } = countStates([chapter]);
+  const changed = Object.values(changes).reduce((a, b) => a + b);
+  // plain markup: a few thousand elements would cost far more as components
+  const blocks = rules.map((rule) => (stateOf(rule) === "same" ? "<i></i>" : `<i class="${stateOf(rule)}"></i>`)).join("");
+  const at = chapters.indexOf(chapter);
+  return (
+    <li style={{ "--columns": columns(rules.length), "--at": at } as React.CSSProperties}>
+      <Link href={chapterHref(document, chapter, [now, next])} data-chapter={`${document}:${id}`} prefetch={false}>
+        <span className="cells" aria-hidden dangerouslySetInnerHTML={{ __html: blocks }} />
+        <span className="wall-label">
+          <span className="article-id">{id}</span> {chapterName(heading)}
+          <span className="visually-hidden">
+            : {rules.length} {rules.length === 1 ? "rule" : "rules"}
+            {changed > 0 && `, ${changed} of them different in ${next}`}
+          </span>
+        </span>
+      </Link>
+    </li>
   );
 }

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { EvalQuestions } from "@/components/EvalQuestions";
 import { PageHeader } from "@/components/PageHeader";
 import { formatDay } from "@/lib/answerText";
-import { type Count, type Run, bests, evals, percent, tally } from "@/lib/evals";
+import { type Count, type EvalQuestion, type Run, bests, evals, percent, tally } from "@/lib/evals";
 import { REPOSITORY } from "@/lib/site";
 
 const [right, counted] = tally(evals.questions);
@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default function EvalsPage() {
   const last = evals.runs.at(-1)!;
-  const invented = (last.rulebook?.false_changes ?? 0) + (last.everyday?.false_changes ?? 0) + (last.next_season?.false_changes ?? 0);
+  const invented = WORDINGS.reduce((n, { key }) => n + (last[key]?.false_changes ?? 0), 0);
   return (
     <div className="page">
       <PageHeader />
@@ -53,10 +53,11 @@ const COLUMNS: { key: "found" | "cited" | "faithful" | "complete"; name: string 
   { key: "faithful", name: "Fully backed" },
   { key: "complete", name: "Nothing left out" },
 ];
-const WORDINGS: { key: "rulebook" | "everyday" | "next_season"; name: string }[] = [
+const WORDINGS: { key: EvalQuestion["group"]; name: string }[] = [
   { key: "rulebook", name: "Rulebook's words" },
   { key: "everyday", name: "Everyday words" },
   { key: "next_season", name: "About 2027" },
+  { key: "other_sections", name: "Points, money, factory" },
 ];
 
 function Runs({ runs }: { runs: Run[] }) {

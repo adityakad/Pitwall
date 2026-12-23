@@ -1,8 +1,43 @@
+import { readFileSync } from "node:fs";
+import type { RawRulebook } from "../lib/rulebook";
 import { ask, expect, test } from "./fixtures";
 
-test("browse from the documents to an article and between its versions", async ({ page }) => {
+const rulebook = JSON.parse(readFileSync("public/rulebook.json", "utf8")) as RawRulebook;
+
+test("the whole rulebook is one block per rule, and each block opens its rule", async ({ page }) => {
   await page.goto("/regulations");
-  await expect(page.getByRole("heading", { name: "F1 Regulations" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2 })).toHaveCount(6);
+  const total = Number((await page.locator(".lede").innerText()).match(/([\d,]+) rules/)![1].replace(",", ""));
+  const blocks = page.locator(".cells > i");
+  await expect(blocks).toHaveCount(total);
+
+  // one number for each kind of block, which also picks them out
+  const reworded = page.getByRole("button", { name: /reworded/ });
+  await expect(page.locator(".cells > .amended")).toHaveCount(parseInt(await reworded.innerText()));
+  await reworded.click();
+  await expect(reworded).toHaveAttribute("aria-pressed", "true");
+  await expect(blocks.first()).toHaveCSS("opacity", (await blocks.first().getAttribute("class")) === "amended" ? "1" : "0.28");
+  await reworded.click();
+
+  const { rules } = rulebook.sections[1].chapters.find((c) => c.id === "B5")!;
+  const at = rules.findIndex(([id]) => id === "sporting:B5.2.2");
+  const block = page.locator('[data-chapter="sporting:B5"] .cells > i').nth(at);
+  await block.hover();
+  await expect(page.locator(".wall-tip")).toHaveText(/B5\.2\.2.*Reworded in 2027/);
+  await block.click();
+  await expect(page).toHaveURL(/\/regulations\/sporting\/B5\.2\.2$/);
+});
+
+test("a chapter on the wall opens on the contents page", async ({ page }) => {
+  await page.goto("/regulations");
+  await page.getByRole("link", { name: /^B5 Total time classified sessions ?: \d+ rules, \d+ of them different in 2027$/ }).click();
+  await expect(page).toHaveURL(/\/regulations\/sporting\?chapter=b5#b5$/);
+  await expect(page.getByRole("link", { name: /B5\.2\.2\s+Prior to the scheduled start/ })).toBeVisible();
+});
+
+test("browse from the sections to an article and between its versions", async ({ page }) => {
+  await page.goto("/regulations");
+  await expect(page.getByRole("heading", { name: "The whole rulebook" })).toBeVisible();
   await page.getByRole("link", { name: /2026\s*Issue 09/ }).click();
 
   await expect(page).toHaveURL(/\/regulations\/sporting$/);
@@ -33,7 +68,7 @@ test("browse from the documents to an article and between its versions", async (
 
 test("either season's rulebook can be browsed", async ({ page }) => {
   await page.goto("/regulations");
-  await page.getByRole("link", { name: /2027\s*Issue 02/ }).click();
+  await page.getByRole("region", { name: "Sporting Regulations" }).getByRole("link", { name: /2027\s*Issue 02/ }).click();
   await expect(page).toHaveURL(/\/regulations\/sporting\?season=2027$/);
   await expect(page.locator(".lede")).toContainText("2027 F1 Regulations - Section B [Sporting], Issue 02");
   await page.getByText("ARTICLE B8: CAR & COMPONENT LIMITATIONS").click();

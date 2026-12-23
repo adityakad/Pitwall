@@ -15,7 +15,14 @@ const REFUSAL_TEXT = {
     "The quotes behind this answer couldn't be verified against the regulation text, so it was withheld.",
   deleted_rule: "This was a rule, but the FIA has deleted it.",
 };
-const DOCUMENT_NAME = { sporting: "Sporting Regulations", technical: "Technical Regulations" };
+const DOCUMENT_NAME = {
+  general: "General Provisions",
+  sporting: "Sporting Regulations",
+  technical: "Technical Regulations",
+  financial: "Financial Regulations for teams",
+  "pu-financial": "Financial Regulations for engine makers",
+  operational: "Operational Regulations",
+};
 const SLOW_AFTER_MS = 6000;
 
 function el(tag, className, text) {

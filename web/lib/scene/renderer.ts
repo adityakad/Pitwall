@@ -55,7 +55,8 @@ void main() {
   bool isGround = aMeta.w > 1.5;
   vec3 color = isGround ? uGround : uInk;
   if (power) color = mix(uInk, uHot, onCar);
-  float light = isGround ? mix(0.62, 0.55, t) * mix(fade, 1.0, t) : mix(0.6, 0.5, t);
+  bool isWall = isGround && aCar.y > 0.0; // the pit wall stands far away, and should still be seen
+  float light = isGround ? mix(isWall ? 1.5 : 0.62, 0.55, t) * mix(fade, 1.0, t) : mix(0.6, 0.5, t);
   if (power) light = mix(0.85, 0.5, t);
   float size = isGround ? 0.9 : 1.0;
 
@@ -86,7 +87,7 @@ void main() {
   size += wave * 0.7;
 
   // nearer is brighter
-  float near = clamp(1.0 + (uDistance - depth) * 0.14, 0.4, 1.3);
+  float near = clamp(1.0 + (uDistance - depth) * 0.14, isWall ? 0.5 : 0.4, 1.3);
   // on the map, points keep their size when the camera moves in
   size *= mix(1.0, uDistance / 12.0, t);
   gl_PointSize = clamp(size * uPixels * 25.0 / depth, 1.2, 30.0 * uPixels);

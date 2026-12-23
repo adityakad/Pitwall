@@ -4,31 +4,35 @@ import { notFound } from "next/navigation";
 import { SearchForm } from "@/components/SearchForm";
 import {
   type Season,
-  documentShortName,
   entryHref,
   getChanges,
   getContents,
   listTitle,
   seasonLabel,
 } from "@/lib/regulations";
+import { chapterSlug } from "@/lib/rulebook";
+import { sectionName } from "@/lib/sections";
 
 export const dynamic = "force-dynamic";
 
 type Props = {
   params: Promise<{ document: string }>;
-  searchParams: Promise<{ season?: string | string[] }>;
+  searchParams: Promise<{ season?: string | string[]; chapter?: string | string[] }>;
 };
+
+/** "ARTICLE C3: AERODYNAMIC COMPONENTS" -> "c3" */
+const slugOf = (heading: string) => chapterSlug(heading.split(":")[0].replace(/^article\s+/i, ""));
 
 const KINDS: Partial<Record<Season["kind"], string>> = { amended: "Reworded", new: "New", moved: "Renumbered" };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { document } = await params;
-  return { title: `${documentShortName(document)} Regulations · PitWall` };
+  return { title: `${sectionName(document)} · PitWall` };
 }
 
 export default async function ContentsPage({ params, searchParams }: Props) {
   const { document } = await params;
-  const { season } = await searchParams;
+  const { season, chapter: wanted } = await searchParams;
   const contents = await getContents(document, typeof season === "string" ? season : undefined);
   if (!contents) notFound();
   const { document: doc, chapters } = contents;
@@ -43,7 +47,7 @@ export default async function ContentsPage({ params, searchParams }: Props) {
       <nav className="breadcrumbs" aria-label="Breadcrumb">
         <Link href="/regulations">Regulations</Link>
       </nav>
-      <h1>{documentShortName(doc.key)} Regulations</h1>
+      <h1>{sectionName(doc.key)}</h1>
       <p className="lede">
         {book.title}, {book.issue}.{" "}
         {book.pdf_url && (
@@ -72,7 +76,12 @@ export default async function ContentsPage({ params, searchParams }: Props) {
       )}
       <div className="contents">
         {chapters.map((chapter) => (
-          <details key={`${contents.season}:${chapter.heading}`} className="chapter">
+          <details
+            key={`${contents.season}:${chapter.heading}`}
+            id={slugOf(chapter.heading)}
+            open={slugOf(chapter.heading) === wanted}
+            className="chapter"
+          >
             <summary>
               {chapter.heading}
               <span className="count">
