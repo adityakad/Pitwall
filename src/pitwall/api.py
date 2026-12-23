@@ -26,6 +26,7 @@ from pitwall import __version__
 from pitwall.answer import Answerer, AskRequest, AskResponse, Turn
 from pitwall.answer.generator import is_quota_error
 from pitwall.config import Settings, get_settings
+from pitwall.headlines import Headline, headlines
 from pitwall.ingest.chunker import without_table_marks
 from pitwall.library import (
     ChangedEntry,
@@ -37,6 +38,7 @@ from pitwall.library import (
     entry_id,
 )
 from pitwall.limits import AnswerCache, RateLimiter
+from pitwall.memory import release_unused_memory
 from pitwall.prepared import servable
 from pitwall.share import MAX_TOKEN_CHARS, SharedAnswer, make_token, read_token
 from pitwall.tracing import Tracer, make_tracer
@@ -172,10 +174,12 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     try:  # load the index and models now, so the first visitor doesn't wait for them
         answerer = _answerer()
         answerer.retriever.search("warm-up", k=1)
+        entries = len(_library())
+        release_unused_memory()
         logger.info(
             "ready: %s, %d regulation entries, %d prepared answers",
             answerer.retriever.name,
-            len(_library()),
+            entries,
             get_cache().prepared,
         )
     except (NotConfiguredError, FileNotFoundError) as exc:
@@ -188,7 +192,8 @@ app = FastAPI(
     lifespan=lifespan,
     title="PitWall",
     version=__version__,
-    description="Cited answers from the 2026 FIA F1 Sporting and Technical Regulations.",
+    description="Cited answers from the FIA F1 Sporting and Technical Regulations: the rules in "
+    "force, and those already approved for later seasons.",
 )
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -380,9 +385,20 @@ def regulations(
 def changes(
     response: Response, library: Annotated[Library, Depends(get_library)]
 ) -> list[ChangedEntry]:
-    """Every approved change for a later season, with the exact edits."""
+    """Every approved change for a later season, with its first edits. An article's own page has
+    them all."""
     response.headers["Cache-Control"] = BROWSE_CACHE
     return library.changes()
+
+
+@app.get("/regulations/changes/numbers", response_model=list[Headline])
+def changed_numbers(
+    response: Response, library: Annotated[Library, Depends(get_library)]
+) -> list[Headline]:
+    """Well-known numbers that change, with their value in every season: race distance, electric
+    power, turbo pressure and so on."""
+    response.headers["Cache-Control"] = BROWSE_CACHE
+    return headlines(library)
 
 
 def snippet(text: str, chars: int = 220) -> str:
@@ -419,15 +435,18 @@ def search(
 @app.get(
     "/regulations/{document}/contents",
     response_model=Contents,
-    responses={404: {"description": "Unknown document"}},
+    responses={404: {"description": "Unknown document or season"}},
 )
 def contents(
-    document: str, response: Response, library: Annotated[Library, Depends(get_library)]
+    document: str,
+    response: Response,
+    library: Annotated[Library, Depends(get_library)],
+    season: Annotated[int | None, Query(description="A later season's rulebook")] = None,
 ) -> Contents:
     """Table of contents: chapters, sections and their entries, in reading order."""
-    toc = library.contents(document)
+    toc = library.contents(document, season)
     if toc is None:
-        raise HTTPException(status_code=404, detail=f"No document {document!r}")
+        raise HTTPException(status_code=404, detail=f"No document {document!r} for that season")
     response.headers["Cache-Control"] = BROWSE_CACHE
     return toc
 

@@ -1,6 +1,7 @@
 """Dense retrieval: chunk embeddings stored in Qdrant (server, or embedded local mode)."""
 
 import uuid
+from collections.abc import Container, Iterable
 
 from qdrant_client import QdrantClient, models
 
@@ -9,6 +10,7 @@ from pitwall.ingest.models import Chunk
 from pitwall.retrieval.base import RetrievedChunk, index_text
 from pitwall.retrieval.items import list_items
 from pitwall.retrieval.models import Embedder
+from pitwall.retrieval.seasons import Seasons, without_years
 
 # A list item is short, so it scores a little higher than a whole article that fits as well.
 # Taking this off keeps the two comparable (measured on the eval questions: 0.01-0.04 all work).
@@ -69,15 +71,20 @@ class QdrantIndex:
             return 0
         return self.client.count(self.collection).count
 
-    def search(self, vector: list[float], k: int) -> list[tuple[Chunk, float]]:
-        """The k best chunks, each scored by its best match: the whole text or one item."""
+    def search(
+        self, vector: list[float], k: int, among: Container[str] | None = None
+    ) -> list[tuple[Chunk, float]]:
+        """The k best chunks, each scored by its best match: the whole text or one item.
+        `among`: only these chunk ids count."""
         points = self.client.query_points(
-            self.collection, query=vector, limit=3 * k, with_payload=["chunk_id", "item"]
+            self.collection, query=vector, limit=4 * k, with_payload=["chunk_id", "item"]
         ).points
         best: dict[str, float] = {}
         for p in points:
             score = p.score - (ITEM_HANDICAP if "item" in p.payload else 0.0)
             chunk_id = p.payload["chunk_id"]
+            if among is not None and chunk_id not in among:
+                continue
             best[chunk_id] = max(score, best.get(chunk_id, score))
         top = sorted(best, key=best.__getitem__, reverse=True)[:k]
         # Text only for the winners: copying it for every match costs far too much memory when
@@ -90,16 +97,21 @@ class QdrantIndex:
 class VectorRetriever:
     name = "vector"
 
-    def __init__(self, index: QdrantIndex, embedder: Embedder) -> None:
+    def __init__(
+        self, index: QdrantIndex, embedder: Embedder, chunks: Iterable[Chunk] = ()
+    ) -> None:
         if index.count() == 0:
             raise RuntimeError(
                 f"Qdrant collection '{index.collection}' is empty. Run `make index` first."
             )
         self.index = index
         self.embedder = embedder
+        self._seasons = Seasons(chunks)
 
     def search(self, query: str, k: int = 5) -> list[RetrievedChunk]:
         if not query.strip():
             return []
-        hits = self.index.search(self.embedder.embed_query(query), k)
+        rules = self._seasons.rules(self._seasons.asked(query)) or None
+        vector = self.embedder.embed_query(without_years(query))
+        hits = self.index.search(vector, k, among=rules)
         return [RetrievedChunk(chunk=c, score=s, scores={"vector": s}) for c, s in hits]

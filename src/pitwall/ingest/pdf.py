@@ -23,7 +23,8 @@ def read_pages(path: Path) -> list[Page]:
 def detect_document(pages: list[Page], filename: str) -> DocumentInfo:
     """Read section, issue and date from the first page."""
     cover = pages[0].text if pages else ""
-    section = _SECTION_RE.search(cover)
+    # The cover can name the season before ("unchanged from 2026 ..."): the latest is its own.
+    section = max(_SECTION_RE.finditer(cover), key=lambda m: m.group(1)[:4], default=None)
     if not section:
         raise ValueError(f"{filename}: cover page does not look like an FIA F1 regulations section")
     issue = _ISSUE_RE.search(cover)

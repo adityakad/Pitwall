@@ -129,6 +129,7 @@ def _citation(
         page=chunk.page_start,
         applies_from=chunk.applies_from,
         applies_until=chunk.applies_until,
+        same_in=chunk.same_in,
         quote=quote,
         table_heading=heading,
     )

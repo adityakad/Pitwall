@@ -39,6 +39,9 @@ class Citation(BaseModel):
     applies_until: int | None = Field(
         default=None, description="Last season the quoted text applies to, if a change ends it."
     )
+    same_in: int | None = Field(
+        default=None, description="Later season whose own rulebook repeats this rule word for word."
+    )
     quote: str = Field(description="Verbatim snippet from the article supporting the answer.")
     table_heading: list[str] | None = Field(
         default=None,
@@ -78,8 +81,9 @@ class ReadPassage(BaseModel):
     scores: dict[str, float] = Field(default_factory=dict, description="Each search's own score.")
     added: str | None = Field(
         default=None,
-        description="Set when it wasn't among the best results: 'related' (it adds to or limits "
-        "one that was) or 'other_year' (that article's text for another season).",
+        description="Set when it isn't here for its place in the results: 'named' (the question "
+        "names it), 'related' (it adds to or limits one that was found) or 'other_year' (that "
+        "article's text for another season).",
     )
 
 

@@ -13,6 +13,10 @@ class DocumentInfo(BaseModel):
     date: str | None = Field(default=None, description="Publication date as printed, dd/mm/yyyy.")
     filename: str
 
+    @property
+    def season(self) -> int:
+        return int(self.title[:4])
+
 
 class Page(BaseModel):
     number: int = Field(description="1-based PDF page number (use for #page= links).")
@@ -40,10 +44,16 @@ class Change(BaseModel):
 
     year: int = Field(description="First season it applies to.")
     until: int | None = Field(default=None, description="Last season, if it is replaced again.")
-    kind: Literal["amended", "new", "restored"] = Field(
-        description="'restored': the article goes back to an earlier text."
+    kind: Literal["amended", "new", "restored", "moved", "removed"] = Field(
+        description="'restored': the article goes back to an earlier text. 'moved': the same "
+        "words under another number. 'removed': not in that season's rulebook."
     )
-    entry_id: str = Field(description="Entry holding the text that applies from `year`.")
+    entry_id: str = Field(
+        description="Entry holding the text that applies from `year` (or the one that is removed)."
+    )
+    merged_into: str | None = Field(
+        default=None, description="Entry that takes over most of a removed article's text."
+    )
     summary: str = Field(default="", description="The edits, in the regulations' own words.")
 
 
@@ -73,10 +83,18 @@ class Chunk(BaseModel):
     page_start: int
     page_end: int
     applies_from: int | None = Field(
-        default=None, description="Set for approved future changes (Appendix B5): first year."
+        default=None, description="Set for the text of a later season: the first it applies to."
     )
     applies_until: int | None = Field(
         default=None, description="Last season this text applies to, if an approved change ends it."
+    )
+    family: str | None = Field(
+        default=None,
+        description="Entry this is another season's version of, where its number doesn't say so: "
+        "'sporting:B8.2.9' for 'sporting:B8.2.7@2027'.",
+    )
+    same_in: int | None = Field(
+        default=None, description="Later season whose rulebook repeats this text word for word."
     )
     same_as: str | None = Field(
         default=None,

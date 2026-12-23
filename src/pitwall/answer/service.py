@@ -16,18 +16,17 @@ from pitwall.answer.generator import Generation, Generator
 from pitwall.answer.models import AskResponse, Citation, ReadPassage, Turn, Usage
 from pitwall.answer.prompt import SYSTEM, build_prompt
 from pitwall.answer.verify import list_quote, quote_in_text, repair_quote, table_row
+from pitwall.ingest.changes import family_of
 from pitwall.ingest.deleted import asked_about, load_deleted
 from pitwall.ingest.models import Chunk, DeletedRule
-from pitwall.library import entry_id, family
+from pitwall.library import entry_id
 from pitwall.pricing import estimate_cost
 from pitwall.retrieval.base import RetrievedChunk, Retriever, summarize
 from pitwall.tracing import Tracer, span
 
 logger = logging.getLogger("pitwall.answer")
 
-REFUSAL_NO_TEXT = (
-    "I couldn't find anything in the 2026 F1 Sporting or Technical Regulations about this."
-)
+REFUSAL_NO_TEXT = "I couldn't find anything in the F1 Sporting or Technical Regulations about this."
 REFUSAL_UNSUPPORTED = "The regulation passages I found don't answer this, so I won't guess."
 
 # Progress callback: (event, data). Used by the streaming endpoint; a no-op otherwise.
@@ -321,7 +320,7 @@ def quoted_passage(quote: str, source: int, hits: list[RetrievedChunk]) -> Chunk
     if quote_in_text(quote, named.text) or table_row(quote, named.text):
         return named
     others = [h.chunk for h in hits if quote_in_text(quote, h.chunk.text)]
-    versions = [c for c in others if family(entry_id(c)) == family(entry_id(named))]
+    versions = [c for c in others if family_of(c) == family_of(named)]
     if versions:
         return versions[0]
     return others[0] if len(others) == 1 else named
@@ -367,6 +366,7 @@ def verified_citations(
                 page=chunk.page_start,
                 applies_from=chunk.applies_from,
                 applies_until=chunk.applies_until,
+                same_in=chunk.same_in,
                 quote=quote,
                 table_heading=heading,
             )

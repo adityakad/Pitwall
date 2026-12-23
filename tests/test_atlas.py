@@ -48,6 +48,23 @@ def test_table_rows_are_lines_and_their_headings_count_once():
     assert atlas["entries"][0][3] == 3  # the headings and two rows
 
 
+def test_later_versions_are_in_the_chapter_of_the_current_rules():
+    later = ["APPENDIX B5: APPROVED CHANGES", "Changes for 2028"]
+    chunks = [
+        make_chunk("B1.1.1", "now", heading_path=["ARTICLE B1: GENERAL"]),
+        make_chunk("B1.1.1", "then", chunk_id="sporting:B1.1.1@2028", heading_path=later),
+        make_chunk("C9.4.1", "new", chunk_id="technical:C9.4.1@2027", heading_path=["ARTICLE C9"]),
+    ]
+    for chunk in chunks[1:]:
+        chunk.applies_from = 2027
+    vectors = {c.chunk_id: [1.0, 0.0] for c in chunks}
+    atlas = build(chunks, vectors, {}, lambda means: np.zeros((len(means), 3)))
+    assert [atlas["chapters"][e[2]][1] for e in atlas["entries"]] == [
+        *("ARTICLE B1: GENERAL", "ARTICLE B1: GENERAL"),
+        "ARTICLE C9",
+    ]
+
+
 def test_committed_atlas_matches_the_pinned_documents():
     """The atlas is a build output: `make atlas` again after changing data/sources.json."""
     atlas = json.loads((ROOT / "web/public/atlas.json").read_text())

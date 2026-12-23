@@ -3,6 +3,7 @@ import json
 import pytest
 
 from fakes import make_chunk
+from pitwall.ingest.editions import add_edition
 from pitwall.library import Library, entry_id
 
 CHUNKS = [
@@ -78,7 +79,7 @@ URL = "https://www.fia.com/sporting.pdf"
 
 @pytest.fixture
 def library():
-    return Library(CHUNKS, {"sporting": URL})
+    return Library(CHUNKS, {("sporting", 2026): URL})
 
 
 def test_entry_id_drops_the_part_suffix():
@@ -143,7 +144,10 @@ def test_entry_says_what_changes_and_until_when():
         (2027, "sporting:B2.5.2@2027"),
         (2028, "sporting:B2.5.2"),
     ]
-    assert [c.text for c in changes] == [chunks[1].text, chunks[2].text]
+    shown = [[(w.text, w.change) for w in excerpt] for c in changes for excerpt in c.excerpts]
+    assert shown[0][1:3] == [("305km", "removed"), ("290km", "added")]
+    assert shown[1][1:3] == [("290km", "removed"), ("305km", "added")]
+    assert [c.season.edits for c in changes] == [[], []]  # the article's own page has them
     assert library.entry("sporting:B2.5.2@2028").same_as == "sporting:B2.5.2"
 
 
@@ -181,7 +185,8 @@ def test_unknown_entry_and_document(library):
 
 def test_documents(library):
     [doc] = library.documents()
-    assert (doc.key, doc.issue, doc.entries, doc.pdf_url) == ("sporting", "Issue 09", 6, URL)
+    assert (doc.key, doc.issue, doc.entries, doc.pdf_url) == ("sporting", "Issue 09", 5, URL)
+    assert (doc.season, doc.later) == (2026, [])
 
 
 def test_contents_groups_by_chapter_and_section(library):
@@ -192,15 +197,13 @@ def test_contents_groups_by_chapter_and_section(library):
         "ARTICLE B5: TTCS",
         "APPENDIX B1: DEFINITIONS",
         "APPENDIX B2: PARC FERME WORKS",  # no heading path: built from id and title
-        "APPENDIX B5: APPROVED CHANGES",
-    ]
+    ]  # an approved change isn't listed: it is a version of an article that is
     b1 = toc.chapters[0]
     assert [s.heading for s in b1.sections] == ["B1.6 Pit Lane"]
     assert [e.id for e in b1.sections[0].entries] == ["sporting:B1.6.2"]
     definitions = toc.chapters[2].sections[0]
     assert definitions.heading is None
     assert [e.title for e in definitions.entries] == ["Current Car", "Demonstration Event"]
-    assert toc.chapters[4].sections[0].heading == "Changes for 2027"
 
 
 @pytest.mark.parametrize("query", ["B5.2.2", "b5.2.2", "Art. B5.2.2", "article b5.2.2", "B5.2.2."])
@@ -220,7 +223,8 @@ def test_load_reads_chunks_and_source_urls(tmp_path):
     chunks = tmp_path / "chunks.jsonl"
     chunks.write_text("".join(c.model_dump_json() + "\n" for c in CHUNKS))
     sources = tmp_path / "sources.json"
-    sources.write_text(json.dumps({"documents": [{"key": "sporting", "url": URL}]}))
+    document = {"key": "sporting", "season": 2026, "url": URL}
+    sources.write_text(json.dumps({"documents": [document]}))
     library = Library.load(chunks, sources)
     assert len(library) == 6
     assert library.documents()[0].pdf_url == URL
@@ -309,3 +313,94 @@ def test_entry_explains_the_terms_it_uses():
 def test_parts_of_an_article(library):
     assert CHUNKS[1] in library.parts("sporting:B1.6.2")
     assert library.parts("sporting:Z9") == []
+
+
+# --- next season's rulebook -----------------------------------------------------------
+
+NEXT = "2027 F1 Regulations - Section B [Sporting]"
+NEXT_URL = "https://www.fia.com/sporting-2027.pdf"
+
+
+@pytest.fixture
+def two_seasons():
+    """Art. B8.2.2 goes, so B8.2.3 (reworded) becomes B8.2.2 in 2027. B8.2.1 stays."""
+    path = ["ARTICLE B8: POWER UNIT USAGE", "B8.2 Limits"]
+    now = [
+        make_chunk("B8.2.1", "B8.2.1 The seals are described in Article B8.2.3.", page_start=50),
+        make_chunk(
+            "B8.2.2", "B8.2.2 A Power Unit element may be moved between cars.", page_start=51
+        ),
+        make_chunk("B8.2.3", "B8.2.3 The FIA attaches four seals to every element.", page_start=52),
+    ]
+    then = [
+        make_chunk("B8.2.1", "B8.2.1 The seals are described in Article B8.2.3.", page_start=60),
+        make_chunk("B8.2.2", "B8.2.2 The FIA attaches five seals to every element.", page_start=61),
+    ]
+    for chunk in now + then:
+        chunk.heading_path = path
+    for chunk in then:
+        chunk.document_title, chunk.issue = NEXT, "Issue 02"
+    chunks, edition = add_edition(now, then)
+    urls = {("sporting", 2026): URL, ("sporting", 2027): NEXT_URL}
+    return Library(chunks, urls, [edition])
+
+
+def test_each_season_has_its_own_contents(two_seasons):
+    def listed(season):
+        toc = two_seasons.contents("sporting", season)
+        return toc.season, [e.id for c in toc.chapters for s in c.sections for e in s.entries]
+
+    now = (2026, ["sporting:B8.2.1", "sporting:B8.2.2", "sporting:B8.2.3"])
+    assert listed(None) == listed(2026) == now
+    assert listed(2027) == (2027, ["sporting:B8.2.1", "sporting:B8.2.2@2027"])
+    assert two_seasons.contents("sporting", 2030) is None
+    [document] = two_seasons.documents()
+    [later] = document.later
+    assert (document.entries, document.pdf_url) == (3, URL)
+    assert (later.season, later.issue, later.entries, later.pdf_url) == (
+        *(2027, "Issue 02", 2),
+        NEXT_URL,
+    )
+
+
+def test_a_repeated_rule_says_where_the_later_rulebook_has_it(two_seasons):
+    entry = two_seasons.entry("sporting:B8.2.1")
+    assert (entry.repeated.season, entry.repeated.issue, entry.repeated.page) == (
+        *(2027, "Issue 02"),
+        60,
+    )
+    assert entry.pdf_url == f"{URL}#page=50"
+    assert entry.repeated.pdf_url == f"{NEXT_URL}#page=60"
+    assert two_seasons.entry("sporting:B8.2.3").repeated is None
+
+
+def test_versions_follow_the_rule_not_its_number(two_seasons):
+    entry = two_seasons.entry("sporting:B8.2.3")
+    assert [v.id for v in entry.versions] == ["sporting:B8.2.2@2027"]
+    assert [(s.year, s.kind, s.article_id) for s in entry.seasons] == [
+        (2026, "current", "B8.2.3"),
+        (2027, "amended", "B8.2.2"),
+    ]
+    later = two_seasons.entry("sporting:B8.2.2@2027")
+    assert later.pdf_url == f"{NEXT_URL}#page=61"
+    assert later.previous.id == "sporting:B8.2.1" and later.next is None  # 2027's own order
+
+
+def test_an_article_number_means_the_rule_that_has_it_that_season(two_seasons):
+    """2026's B8.2.1 says "Article B8.2.3". 2027's rulebook has no such article."""
+    assert two_seasons.entry("sporting:B8.2.1").references == {"B8.2.3": "sporting:B8.2.3"}
+    assert two_seasons._article("B8.2.2", 2026) == "sporting:B8.2.2"
+    assert two_seasons._article("B8.2.2", 2027) == "sporting:B8.2.2@2027"
+    assert two_seasons._article("B8.2.3", 2027) is None
+
+
+def test_changes_list_removed_and_renumbered_rules(two_seasons):
+    found = {c.entry.id: c for c in two_seasons.changes()}
+    gone = found["sporting:B8.2.2"]
+    assert (gone.season.kind, gone.season.year, gone.before) == ("removed", 2027, None)
+    seals = found["sporting:B8.2.2@2027"]
+    assert (seals.season.kind, seals.before, seals.entry.article_id) == (
+        *("amended", "B8.2.3"),
+        "B8.2.2",
+    )
+    assert seals.chapter == gone.chapter == "ARTICLE B8: POWER UNIT USAGE"

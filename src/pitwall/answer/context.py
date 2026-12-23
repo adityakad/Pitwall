@@ -4,9 +4,10 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 
+from pitwall.ingest.changes import family_of
 from pitwall.ingest.chunker import join_parts
 from pitwall.ingest.models import Chunk
-from pitwall.library import entry_id, family
+from pitwall.library import entry_id
 from pitwall.retrieval.base import RetrievedChunk
 
 TOP = 4  # results important enough to be completed
@@ -30,14 +31,14 @@ class Context:
             if 1 < chunk.total_parts <= MAX_PARTS:
                 self._parts[entry_id(chunk)].append(chunk)
             if chunk.changes and chunk.same_as is None:
-                self._versions[family(entry_id(chunk))].append(chunk)
+                self._versions[family_of(chunk)].append(chunk)
             if chunk.applies_from is None and chunk.article_id.count(".") >= 2:
                 section = chunk.article_id.rpartition(".")[0]
                 sections[chunk.document, section].append(chunk)
-        self._neighbours: dict[tuple[str, str], list[Chunk]] = defaultdict(list)
-        for (document, _), siblings in sections.items():
-            for article_id in {c.article_id for c in siblings}:
-                self._neighbours[document, article_id] = [
+        self._neighbours: dict[str, list[Chunk]] = defaultdict(list)
+        for siblings in sections.values():
+            for article_id, name in {(c.article_id, family_of(c)) for c in siblings}:
+                self._neighbours[name] = [
                     c
                     for c in siblings
                     if c.article_id != article_id and mentions(c.text, article_id)
@@ -81,15 +82,15 @@ class Context:
         """Art. B8.2.2 allows two MGU-Ks; Art. B8.2.3 next to it adds one more in 2026. Only
         for the best hits, and only a couple: the rest would be noise."""
         out: list[RetrievedChunk] = []
-        present = {h.chunk.article_id for h in hits}
+        present = {family_of(h.chunk) for h in hits}
         added = 0
         for rank, hit in enumerate(hits):
             out.append(hit)
             if rank >= TOP:
                 continue
-            for other in self._neighbours.get((hit.chunk.document, hit.chunk.article_id), ()):
-                if added < MAX_NEIGHBOURS and other.article_id not in present:
-                    present.add(other.article_id)
+            for other in self._neighbours.get(family_of(hit.chunk), ()):
+                if added < MAX_NEIGHBOURS and family_of(other) not in present:
+                    present.add(family_of(other))
                     out.append(RetrievedChunk(chunk=other, score=hit.score, added="related"))
                     added += 1
         return out
@@ -100,7 +101,7 @@ class Context:
         out: list[RetrievedChunk] = []
         for hit in hits:
             out.append(hit)
-            for other in self._versions.get(family(entry_id(hit.chunk)), ()):
+            for other in self._versions.get(family_of(hit.chunk), ()):
                 same_part = other.part == min(hit.chunk.part, other.total_parts)
                 if other.chunk_id not in present and same_part:
                     present.add(other.chunk_id)
@@ -126,10 +127,13 @@ _NO_CHANGE = re.compile(
 
 def _unbacked(sentence: str, cited: Sequence[Chunk]) -> list[str]:
     """Later years the sentence names although no cited article has an approved change for
-    them, and none of their texts names them (as the table in Art. C8.1.8 does)."""
+    them, and none of their texts names them (as the table in Art. C8.1.8 does). A later rulebook
+    that repeats the article backs what it says, but not that it changes."""
     season = min((int(c.document_title[:4]) for c in cited), default=0)
     backed = {y for c in cited for ch in c.changes for y in (ch.year, ch.until)}
     backed |= {c.applies_from for c in cited}
+    if not _CHANGES.search(sentence):
+        backed |= {c.same_in for c in cited}
     return [
         year
         for year in dict.fromkeys(_LATER_YEAR.findall(sentence))
@@ -195,12 +199,16 @@ def name_versions(answer: str, cited: Sequence[Chunk]) -> str:
 
 def check_references(answer: str, passages: Sequence[Chunk]) -> str:
     """Every article the answer names must be one it was shown, or one named in what it was
-    shown. A passage number written as an article ("Art. B3" for passage 3) is put right; any
-    other unknown article is taken out."""
+    shown, such as the number a rule gets in a later season. A passage number written as an
+    article ("Art. B3" for passage 3) is put right; any other unknown article is taken out."""
+
+    later = {eid for c in passages for ch in c.changes for eid in (ch.entry_id, ch.merged_into)}
+    numbers = {eid.split(":")[1].partition("@")[0] for eid in later if eid}
 
     def known(article_id: str) -> bool:
-        return any(
-            c.article_id == article_id or mentions(c.text, article_id) for c in passages
+        return (
+            article_id in numbers
+            or any(c.article_id == article_id or mentions(c.text, article_id) for c in passages)
         ) or (
             "." in article_id and any(c.article_id.startswith(f"{article_id}.") for c in passages)
         )

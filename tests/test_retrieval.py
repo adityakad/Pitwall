@@ -198,10 +198,12 @@ def test_rerank_reorders_by_cross_encoder_and_limits_candidates():
     assert rerank.name == "bm25_rerank"
 
 
-def test_future_versions_are_labelled_not_hidden(components):
-    hits = components.build("bm25").search("Pit Lane exit opened reconnaissance laps", 5)
+def test_future_versions_are_labelled_and_found_for_their_season(components):
+    search = components.build("bm25").search
+    found = {h.chunk.chunk_id for h in search("Pit Lane exit opened reconnaissance laps", 5)}
+    assert "sporting:B5.2.2" in found and "sporting:B5.2.2@2027" not in found
+    hits = search("Pit Lane exit opened reconnaissance laps in 2027", 5)
     found = {h.chunk.chunk_id: h.chunk.applies_from for h in hits}
-    assert found["sporting:B5.2.2"] is None
     assert found["sporting:B5.2.2@2027"] == 2027
 
 

@@ -156,6 +156,77 @@ def test_a_restored_rule_counts_as_unchanged_for_that_year():
     assert "No change is approved for 2028 to: B2.5.2;" in prompt
 
 
+# The later rulebook drops B8.3.2, so B8.3.3 (reworded) and B8.3.4 (as it was) move up.
+def _moved_up():
+    from pitwall.ingest.editions import add_edition
+
+    seals = "The FIA attaches {} seals to each element before its first use."
+    gearbox = "Each driver has one gearbox for four Competitions in a row."
+    grid = "The grid follows the fastest lap of each driver in Qualifying."
+    swaps = "A team may swap Power Unit elements between the two cars it enters."
+    now = [
+        make_chunk("B8.3.1", f"B8.3.1 {grid}"),
+        make_chunk("B8.3.2", f"B8.3.2 {swaps}"),
+        make_chunk("B8.3.3", f"B8.3.3 {seals.format('four')}"),
+        make_chunk("B8.3.4", f"B8.3.4 {gearbox}"),
+    ]
+    then = [
+        make_chunk("B8.3.1", f"B8.3.1 {grid}"),
+        make_chunk("B8.3.2", f"B8.3.2 {seals.format('five')}"),
+        make_chunk("B8.3.3", f"B8.3.3 {gearbox}"),
+    ]
+    for chunk in then:
+        chunk.document_title = "2027 F1 Regulations - Section B [Sporting]"
+    return {c.chunk_id.removeprefix("sporting:"): c for c in add_edition(now, then)[0]}
+
+
+MOVED_UP = _moved_up()
+
+
+def moved_up(*names: str) -> list[RetrievedChunk]:
+    return [RetrievedChunk(chunk=MOVED_UP[n], score=1.0) for n in names]
+
+
+def test_prompt_says_what_becomes_of_a_rule_in_the_next_rulebook():
+    prompt = build_prompt("Limits?", moved_up("B8.3.1", "B8.3.2", "B8.3.3", "B8.3.4"))
+    first, second, third, fourth = prompt.split("PASSAGE ")[1:5]
+    assert "current rule; the 2027 rulebook repeats it word for word" in first
+    assert "From 2027: this article is not in the 2027 rulebook." in second
+    assert "APPROVED CHANGES to Article B8.3.3:" in third
+    assert "- From 2027 (it is Article B8.3.2 then): “" in third
+    assert "“attaches five seals" in third or "five seals" in third
+    assert "- From 2027: the same rule, word for word, is Article B8.3.3." in fourth
+
+
+def test_question_about_the_next_season_names_each_rule_by_its_number_now():
+    prompt = build_prompt("Limits in 2027?", moved_up("B8.3.1", "B8.3.2@2027", "B8.3.2"))
+    assert "Approved changes apply in 2027 to: B8.3.3 (then B8.3.2)." in prompt
+    assert "Not in the 2027 rulebook: B8.3.2." in prompt
+    assert "The 2027 rulebook repeats these word for word: B8.3.1;" in prompt
+    assert build_prompt("Limits next season?", moved_up("B8.3.1")).count("asks about 2027") == 1
+
+
+def test_versions_that_share_only_a_number_are_not_read_together():
+    context = Context(MOVED_UP.values())
+    assert ids(context.complete(moved_up("B8.3.2@2027"))) == ["B8.3.2@2027", "B8.3.3"]
+    assert ids(context.complete(moved_up("B8.3.2"))) == ["B8.3.2"]
+
+
+def test_an_answer_may_give_the_number_a_rule_gets():
+    shown = [MOVED_UP["B8.3.4"]]
+    answer = "One gearbox (Art. B8.3.4). In 2027 this is Art. B8.3.3."
+    assert check_references(answer, shown) == answer
+    assert check_references("One gearbox (Art. B8.3.9).", shown) == "One gearbox."
+
+
+def test_a_repeated_rule_backs_what_it_says_for_that_year_but_no_change():
+    grid = [MOVED_UP["B8.3.1"]]
+    assert unbacked_years("In 2027 the grid follows Qualifying (Art. B8.3.1).", grid) == []
+    changed = "From 2027 the grid will be reduced to 20 cars (Art. B8.3.1)."
+    assert unbacked_years(changed, grid) == ["2027"]
+    assert drop_unbacked_changes(changed, grid) == ("", [changed])
+
+
 # --- claims about changes -------------------------------------------------------------
 
 STAFF = version("B9.2.1", "B9.2.1 No more than sixty (60) people may work on the cars.")

@@ -233,6 +233,19 @@ def test_future_changes_get_applies_from_and_distinct_ids():
     assert chunks["sporting:Appendix B1@2028:current-car"].applies_from == 2028
 
 
+def test_the_2027_wording_of_the_approved_changes_and_its_introduction():
+    chunks = by_id(
+        chunks_of(
+            "ARTICLE B2: FORMAT\nB2.5 Race Session\nB2.5.2 Race distance is 290km.\n"
+            "APPENDIX B5: APPROVED CHANGES FOR FUTURE YEARS\n"
+            "The text below was approved. It is given for information only.\n"
+            "Changes Approved for 2028\nARTICLE B2: FORMAT\nB2.5.2 Race distance is 305km.\n"
+        )
+    )
+    assert list(chunks) == ["sporting:B2.5.2", "sporting:B2.5.2@2028"]
+    assert chunks["sporting:B2.5.2@2028"].applies_from == 2028
+
+
 def test_year_without_changes_adds_nothing_to_the_article_before_it():
     chunks = chunks_of(
         "ARTICLE B2: FORMAT\nB2.5 Race\nB2.5.2 Race distance is 305km.\n"
@@ -294,6 +307,67 @@ def test_gaps_left_by_struck_out_words_are_closed():
         "ARTICLE B1: ORG\nB1.1 General\nB1.1.1 During any LTCS , as in Article B1. 2.3 .\n"
     )
     assert chunk.text == "B1.1.1 During any LTCS, as in Article B1.2.3."
+
+
+@pytest.mark.parametrize(
+    ("printed", "read"),
+    [
+        ("Articles C5.13. 7 and C5. 17.7 apply", "Articles C5.13.7 and C5.17.7 apply"),
+        ("C3.1.1 C u r v a t u r e of the surface", "C3.1.1 Curvature of the surface"),
+        ("any LTCS , (or TTCS ) and", "any LTCS, (or TTCS) and"),
+        ("a “ Rain Hazard” may be", "a “Rain Hazard” may be"),
+        ("A 5 m gap, B 6 m", "A 5 m gap, B 6 m"),  # single letters that aren't one word
+    ],
+)
+def test_gaps_in_words_and_numbers_are_closed(printed, read):
+    assert strip_page_header(printed) == [read]
+
+
+def test_notes_on_where_a_rule_went_are_not_rules():
+    chunks = chunks_of(
+        "ARTICLE B1: ORG\nB1.1 General\nB1.1.1 First rule applies.\n[Moved to Article B1.1.4]\n"
+        "B1.1.2 Second rule applies.\nRemoved from 2027 regs\n/…/\n[now covered by B1.1.5]\n"
+    )
+    assert [c.text for c in chunks] == [
+        "B1.1.1 First rule applies.",
+        "B1.1.2 Second rule applies.",
+    ]
+
+
+def test_a_full_stop_left_alone_ends_the_line_before():
+    """What stood between them was struck out."""
+    [chunk] = chunks_of(
+        "ARTICLE B1: ORG\nB1.1 General\nB1.1.1 At most five may be used\n.\nThis includes both.\n"
+    )
+    assert chunk.text == "B1.1.1 At most five may be used.\nThis includes both."
+
+
+def test_a_short_rule_is_not_taken_for_a_heading():
+    """Art. C5.2.4 (fuel flow below 10,500 rpm) was lost like this until December 2026."""
+    chunks = by_id(
+        chunks_of(
+            "ARTICLE B5: PU\nB5.2 Fuel Flow\nB5.2.3 Fuel mass flow must not exceed 100kg/h.\n"
+            "B5.2.4 The fuel flow must not exceed this:\nEF = 0.27*N + 165\n"
+            "B5.2.5 Another rule applies here.\n"
+        )
+    )
+    assert chunks["sporting:B5.2.4"].text == (
+        "B5.2.4 The fuel flow must not exceed this:\nEF = 0.27*N + 165"
+    )
+
+
+def test_a_quoted_word_at_the_start_of_a_line_does_not_end_a_definition():
+    chunks = by_id(
+        chunks_of(
+            "APPENDIX B1: DEFINITIONS\n“PU component”: any of the parts marked as\n"
+            "“PU-CE” in the table, with their mountings.\n“Plenum”: the volume before the inlets.\n"
+        )
+    )
+    assert list(chunks) == [
+        "sporting:Appendix B1:pu-component",
+        "sporting:Appendix B1:plenum",
+    ]
+    assert "with their mountings" in chunks["sporting:Appendix B1:pu-component"].text
 
 
 def test_other_appendix_is_one_chunk_by_size():

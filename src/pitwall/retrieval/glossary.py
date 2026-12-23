@@ -26,6 +26,7 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
         r"knocked out|eliminated|knock-?out",
         "eliminated slowest cars prohibited from taking further part",
     ),
+    (r"how long (?:\w+ ){0,3}(?:races?|grands? prix|gps?)", "Race distance"),
     (r"how long|time limit", "duration"),
     (
         r"(?:space|gap|room) (?:\w+ ){0,3}between|how far apart|spacing|spaced",
@@ -66,6 +67,11 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
     (r"pu'?s?", "Power Unit elements engine ICE"),
     (r"electric motors?|hybrid", "MGU-K ERS-K"),
     (r"mgu-?ks?", "MGU-K"),
+    (  # its power is limited as that of the ERS-K, in an article that doesn't say MGU-K
+        r"(?:electric motor|mgu-?k|ers-?k|hybrid)\b.{0,40}\b(?:power(?:ful)?(?! units?)|kw)|"
+        r"(?:power(?:ful)?(?! units?)|kw)\b.{0,40}\b(?:electric motor|mgu-?k|ers-?k|hybrid)",
+        "electrical DC power of the ERS-K",
+    ),
     (r"batter(?:y|ies)", "Energy Store ES ERS"),
     (r"turbos?", "turbocharger TC"),
     (r"horsepower|bhp|hp|powerful", "power kW"),

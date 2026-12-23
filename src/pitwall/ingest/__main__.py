@@ -2,14 +2,18 @@
 
 import argparse
 import json
-from collections import Counter
+from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from typing import NamedTuple
 
 from pitwall.config import get_settings
-from pitwall.ingest.changes import mark_changes
+from pitwall.ingest.changes import family_of
 from pitwall.ingest.chunker import chunk_pages
 from pitwall.ingest.deleted import deleted_rules, save_deleted
 from pitwall.ingest.download import download_sources
+from pitwall.ingest.editions import combine, save_editions
+from pitwall.ingest.models import Chunk, DeletedRule
 from pitwall.ingest.pdf import detect_document, read_pages
 
 
@@ -19,30 +23,49 @@ def build(raw_dir: Path, out: Path, max_chars: int, sources: Path) -> None:
         raise SystemExit(f"No PDFs in {raw_dir}. Run `make download` first.")
     out.parent.mkdir(parents=True, exist_ok=True)
     urls = {d["filename"]: d["url"] for d in json.loads(sources.read_text())["documents"]}
-    total, deleted = 0, []
+
+    with ProcessPoolExecutor() as pool:
+        read = list(pool.map(read_pages, pdfs))
+    rulebooks: dict[str, list[_Rulebook]] = defaultdict(list)
+    for pdf, pages in zip(pdfs, read, strict=True):
+        doc = detect_document(pages, pdf.name)
+        chunks = chunk_pages(pages, doc, max_chars=max_chars)
+        print(f"{doc.title} {doc.issue}: {len(pages)} pages -> {len(chunks)} chunks")
+        struck = deleted_rules(pages, doc, chunks, urls.get(pdf.name))
+        rulebooks[doc.key].append(_Rulebook(doc.season, chunks, struck))
+
+    total, deleted, editions = 0, [], []
     with out.open("w") as fh:
-        for pdf in pdfs:
-            pages = read_pages(pdf)
-            doc = detect_document(pages, pdf.name)
-            chunks = mark_changes(chunk_pages(pages, doc, max_chars=max_chars))
+        for key, seasons in rulebooks.items():
+            seasons.sort(key=lambda r: r.season)
+            chunks, later = combine([r.chunks for r in seasons])
+            editions += later
+            deleted += seasons[0].deleted
             for chunk in chunks:
                 fh.write(chunk.model_dump_json() + "\n")
-            kinds = Counter(
-                "future"
-                if c.applies_from
-                else "appendix"
-                if c.article_id.startswith("Appendix")
-                else "article"
-                for c in chunks
-            )
-            print(
-                f"{doc.title} {doc.issue}: {len(pages)} pages -> {len(chunks)} chunks", dict(kinds)
-            )
             total += len(chunks)
-            deleted += deleted_rules(pages, doc, chunks, urls.get(pdf.name))
+            print(f"{key}: {len(chunks)} chunks;", "; ".join(_changes(chunks)) or "no changes")
     save_deleted(out.with_name("deleted.json"), deleted)
+    save_editions(out.with_name("editions.json"), editions)
     print(f"wrote {total} chunks to {out}")
     print("rules crossed out:", ", ".join(f"{r.article_id} {r.title}" for r in deleted) or "none")
+
+
+class _Rulebook(NamedTuple):
+    season: int
+    chunks: list[Chunk]
+    deleted: list[DeletedRule]
+
+
+def _changes(chunks: list[Chunk]) -> list[str]:
+    """What the build found for each later season: "2027: 159 amended, 29 new"."""
+    found = {(ch.year, ch.kind, ch.entry_id, family_of(c)) for c in chunks for ch in c.changes}
+    kinds = Counter((year, kind) for year, kind, _, _ in found)
+    return [
+        f"{year}: "
+        + ", ".join(f"{n} {kind}" for (y, kind), n in sorted(kinds.items()) if y == year)
+        for year in sorted({y for y, _ in kinds})
+    ]
 
 
 def main() -> None:

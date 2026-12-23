@@ -448,6 +448,7 @@ def test_suggested_question_is_answered_without_gemini(monkeypatch, tmp_path, wi
 
 
 def test_changes_endpoint(with_library):
+    assert client.get("/regulations/changes/numbers").json() == []
     response = client.get("/regulations/changes")
     assert response.status_code == 200
     assert "max-age" in response.headers["cache-control"]

@@ -9,6 +9,7 @@ from pitwall.retrieval.bm25 import BM25Retriever
 from pitwall.retrieval.glossary import GlossaryRetriever
 from pitwall.retrieval.hybrid import VECTOR_WEIGHT, HybridRetriever, RerankRetriever
 from pitwall.retrieval.models import Embedder, FastEmbedEmbedder, FastEmbedReranker, Reranker
+from pitwall.retrieval.numbers import NamedArticles
 from pitwall.retrieval.vector import QdrantIndex, VectorRetriever, qdrant_client
 
 SETUPS = ("bm25", "vector", "hybrid", "hybrid_rerank")
@@ -44,8 +45,9 @@ class RetrievalComponents:
     @cached_property
     def searchable(self) -> list[Chunk]:
         """Without the future versions that only repeat another version: they would take a
-        place in the results and add nothing."""
-        return [c for c in self.chunks if c.same_as is None]
+        place in the results and add nothing. One with a number of its own is kept, so that it is
+        found by that number."""
+        return [c for c in self.chunks if c.same_as is None or c.family]
 
     @cached_property
     def embedder(self) -> Embedder:
@@ -69,7 +71,7 @@ class RetrievalComponents:
 
     @cached_property
     def vector(self) -> VectorRetriever:
-        return VectorRetriever(self.index, self.embedder)
+        return VectorRetriever(self.index, self.embedder, self.searchable)
 
     @property
     def hybrid(self) -> HybridRetriever:
@@ -81,7 +83,7 @@ class RetrievalComponents:
 
     def build(self, setup: str) -> Retriever:
         """`setup` is one of SETUPS; add "_plain" to leave out the glossary."""
-        base = self._base(setup.removesuffix(PLAIN))
+        base = NamedArticles(self._base(setup.removesuffix(PLAIN)), self.searchable)
         return _Plain(base) if setup.endswith(PLAIN) else GlossaryRetriever(base)
 
     def _base(self, setup: str) -> Retriever:

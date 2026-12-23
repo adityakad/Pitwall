@@ -1,17 +1,33 @@
 {
-  "_comment": "Pinned source documents. `make download` fetches them into data/raw/ and verifies sha256. Update URL + hash together when the FIA publishes a new issue.",
+  "_comment": "Pinned source documents. `make download` fetches them into data/raw/ and verifies sha256. Update URL + hash together when the FIA publishes a new issue. A later season's rulebook is compared with the first one, article by article (see src/pitwall/ingest/editions.py).",
   "documents": [
     {
       "key": "sporting",
+      "season": 2026,
       "filename": "fia_2026_f1_regulations_-_section_b_sporting_-_iss_09_-_2026-10-01.pdf",
       "url": "https://www.fia.com/system/files/documents/fia_2026_f1_regulations_-_section_b_sporting_-_iss_09_-_2026-10-01.pdf",
       "sha256": "5e156f50f1ca529d43551f52e82f5f2872bdfbe088e96fab39b861f6b0704b85"
     },
     {
       "key": "technical",
+      "season": 2026,
       "filename": "fia_2026_f1_regulations_-_section_c_technical_-_iss_21_-_2026-10-19.pdf",
       "url": "https://www.fia.com/system/files/documents/fia_2026_f1_regulations_-_section_c_technical_-_iss_21_-_2026-10-19.pdf",
       "sha256": "698d14b6c3b340c3a2890096c5ae1e276d90f07f92e3558d625b41ff6dbef2ff"
+    },
+    {
+      "key": "sporting",
+      "season": 2027,
+      "filename": "fia_2027_f1_regulations_-_section_b_sporting_-_iss_02_-_2026-12-10.pdf",
+      "url": "https://www.fia.com/system/files/documents/fia_2027_f1_regulations_-_section_b_sporting_-_iss_02_-_2026-12-10.pdf",
+      "sha256": "7edc01478145f0adf4253ff71dbc99afd8fab6aa3c0e624abc993a084f9f24e1"
+    },
+    {
+      "key": "technical",
+      "season": 2027,
+      "filename": "fia_2027_f1_regulations_-_section_c_technical_-_iss_05_-_2026-12-10.pdf",
+      "url": "https://www.fia.com/system/files/documents/fia_2027_f1_regulations_-_section_c_technical_-_iss_05_-_2026-12-10.pdf",
+      "sha256": "743229adff261fc96707f196f7900bc4fcded8327381d6146704261f26f4afb9"
     }
   ]
 }

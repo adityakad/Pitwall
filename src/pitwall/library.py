@@ -8,6 +8,7 @@ without the part suffix, e.g. `sporting:B1.6.2`, `sporting:B5.2.2@2027` or
 
 import json
 import re
+from collections.abc import Sequence
 from functools import cached_property
 from pathlib import Path
 from typing import Literal
@@ -15,11 +16,14 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 from pitwall.annotations import Definitions, Term, reference_ids
-from pitwall.ingest.changes import mark_edits, season
+from pitwall.excerpts import Words, excerpts
+from pitwall.ingest.changes import family_of, mark_edits, season
 from pitwall.ingest.chunker import join_parts, without_table_marks
+from pitwall.ingest.editions import Edition, load_editions
 from pitwall.ingest.models import Chunk, Edit
 
 _YEAR_IN_ID = re.compile(r"@\d{4}")
+_FUTURE_CHAPTER = re.compile(r"\bChanges for \d{4}\b")
 ARTICLE_QUERY = re.compile(r"^(?:art(?:icle)?\.?\s*)?([bc]\d+(?:\.\d+)*)\.?$", re.IGNORECASE)
 
 
@@ -43,13 +47,28 @@ class Season(BaseModel):
 
     year: int
     until: int | None = Field(default=None, description="Last season, if it is replaced again.")
-    kind: Literal["current", "amended", "new", "restored"] = Field(
-        description="'restored': an earlier text applies again."
+    kind: Literal["current", "amended", "new", "restored", "moved", "removed"] = Field(
+        description="'restored': an earlier text applies again. 'moved': the same text under "
+        "another number. 'removed': no such rule from this season on."
     )
-    entry_id: str = Field(description="Entry holding the text.")
+    entry_id: str = Field(description="Entry holding the text (the last one, if it is removed).")
+    article_id: str = Field(default="", description="The number the rule has then.")
+    merged_into: str | None = Field(
+        default=None, description="Entry that takes over most of a removed article's text."
+    )
     edits: list[Edit] = Field(
         default_factory=list, description="What is different from the season before."
     )
+
+
+class Printed(BaseModel):
+    """Where another season's rulebook prints the same words."""
+
+    season: int
+    title: str
+    issue: str
+    page: int
+    pdf_url: str | None = None
 
 
 class Entry(EntrySummary):
@@ -70,6 +89,9 @@ class Entry(EntrySummary):
     same_as: str | None = Field(
         default=None, description="Id of the version this one repeats word for word, if any."
     )
+    repeated: Printed | None = Field(
+        default=None, description="The later rulebook that has this rule word for word, if any."
+    )
     terms: list[Term] = Field(
         default_factory=list, description="Defined terms the text uses, with their definitions."
     )
@@ -85,9 +107,14 @@ class ChangedEntry(BaseModel):
     """One approved change: an article, from the season it reads differently."""
 
     entry: EntrySummary
+    family: str = Field(description="The rule through all its versions, by its id now.")
+    before: str | None = Field(default=None, description="The number it had, if that changes.")
     chapter: str
-    season: Season
-    text: str = Field(description="The whole text from that season; the edits point into it.")
+    season: Season = Field(description="Without the edits: `excerpts` shows the first of them.")
+    excerpts: list[list[Words]] = Field(
+        description="What changes, with the words around it. For a new rule its opening words."
+    )
+    more: int = Field(default=0, description="Edits that the excerpts leave out.")
 
 
 class Section(BaseModel):
@@ -100,54 +127,93 @@ class Chapter(BaseModel):
     sections: list[Section]
 
 
-class Document(BaseModel):
-    key: str
+class Rulebook(BaseModel):
+    """One season's rulebook, as published."""
+
+    season: int
     title: str
     issue: str
     entries: int
     pdf_url: str | None = None
 
 
+class Document(Rulebook):
+    key: str
+    later: list[Rulebook] = Field(
+        default_factory=list, description="Rulebooks published for the seasons after this one."
+    )
+
+
 class Contents(BaseModel):
     document: Document
+    season: int
     chapters: list[Chapter]
 
 
 LEAD_CHARS = 90
+OPENING = 240  # characters of a new rule in the list of changes
 
 
-def lead(chunk: Chunk) -> str:
-    """Opening words of the text, without the article id it starts with ("B5.1.2 ...")."""
-    text = " ".join(without_table_marks(chunk.text).split())
+def rule_start(chunk: Chunk, text: str) -> int:
+    """Where the rule begins, after the article id ("B5.1.2 ...") and a heading that repeats the
+    title."""
+    at = 0
     if text.upper().startswith(chunk.article_id.upper()):
-        text = text[len(chunk.article_id) :].lstrip(" .:")
-    if chunk.title and text.startswith(chunk.title):  # a heading line repeats the title
-        text = text[len(chunk.title) :].lstrip(" .:")
-    if len(text) <= LEAD_CHARS:
+        at = len(chunk.article_id)
+        at = len(text) - len(text[at:].lstrip(" .:\n"))
+    if chunk.title and text[at:].startswith(chunk.title):
+        at += len(chunk.title)
+        at = len(text) - len(text[at:].lstrip(" .:\n"))
+    return at
+
+
+def lead(chunk: Chunk, chars: int = LEAD_CHARS) -> str:
+    """Opening words of the rule."""
+    text = " ".join(without_table_marks(chunk.text).split())
+    text = text[rule_start(chunk, text) :]
+    if len(text) <= chars:
         return text
-    return text[:LEAD_CHARS].rsplit(" ", 1)[0] + " …"
+    return text[:chars].rsplit(" ", 1)[0] + " …"
 
 
 def entry_id(chunk: Chunk) -> str:
     return chunk.chunk_id.split("#", 1)[0]
 
 
-def family(eid: str) -> str:
-    """The same id for every version of an entry: 'sporting:B2.5.2@2027' -> 'sporting:B2.5.2'."""
+def without_year(eid: str) -> str:
+    """'sporting:B2.5.2@2027' -> 'sporting:B2.5.2': the place in the rulebook, whatever rule is
+    there. For the versions of one rule, see `family_of`."""
     return _YEAR_IN_ID.sub("", eid)
 
 
 class Library:
-    def __init__(self, chunks: list[Chunk], pdf_urls: dict[str, str] | None = None) -> None:
+    def __init__(
+        self,
+        chunks: list[Chunk],
+        pdf_urls: dict[tuple[str, int], str] | None = None,
+        editions: Sequence[Edition] = (),
+    ) -> None:
         self._pdf_urls = pdf_urls or {}
         groups: dict[str, list[Chunk]] = {}
         for chunk in chunks:  # file order is reading order within each document
             groups.setdefault(entry_id(chunk), []).append(chunk)
         self._entries = {eid: sorted(parts, key=lambda c: c.part) for eid, parts in groups.items()}
-        self._order: dict[str, list[str]] = {}
+        self._editions = {(e.document, e.season): e for e in editions}
+        self._pages = {
+            (e.season, p.entry_id): p.page for e in editions for p in e.entries
+        }  # where a later rulebook prints an entry
         self._seasons: dict[str, list[Season]] = {}
+        self._changes: list[ChangedEntry] | None = None
+        # document -> season -> entries in reading order. None: the rules in force now.
+        self._order: dict[str, dict[int | None, list[str]]] = {}
         for eid, parts in self._entries.items():
-            self._order.setdefault(parts[0].document, []).append(eid)
+            order = self._order.setdefault(parts[0].document, {None: []})
+            order.setdefault(parts[0].applies_from, []).append(eid)
+        for edition in editions:
+            if edition.document in self._order:
+                self._order[edition.document][edition.season] = [
+                    p.entry_id for p in edition.entries
+                ]
 
     @classmethod
     def load(cls, chunks_path: Path, sources_path: Path | None = None) -> "Library":
@@ -156,8 +222,9 @@ class Library:
         urls = {}
         if sources_path and sources_path.exists():
             docs = json.loads(sources_path.read_text())["documents"]
-            urls = {d["key"]: d["url"] for d in docs}
-        return cls(load_chunks(chunks_path), urls)
+            urls = {(d["key"], d["season"]): d["url"] for d in docs}
+        editions = load_editions(chunks_path.with_name("editions.json"))
+        return cls(load_chunks(chunks_path), urls, editions)
 
     def __len__(self) -> int:
         return len(self._entries)
@@ -178,47 +245,68 @@ class Library:
     @cached_property
     def _versions(self) -> dict[str, list[str]]:
         out: dict[str, list[str]] = {}
-        for eid in self._entries:
-            out.setdefault(family(eid), []).append(eid)
+        for eid, parts in self._entries.items():
+            out.setdefault(family_of(parts[0]), []).append(eid)
         return out
+
+    def _family(self, eid: str) -> str:
+        return family_of(self._entries[eid][0])
 
     def documents(self) -> list[Document]:
         out = []
-        for key, ids in self._order.items():
-            first = self._entries[ids[0]][0]
+        for key, seasons in self._order.items():
+            now = seasons[None] or next(iter(seasons.values()))
+            first = self._entries[now[0]][0]
+            year = int(first.document_title[:4])
             out.append(
                 Document(
                     key=key,
+                    season=year,
                     title=first.document_title,
                     issue=first.issue,
-                    entries=len(ids),
-                    pdf_url=self._pdf_urls.get(key),
+                    entries=len(now),
+                    pdf_url=self._pdf_urls.get((key, year)),
+                    later=[
+                        Rulebook(
+                            season=e.season,
+                            title=e.title,
+                            issue=e.issue,
+                            entries=len(e.entries),
+                            pdf_url=self._pdf_urls.get((key, e.season)),
+                        )
+                        for e in self._editions.values()
+                        if e.document == key
+                    ],
                 )
             )
         return out
 
-    def contents(self, document: str) -> Contents | None:
-        ids = self._order.get(document)
-        if ids is None:
+    def contents(self, document: str, season: int | None = None) -> Contents | None:
+        """What a rulebook holds: the one in force, or the one published for a later season."""
+        doc = next((d for d in self.documents() if d.key == document), None)
+        if doc is None:
             return None
-        chapters: dict[str, dict[str | None, list[EntrySummary]]] = {}
-        for eid in ids:
+        if season == doc.season:
+            season = None
+        if season is not None and (document, season) not in self._editions:
+            return None
+        chapters: dict[str, tuple[str, dict[str | None, list[EntrySummary]]]] = {}
+        for eid in self._order[document][season]:
             first = self._entries[eid][0]
             path = first.heading_path
-            chapter = path[0] if path else f"{first.article_id.upper()}: {first.title or ''}"
+            heading = path[0] if path else f"{first.article_id.upper()}: {first.title or ''}"
             section = path[1] if len(path) > 1 else None
-            chapters.setdefault(chapter.strip(" :"), {}).setdefault(section, []).append(
-                self._summary(eid)
-            )
-        doc = next(d for d in self.documents() if d.key == document)
+            _, sections = chapters.setdefault(chapter_id(eid), (heading.strip(" :"), {}))
+            sections.setdefault(section, []).append(self._summary(eid))
         return Contents(
             document=doc,
+            season=season or doc.season,
             chapters=[
                 Chapter(
                     heading=heading,
                     sections=[Section(heading=s, entries=e) for s, e in sections.items()],
                 )
-                for heading, sections in chapters.items()
+                for heading, sections in chapters.values()
             ],
         )
 
@@ -227,12 +315,12 @@ class Library:
         if parts is None:
             return None
         first, last = parts[0], parts[-1]
-        order = self._order[first.document]
+        order = self._order[first.document][first.applies_from]
         i = order.index(eid)
-        siblings = self._versions[family(eid)]
+        siblings = self._versions[family_of(first)]
         text = self.text(eid)
         year = season(first)
-        url = self._pdf_urls.get(first.document)
+        url = self._pdf_urls.get((first.document, int(first.document_title[:4])))
         return Entry(
             **self._summary(eid).model_dump(),
             document_title=first.document_title,
@@ -244,6 +332,7 @@ class Library:
             versions=[self._summary(s) for s in siblings if s != eid],
             seasons=self.seasons(eid),
             same_as=first.same_as,
+            repeated=self._repeated(eid),
             terms=self._definitions.used_in(text, first.document, year, exclude=eid),
             references={
                 article: target
@@ -254,6 +343,21 @@ class Library:
             next=self._summary(order[i + 1]) if i + 1 < len(order) else None,
         )
 
+    def _repeated(self, eid: str) -> Printed | None:
+        first = self._entries[eid][0]
+        page = self._pages.get((first.same_in, eid))
+        if page is None:
+            return None
+        edition = self._editions[first.document, first.same_in]
+        url = self._pdf_urls.get((first.document, edition.season))
+        return Printed(
+            season=edition.season,
+            title=edition.title,
+            issue=edition.issue,
+            page=page,
+            pdf_url=f"{url}#page={page}" if url else None,
+        )
+
     def parts(self, eid: str) -> list[Chunk]:
         return self._entries.get(eid, [])
 
@@ -262,55 +366,86 @@ class Library:
 
     def seasons(self, eid: str) -> list[Season]:
         """The article's texts in the order they apply. Compared once, then remembered."""
-        if (name := family(eid)) not in self._seasons:
+        if (name := self._family(eid)) not in self._seasons:
             self._seasons[name] = self._compare_seasons(eid)
         return self._seasons[name]
 
     def _compare_seasons(self, eid: str) -> list[Season]:
-        versions = self._versions[family(eid)]
+        versions = self._versions[self._family(eid)]
         first = self._entries[eid][0]
         out = []
         for vid in versions:
             chunk = self._entries[vid][0]
             if chunk.applies_from is None:
                 until = first.changes[0].year - 1 if first.changes else None
-                out.append(Season(year=season(chunk), until=until, kind="current", entry_id=vid))
+                out.append(
+                    Season(
+                        year=season(chunk),
+                        until=until,
+                        kind="current",
+                        entry_id=vid,
+                        article_id=chunk.article_id,
+                    )
+                )
         for change in first.changes:
             edits = []
-            if out:
-                before, after = out[-1].entry_id, change.entry_id
+            after = self._entries[change.entry_id][0]
+            if out and change.kind in ("amended", "restored"):
+                before = out[-1].entry_id
                 edits = mark_edits(
-                    self._entries[before][0],
-                    self.text(before),
-                    self._entries[after][0],
-                    self.text(after),
+                    self._entries[before][0], self.text(before), after, self.text(change.entry_id)
                 )
-            out.append(Season(**change.model_dump(exclude={"summary"}), edits=edits))
+            out.append(
+                Season(
+                    **change.model_dump(exclude={"summary"}),
+                    article_id=after.article_id,
+                    edits=edits,
+                )
+            )
         return out
 
     def changes(self) -> list[ChangedEntry]:
         """Every approved change, by season, then in reading order."""
+        if self._changes is None:
+            self._changes = self._list_changes()
+        return self._changes
+
+    def _list_changes(self) -> list[ChangedEntry]:
         found = []
-        for order in self._order.values():
-            seen = set()
-            for eid in order:
-                if (name := family(eid)) in seen or not self._entries[eid][0].changes:
-                    continue
-                seen.add(name)
-                for version in self.seasons(eid):
-                    if version.kind != "current":
-                        found.append(
-                            ChangedEntry(
-                                entry=self._summary(version.entry_id),
-                                chapter=self._chapters.get(_chapter_id(version.entry_id), ""),
-                                season=version,
-                                text=self.text(version.entry_id),
-                            )
+        seen = set()
+        for eid, parts in self._entries.items():
+            if (name := self._family(eid)) in seen or not parts[0].changes:
+                continue
+            seen.add(name)
+            number = None
+            for version in self.seasons(eid):
+                if version.kind != "current":
+                    shown, more = self._excerpts(version)
+                    found.append(
+                        ChangedEntry(
+                            entry=self._summary(version.entry_id),
+                            family=name,
+                            before=number if number != version.article_id else None,
+                            chapter=self._chapter(version.entry_id),
+                            season=version.model_copy(update={"edits": []}),
+                            excerpts=shown,
+                            more=more,
                         )
+                    )
+                number = version.article_id
         return sorted(
             found,
             key=lambda c: (c.season.year, c.entry.document, _reading_order(c.entry.article_id)),
         )
+
+    def _excerpts(self, version: Season) -> tuple[list[list[Words]], int]:
+        if version.kind == "moved":  # nothing else is different
+            return [], 0
+        first, text = self._entries[version.entry_id][0], self.text(version.entry_id)
+        if version.kind in ("new", "removed"):
+            change = "removed" if version.kind == "removed" else None
+            return [[Words(text=lead(first, OPENING), change=change)]], 0
+        return excerpts(text, version.edits, rule_start(first, text))
 
     @cached_property
     def _definitions(self) -> Definitions:
@@ -318,33 +453,49 @@ class Library:
             {eid: (parts[0], self.text(eid)) for eid, parts in self._entries.items()}
         )
 
-    @cached_property
-    def _articles(self) -> dict[str, str]:
-        """Article id -> its current entry. A heading without a text of its own (C3.10) stands
-        for the first clause under it."""
-        out: dict[str, str] = {}
-        for eid, parts in self._entries.items():
-            if not _is_definition(eid) and parts[0].applies_from is None:
-                out.setdefault(parts[0].article_id, eid)
-        for article, eid in list(out.items()):
-            while "." in article:
-                article = article.rsplit(".", 1)[0]
-                out.setdefault(article, eid)
-        return out
+    def _chapter(self, eid: str) -> str:
+        """The chapter an entry is printed in. A rule announced for a later season is printed
+        under "Changes for 2027", so its chapter comes from the current rules around it."""
+        path = self._entries[eid][0].heading_path
+        if path and not _FUTURE_CHAPTER.search(" ".join(path)):
+            return path[0]
+        if chapter := self._chapters.get(chapter_id(eid)):
+            return chapter
+        first = self._entries[eid][0]  # an appendix printed as one text
+        return ": ".join(part for part in (first.article_id, first.title) if part)
 
     @cached_property
     def _chapters(self) -> dict[str, str]:
-        """ "sporting:B5" -> "ARTICLE B5: ...". New rules are printed under "Changes for 2027",
-        so their chapter comes from the current rules around them."""
+        """ "sporting:B5" -> "ARTICLE B5: ..."."""
         return {
-            _chapter_id(eid): parts[0].heading_path[0]
+            chapter_id(eid): parts[0].heading_path[0]
             for eid, parts in self._entries.items()
             if parts[0].applies_from is None and parts[0].heading_path
         }
 
+    @cached_property
+    def _numbers(self) -> dict[int | None, dict[str, str]]:
+        """Season -> article id -> its entry, for each rulebook (None: the one in force), as a
+        number can move to another rule. A heading without a text of its own (C3.10) stands for
+        the first clause under it."""
+        books: dict[int | None, dict[str, str]] = {}
+        for seasons in self._order.values():
+            for year, order in seasons.items():
+                numbers = books.setdefault(year, {})
+                for eid in order:
+                    if not _is_definition(eid):
+                        numbers.setdefault(self._entries[eid][0].article_id, eid)
+        for numbers in books.values():
+            for article, eid in list(numbers.items()):
+                while "." in article:
+                    article = article.rsplit(".", 1)[0]
+                    numbers.setdefault(article, eid)
+        return books
+
     def _article(self, article: str, year: int) -> str | None:
         """The entry for an article as it reads in `year`."""
-        eid = self._articles.get(article)
+        published = [season for _, season in self._editions if season <= year]
+        eid = self._numbers.get(max(published, default=None), {}).get(article)
         if eid is None:
             return None
         in_force = [s for s in self.seasons(eid) if s.year <= year]
@@ -358,9 +509,8 @@ class Library:
             return []
         wanted = match.group(1).upper()
         articles = [
-            (eid, self._entries[eid][0].article_id.upper())
-            for order in self._order.values()
-            for eid in order
+            (eid, parts[0].article_id.upper())
+            for eid, parts in self._entries.items()
             if not _is_definition(eid)
         ]
         found = [eid for eid, art in articles if art == wanted] or [
@@ -374,9 +524,9 @@ def _reading_order(article_id: str) -> tuple[bool, list[int]]:
     return article_id.startswith("Appendix"), [int(n) for n in re.findall(r"\d+", article_id)]
 
 
-def _chapter_id(eid: str) -> str:
+def chapter_id(eid: str) -> str:
     """'sporting:B5.2.2' -> 'sporting:B5'; a definition's is its appendix."""
-    document, article = family(eid).split(":")[:2]
+    document, article = without_year(eid).split(":")[:2]
     return f"{document}:{article.split('.')[0]}"
 
 

@@ -1,12 +1,15 @@
 """Lexical retrieval: BM25 over stemmed tokens, with article ids kept as single tokens."""
 
 import re
+import sys
+from collections import Counter
 
 from py_rust_stemmers import SnowballStemmer
 from rank_bm25 import BM25Okapi
 
 from pitwall.ingest.models import Chunk
 from pitwall.retrieval.base import RetrievedChunk, index_text
+from pitwall.retrieval.seasons import Seasons, without_years
 
 _TOKEN = re.compile(r"[a-f]\d+(?:\.\d+)+|[a-z0-9]+(?:\.\d+)?")
 _STOPWORDS = frozenset(
@@ -28,22 +31,49 @@ def tokenize(text: str) -> list[str]:
     return tokens
 
 
+class _Index(BM25Okapi):
+    """BM25 over some of the texts. How rare a word is, and how long a text usually is, are
+    counted among these alone; the counted words are shared, to save memory."""
+
+    def _initialize(self, corpus: list[Counter[str]]) -> dict[str, int]:
+        self.doc_freqs = corpus
+        self.doc_len = [words.total() for words in corpus]
+        self.corpus_size = len(corpus)
+        self.avgdl = sum(self.doc_len) / self.corpus_size
+        return Counter(word for words in corpus for word in words)
+
+
 class BM25Retriever:
     name = "bm25"
 
     def __init__(self, chunks: list[Chunk]) -> None:
         self.chunks = chunks
-        self._bm25 = BM25Okapi([tokenize(index_text(c)) for c in chunks])
+        # one copy of each word: the same few thousand come back in every article
+        self._words = [Counter(map(sys.intern, tokenize(index_text(c)))) for c in chunks]
+        self._seasons = Seasons(chunks)
+        self._indexes: dict[int, tuple[list[Chunk], _Index]] = {}
+
+    def _season(self, year: int) -> tuple[list[Chunk], _Index]:
+        if year not in self._indexes:
+            rules = self._seasons.rules(year)
+            kept = [
+                (c, words)
+                for c, words in zip(self.chunks, self._words, strict=True)
+                if c.chunk_id in rules
+            ]
+            self._indexes[year] = [c for c, _ in kept], _Index([words for _, words in kept])
+        return self._indexes[year]
 
     def search(self, query: str, k: int = 5) -> list[RetrievedChunk]:
-        tokens = tokenize(query)
-        if not tokens:
+        tokens = tokenize(without_years(query))
+        if not tokens or not self.chunks:
             return []
-        scores = self._bm25.get_scores(tokens)
+        chunks, index = self._season(self._seasons.asked(query))
+        scores = index.get_scores(tokens)
         top = sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:k]
         return [
             RetrievedChunk(
-                chunk=self.chunks[i], score=float(scores[i]), scores={"bm25": float(scores[i])}
+                chunk=chunks[i], score=float(scores[i]), scores={"bm25": float(scores[i])}
             )
             for i in top
             if scores[i] > 0

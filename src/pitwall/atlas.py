@@ -21,9 +21,10 @@ from pathlib import Path
 
 import numpy as np
 
+from pitwall.ingest.changes import family_of
 from pitwall.ingest.chunker import is_table_rule, join_parts
 from pitwall.ingest.models import Chunk
-from pitwall.library import entry_id, family
+from pitwall.library import chapter_id, entry_id, without_year
 
 ATLAS_PATH = Path("web/public/atlas.json")
 RELATED_PATH = Path("web/data/related.json")
@@ -32,7 +33,7 @@ RELATED = 5  # rules listed as closest in meaning
 
 def source_hashes(sources_path: Path) -> dict[str, str]:
     sources = json.loads(sources_path.read_text())
-    return {s["key"]: s["sha256"] for s in sources["documents"]}
+    return {f"{s['key']}-{s['season']}": s["sha256"] for s in sources["documents"]}
 
 
 def count_lines(text: str) -> int:
@@ -95,6 +96,7 @@ def related(
     means = means / np.maximum(np.linalg.norm(means, axis=1, keepdims=True), 1e-9)
     ids = list(groups)
     current = [group[0].applies_from is None for group in groups.values()]
+    families = [family_of(group[0]) for group in groups.values()]
     closest = []
     for i, eid in enumerate(ids):
         order = np.argsort(-(means @ means[i]), kind="stable")
@@ -102,8 +104,8 @@ def related(
             int(j)
             for j in order
             if current[j]
-            and family(ids[j]) != family(eid)
-            and section_of(family(ids[j])) != section_of(family(eid))
+            and families[j] != families[i]
+            and section_of(ids[j]) != section_of(without_year(eid))
         )
         closest.append(list(islice(fits, RELATED)))
     return {"sources": dict(sources), "related": closest}
@@ -118,11 +120,18 @@ def build(
     groups = by_entry(chunks)
     positions = project(mean_vectors(groups, vectors))
 
+    # a later rulebook words some headings differently, or prints a rule under "Changes for 2028"
+    headings = {
+        chapter_id(eid): chapter_of(group[0])
+        for eid, group in groups.items()
+        if group[0].applies_from is None
+    }
     chapters: dict[tuple[str, str], int] = {}
     entries = []
     for (eid, group), xyz in zip(groups.items(), positions, strict=True):
         first = group[0]
-        chapter = chapters.setdefault((first.document, chapter_of(first)), len(chapters))
+        heading = headings.get(chapter_id(eid)) or chapter_of(first)
+        chapter = chapters.setdefault((first.document, heading), len(chapters))
         lines = count_lines(join_parts([c.text for c in group]))
         entries.append([eid, first.title or "", chapter, lines, *(round(float(v), 3) for v in xyz)])
     return {"sources": dict(sources), "chapters": [list(c) for c in chapters], "entries": entries}

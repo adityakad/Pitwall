@@ -38,29 +38,41 @@ _HEADER_PATTERNS = [
         r"^Issue \d+$",
     )
 ]
-# Governance annotations and elision markers carry no regulatory content.
-# So does "• None" under a year with no approved changes.
-_NOISE = re.compile(r"^((Advisory Committee|Governance):.*|[.…]+/[.…]+|•\s*None)$")
+# Governance annotations, elision markers and notes on where a rule went carry no regulatory
+# content. Neither does "• None" under a year with no approved changes.
+_NOISE = re.compile(
+    r"^((Advisory Committee|Governance):.*|[.…]*/[.…]+/?|•\s*None"
+    r"|\[(Moved to|now covered by) [^\]]+\]|Removed from \d{4} regs)$"
+)
 
 _ARTICLE_ID = r"[A-F]\d+(?:\.\d+){1,3}"
 _ID_LINE = re.compile(rf"^(?P<id>{_ARTICLE_ID})(?:\s+(?P<rest>.*))?$")
 _TOP_LINE = re.compile(r"^ARTICLE (?P<id>[A-F]\d+):\s*(?P<title>.+)$")
 _APPENDIX_LINE = re.compile(r"^APPENDIX (?P<id>[A-F]\d+):\s*(?P<title>.+)$")
-_YEAR_LINE = re.compile(r"^Changes for (?P<year>\d{4})$")
+_YEAR_LINE = re.compile(r"^Changes (?:Approved )?for (?P<year>\d{4})$")
+_LATER_YEARS = re.compile(r"(?:SUBSEQUENT|FUTURE) YEARS", re.IGNORECASE)
 _PART_LINE = re.compile(r"^PART [A-Z]+:\s*.+$")
-_DEFINITION_LINE = re.compile(r"^[“\"](?P<term>[^”\"]{1,80})[”\"]")
+# Not “PU-CE” in Table 1 ...": a wrapped line of the definition above it.
+_DEFINITION_LINE = re.compile(r"^[“\"](?P<term>[^”\"]{1,80})[”\"](?! in )")
+_NOT_A_TITLE = re.compile(r"\b(?:must|shall|may|will)\b|^The following\b|[.:;,-]$")
 _TOC_TAIL = re.compile(r"\s\d{1,3}$")  # contents entries end with a page number
 _TABLE_CELLS = {"Yes", "No", "N/A", "-", "X"}
 
 
-# Gaps left where a struck-out word was removed: "Article C5. 17.7", "during any LTCS , any".
-_SPLIT_ID = re.compile(r"\b([A-F]\d{1,2})\. (?=\d)")
-_SPACE_BEFORE_PUNCTUATION = re.compile(r"(?<=\w) (?=[,;.](?:\s|$))")
+# Gaps left where a struck-out word was removed: "Article C5. 17.7", "C5.13. 7", "during any
+# LTCS , any".
+_SPLIT_ID = re.compile(r"\b([A-F]\d{1,2}(?:\.\d{1,2})?)\. (?=\d)")
+_SPACE_BEFORE_PUNCTUATION = re.compile(r"(?<=[\w,]) (?=[,;.)](?:\W|$))")
+_SPACE_AFTER_QUOTE = re.compile(r"(?<=“) ")
+_LEFT_OVER = re.compile(r"^[.,;)](?=\W|$)")  # the end of a sentence, alone on a line
+_SPACED_OUT = re.compile(r"\b(?:[^\W\d_] ){4,}[^\W\d_]\b")  # "C u r v a t u r e"
 
 
 def _clean(line: str) -> str:
     line = re.sub(r"\s+", " ", line.replace("\N{NO-BREAK SPACE}", " ")).strip()
-    return _SPACE_BEFORE_PUNCTUATION.sub("", _SPLIT_ID.sub(r"\1.", line))
+    line = _SPACED_OUT.sub(lambda word: word.group().replace(" ", ""), line)
+    line = _SPACE_AFTER_QUOTE.sub("", _SPLIT_ID.sub(r"\1.", line))
+    return _SPACE_BEFORE_PUNCTUATION.sub("", line).replace(",.", ".")
 
 
 # --- tables (Markdown rows from pitwall.ingest.layout) ------------------------
@@ -131,7 +143,15 @@ def strip_page_header(text: str) -> list[str]:
     i = 0
     while i < len(lines) and (not lines[i] or any(p.match(lines[i]) for p in _HEADER_PATTERNS)):
         i += 1
-    return [line for line in lines[i:] if line and not _NOISE.match(line)]
+    out: list[str] = []
+    for line in lines[i:]:
+        if not line or _NOISE.match(line):
+            continue
+        if out and _LEFT_OVER.match(line):
+            out[-1] += line
+        else:
+            out.append(line)
+    return out
 
 
 def _is_toc_entry(title: str) -> bool:
@@ -150,7 +170,7 @@ def _looks_like_title(rest: str | None) -> bool:
         len(rest) <= 80
         and len(rest.split()) <= 12
         and rest[0].isupper()
-        and not rest.endswith((".", ":", ";", ","))
+        and not _NOT_A_TITLE.search(rest)
     )
 
 
@@ -257,6 +277,8 @@ class _Parser:
                 return
         if self.current is None:
             self._open(_Section(article_id="front matter", title=None, heading_path=[]))
+        if self.mode == "future" and self.year is None:
+            return  # how that appendix marks its edits, before the first year
         self.current.add(page, line)
 
     def _appendix(self, page: int, line: str) -> bool:
@@ -284,7 +306,7 @@ class _Parser:
             None,
             None,
         )
-        self.mode = "future" if "SUBSEQUENT YEARS" in title.upper() else "appendix"
+        self.mode = "future" if _LATER_YEARS.search(title) else "appendix"
         self._open(_Section(article_id, title, []))
         return True
 
@@ -342,7 +364,7 @@ class _Parser:
         """A table row that is an article of its own ("| C3.16.1 Nose | ... |") gets its own
         section, under the table's column headings, so it can be cited exactly."""
         assert self.current is not None
-        m = _ID_LINE.match(cells(line)[0])
+        m = _ID_LINE.match(next(filter(None, cells(line)), ""))
         if not m or not _looks_like_title(m["rest"]) or self.mode != "body" or not self.prev:
             return False
         new = _id_tuple(m["id"])

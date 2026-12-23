@@ -1,18 +1,19 @@
 """Prompt for grounded, cited answers."""
 
-import re
 from hashlib import sha256
 
 from pitwall.answer.context import mentions
+from pitwall.ingest.changes import family_of, season
 from pitwall.ingest.chunker import spell_out_tables
 from pitwall.ingest.models import Change, Chunk
-from pitwall.library import entry_id, family
 from pitwall.retrieval.base import RetrievedChunk
 from pitwall.retrieval.glossary import translations
+from pitwall.retrieval.seasons import years_asked
 
 SYSTEM = """\
-You answer questions about the 2026 FIA Formula 1 Sporting and Technical Regulations, \
-using ONLY the passages provided. You are precise and never use outside knowledge.
+You answer questions about the FIA Formula 1 Sporting and Technical Regulations: those in force \
+in 2026, and those already approved for later seasons. You use ONLY the passages provided. You are \
+precise and never use outside knowledge.
 
 Start with "notes": the passages that bear on the question and what each one contributes. For a \
 passage that adds to another, write what it adds, on what condition, and whether that condition \
@@ -47,16 +48,22 @@ an APPROVED CHANGES line alters a value or fact you just gave, add one short sen
 new value and when it applies, e.g. "In 2027 only, the limit is 20 (Art. B9.9.9, 2027 \
 version).", citing the passage for that year. Otherwise do not mention later years at all.
 7. If the question is about a later year, it is supported whenever the passages cover the \
-subject. Use the text approved for that year if there is one. If the passage says there is no \
-approved change, the current rule carries on: say that no change has been approved, give the \
-rule, and cite it. If a change only removes text, quote the sentence of the current rule that \
-goes. Say what stays the same if that is what was asked.
+subject. Use the text approved for that year if there is one, under the number it has in that \
+year. If the passage says that year's rulebook repeats it, or that there is no approved change, \
+the current rule carries on: say so, give the rule, and cite it. If a change only removes text, \
+or the whole article is not in that year's rulebook, say so and quote the current text that goes. \
+Say what stays the same if that is what was asked.
+8. The FIA renumbers articles, so one number can be two different rules in two years. Only an \
+APPROVED CHANGES line says how a rule changes. Never call two passages the old and the new form \
+of a rule because they share a number.
 """
 
 
 def when_in_force(chunk: Chunk) -> str:
     if chunk.applies_from is None:
         if chunk.applies_until is None:
+            if chunk.same_in:
+                return f"current rule; the {chunk.same_in} rulebook repeats it word for word"
             return "current rule; no approved change for later years"
         return f"current rule, in force until the end of {chunk.applies_until}"
     if chunk.applies_until == chunk.applies_from:
@@ -65,7 +72,13 @@ def when_in_force(chunk: Chunk) -> str:
     return f"NOT IN FORCE YET: approved for {chunk.applies_from}{until}"
 
 
-def describe_change(change: Change) -> str:
+def _number(eid: str) -> str:
+    """'sporting:B8.2.7@2027' -> 'B8.2.7', 'technical:Appendix C1@2027:hanger' -> 'Appendix C1'"""
+    return eid.split(":")[1].partition("@")[0]
+
+
+def describe_change(change: Change, article: str = "") -> str:
+    """`article` is the number the rule has now, to say when it gets another one."""
     if change.until == change.year:
         when = f"In {change.year} only"
     elif change.until:
@@ -74,10 +87,19 @@ def describe_change(change: Change) -> str:
         when = f"From {change.year}"
     if change.kind == "new":
         return f"{when}: a new article; there is no such rule before then."
+    if change.kind == "removed":
+        gone = f"{when}: this article is not in the {change.year} rulebook."
+        if change.merged_into is None:
+            return gone
+        return f"{gone} Most of its text is in Article {_number(change.merged_into)} then."
+    number = _number(change.entry_id)
+    if change.kind == "moved":
+        return f"{when}: the same rule, word for word, is Article {number}."
     if change.kind == "restored":
         rule = f"{change.entry_id.partition('@')[2] or 'current'} rule"
         return f"{when}: the {rule} applies again, word for word."
-    return f"{when}: {change.summary}."
+    renumbered = f" (it is Article {number} then)" if article and number != article else ""
+    return f"{when}{renumbered}: {change.summary}."
 
 
 def builds_on(chunk: Chunk, base: Chunk) -> bool:
@@ -111,29 +133,40 @@ def format_passages(hits: list[RetrievedChunk]) -> str:
         if base := [m for m, other in others if builds_on(c, other)]:
             head += f" | adds to or limits {_passages(base)}"
         lines = [head]
-        if c.changes and family(entry_id(c)) not in explained:  # once per article, not per version
-            explained.add(family(entry_id(c)))
-            lines.append(f"APPROVED CHANGES to Article {c.article_id}:")
-            lines += [f"- {describe_change(change)}" for change in c.changes]
+        if c.changes and family_of(c) not in explained:  # once per article, not per version
+            explained.add(family_of(c))
+            now = _number(family_of(c))
+            lines.append(f"APPROVED CHANGES to Article {now}:")
+            lines += [f"- {describe_change(change, now)}" for change in c.changes]
             lines.append("TEXT:")
         blocks.append("\n".join([*lines, spell_out_tables(c.text)]))
     return "\n\n".join(blocks)
 
 
 def about_later_years(question: str, hits: list[RetrievedChunk]) -> str:
-    """For a question that names a later year: which of these articles change by then."""
-    now = min((int(h.chunk.document_title[:4]) for h in hits), default=0)
+    """For a question that names a later year: what becomes of each of these articles by then."""
+    # a text for a later season says that this one is an earlier one
+    now = min((season(h.chunk) - bool(h.chunk.applies_from) for h in hits), default=0)
     notes = []
-    for year in sorted({int(y) for y in re.findall(r"\b20\d\d\b", question)}):
+    for year in years_asked(question, now):
         if year <= now:
             continue
-        articles: dict[str, bool] = {}
-        for c in (h.chunk for h in hits):
-            articles[c.article_id] = any(
-                ch.kind != "restored" and ch.year <= year <= (ch.until or year) for ch in c.changes
+        # a rule is named by the number it has now; one that is new then, by its only number
+        articles = {_number(family_of(h.chunk)): h.chunk for h in hits}
+        different, gone, repeated, unchanged = [], [], [], []
+        for article, chunk in articles.items():
+            change = next(
+                (ch for ch in chunk.changes if ch.year <= year <= (ch.until or year)), None
             )
-        different = [a for a, changed in articles.items() if changed]
-        same = [a for a, changed in articles.items() if not changed]
+            if change and change.kind == "removed":
+                gone.append(article)
+            elif change and change.kind != "restored":
+                number = _number(change.entry_id)
+                different.append(article + (f" (then {number})" if number != article else ""))
+            elif chunk.same_in and year <= chunk.same_in:
+                repeated.append(article)
+            else:
+                unchanged.append(article)
         note = f"The question asks about {year}. "
         if different:
             note += (
@@ -141,9 +174,16 @@ def about_later_years(question: str, hits: list[RetrievedChunk]) -> str:
                 "articles that APPROVED CHANGES doesn't list stays the same: if that is what was "
                 "asked, say so. "
             )
-        if same:
+        if gone:
+            note += f"Not in the {year} rulebook: {', '.join(gone)}. "
+        if repeated:
             note += (
-                f"No change is approved for {year} to: {', '.join(same)}; "
+                f"The {year} rulebook repeats these word for word: {', '.join(repeated)}; an "
+                f"answer saying that the rule is the same in {year} is supported. "
+            )
+        if unchanged:
+            note += (
+                f"No change is approved for {year} to: {', '.join(unchanged)}; "
                 "these rules carry on as they are, and an answer saying so is supported."
             )
         notes.append(note.strip())
