@@ -1,7 +1,7 @@
 """Shared types for every retrieval setup."""
 
 from pathlib import Path
-from typing import Protocol
+from typing import Literal, Protocol
 
 from pydantic import BaseModel, Field
 
@@ -16,6 +16,14 @@ class RetrievedChunk(BaseModel):
     scores: dict[str, float] = Field(
         default_factory=dict,
         description="Per-stage scores, e.g. {'bm25': 12.1, 'vector': 0.83, 'rrf': 0.03}.",
+    )
+    ranks: dict[str, int] = Field(
+        default_factory=dict,
+        description="Place in each stage's list, best first: {'bm25': 4, 'vector': 1, 'rrf': 1}.",
+    )
+    added: Literal["related", "other_year"] | None = Field(
+        default=None,
+        description="Not among the best results, but read with an article that is (see Context).",
     )
 
 

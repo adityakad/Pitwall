@@ -50,6 +50,10 @@ def test_answers_come_from_the_real_pipeline_and_are_kept(tmp_path):
 
     again, _, gen = run(GOOD, saved=answers)
     assert again == answers and gen.prompts == []  # nothing changed: no call
+    [older] = [a.model_copy(deep=True) for a in answers]
+    older.response.read = []  # saved before answers told how they were found
+    again, _, gen = run(GOOD, saved=[older])
+    assert again[0].response.read == a.response.read != [] and gen.prompts == []
     _, _, gen = run(GOOD, saved=answers, again=["drivers"])
     assert len(gen.prompts) == 1
     reworded = DRIVERS.model_copy(update={"question": "How many drivers may a team use?"})

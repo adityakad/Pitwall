@@ -60,6 +60,27 @@ class Usage(BaseModel):
     )
 
 
+class ReadPassage(BaseModel):
+    """An article the model was given to answer from, and how it got there."""
+
+    entry_id: str
+    article_id: str
+    title: str | None
+    document: str
+    applies_from: int | None = None
+    ranks: dict[str, int] = Field(
+        default_factory=dict,
+        description="Place in each search's list, best first: bm25 (words), vector (meaning), "
+        "rrf (both together). A search that didn't list it is left out.",
+    )
+    scores: dict[str, float] = Field(default_factory=dict, description="Each search's own score.")
+    added: str | None = Field(
+        default=None,
+        description="Set when it wasn't among the best results: 'related' (it adds to or limits "
+        "one that was) or 'other_year' (that article's text for another season).",
+    )
+
+
 class AskResponse(BaseModel):
     question: str
     answer: str
@@ -73,6 +94,13 @@ class AskResponse(BaseModel):
     read_entry_ids: list[str] = Field(
         default_factory=list,
         description="Entries whose text the model was given, best match first (cited or not).",
+    )
+    read: list[ReadPassage] = Field(
+        default_factory=list, description="The same entries, with how each was found."
+    )
+    search_terms: list[str] = Field(
+        default_factory=list,
+        description="The rulebook's words searched for besides the question's own.",
     )
     dropped_claims: list[str] = Field(
         default_factory=list,

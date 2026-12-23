@@ -110,6 +110,7 @@ def prepare(
         sha = prompt_sha(q.question, answerer.passages(hits))
         same = old is not None and old.response.question == q.question and old.prompt_sha == sha
         if same and q.slug not in again:
+            answerer.explain(old.response, q.question, hits)  # searching again costs nothing
             out.append(old)
             continue
         wait()

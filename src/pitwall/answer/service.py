@@ -13,7 +13,7 @@ from pitwall.answer.context import (
     name_versions,
 )
 from pitwall.answer.generator import Generation, Generator
-from pitwall.answer.models import AskResponse, Citation, Turn, Usage
+from pitwall.answer.models import AskResponse, Citation, ReadPassage, Turn, Usage
 from pitwall.answer.prompt import SYSTEM, build_prompt
 from pitwall.answer.verify import list_quote, quote_in_text, repair_quote, table_row
 from pitwall.ingest.models import Chunk
@@ -89,11 +89,10 @@ class Answerer:
             with span("retrieval", as_type="retriever", input={"query": query}) as obs:
                 hits = self.retriever.search(query, k=self.k)
                 obs.update(output=summarize(hits), metadata={"setup": setup})
-            passages = [passage_summary(h) for h in self.passages(hits)]
-            emit("sources", {"passages": passages})
+            emit("sources", {"passages": [passage_summary(h) for h in self.passages(hits)]})
             response = self.answer(query, hits, on_event=emit)
             response.question = question
-            response.read_entry_ids = list(dict.fromkeys(p["entry_id"] for p in passages))
+            self.explain(response, query, hits)
             if history:
                 response.standalone_question = query
                 response.condense_usage = condense_usage
@@ -114,6 +113,30 @@ class Answerer:
         response.trace_id = req.trace_id
         log_request(response)
         return response
+
+    def explain(self, response: AskResponse, query: str, hits: list[RetrievedChunk]) -> None:
+        """Adds what the model read and how each article was found: its place in the word search,
+        the meaning search and both together."""
+        read: dict[str, ReadPassage] = {}
+        for hit in self.passages(hits):
+            c = hit.chunk
+            read.setdefault(  # the best part of an article that is stored in several
+                entry_id(c),
+                ReadPassage(
+                    entry_id=entry_id(c),
+                    article_id=c.article_id,
+                    title=c.title,
+                    document=c.document,
+                    applies_from=c.applies_from,
+                    ranks=hit.ranks,
+                    scores={stage: round(score, 4) for stage, score in hit.scores.items()},
+                    added=hit.added,
+                ),
+            )
+        response.read = list(read.values())
+        response.read_entry_ids = list(read)
+        added_terms = getattr(self.retriever, "added_terms", None)  # with the glossary only
+        response.search_terms = added_terms(query) if added_terms else []
 
     def _condense(self, history: list[Turn], question: str) -> tuple[str, Usage | None]:
         if self.condenser is None:

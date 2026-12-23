@@ -1,6 +1,9 @@
 """What the model reads besides the search results, and the checks on what it says about them."""
 
-from fakes import make_chunk
+from qdrant_client import QdrantClient
+
+from fakes import HashEmbedder, make_chunk
+from pitwall.answer import Answerer
 from pitwall.answer.context import (
     Context,
     check_references,
@@ -10,8 +13,12 @@ from pitwall.answer.context import (
     unbacked_years,
 )
 from pitwall.answer.prompt import build_prompt
+from pitwall.config import Settings
 from pitwall.ingest.changes import mark_changes
+from pitwall.retrieval import RetrievalComponents
 from pitwall.retrieval.base import RetrievedChunk
+from pitwall.retrieval.vector import QdrantIndex
+from test_answer import ScriptedGenerator, llm
 
 
 def version(article_id: str, text: str, year: int | None = None):
@@ -231,3 +238,23 @@ def test_an_appendix_is_not_called_an_article():
     assert check_references("Swept volume (Art. Appendix C1).", passages) == (
         "Swept volume (Appendix C1)."
     )
+
+
+def test_an_answer_says_how_each_article_was_found():
+    index = QdrantIndex(QdrantClient(":memory:"), "test")
+    index.build(CHUNKS, HashEmbedder())
+    settings = Settings(_env_file=None, retrieval_candidates=3)
+    components = RetrievalComponents(settings, chunks=CHUNKS, embedder=HashEmbedder(), index=index)
+    answerer = Answerer(
+        components.build("hybrid"), ScriptedGenerator(llm()), k=2, context=Context(CHUNKS)
+    )
+    response = answerer.ask("How many MGU-K units may a driver use in a season?")
+    assert response.search_terms == ["Championship"]
+    read = {p.entry_id.removeprefix("sporting:"): p for p in response.read}
+    assert [f"sporting:{e}" for e in read] == response.read_entry_ids
+
+    found = read["B8.2.2"]  # the words find it, and its place in each list is told
+    assert (found.ranks["bm25"], found.ranks["rrf"], found.added) == (1, 1, None)
+    assert found.scores.keys() == found.ranks.keys()
+    related = [p for p in response.read if p.added == "related"]
+    assert all(p.ranks == {} and p.scores == {} for p in related)  # no search to credit

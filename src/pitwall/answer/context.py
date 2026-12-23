@@ -90,7 +90,7 @@ class Context:
             for other in self._neighbours.get((hit.chunk.document, hit.chunk.article_id), ()):
                 if added < MAX_NEIGHBOURS and other.article_id not in present:
                     present.add(other.article_id)
-                    out.append(RetrievedChunk(chunk=other, score=hit.score, scores=hit.scores))
+                    out.append(RetrievedChunk(chunk=other, score=hit.score, added="related"))
                     added += 1
         return out
 
@@ -106,7 +106,7 @@ class Context:
                     present.add(other.chunk_id)
                     if hit.chunk.total_parts == 1:
                         other = self._whole(other)
-                    out.append(RetrievedChunk(chunk=other, score=hit.score, scores=hit.scores))
+                    out.append(RetrievedChunk(chunk=other, score=hit.score, added="other_year"))
         return out
 
 

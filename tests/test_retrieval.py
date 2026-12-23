@@ -162,6 +162,8 @@ def test_rrf_rewards_agreement_and_keeps_stage_scores():
     assert ids(fused)[0] == "sporting:B1.6.4"  # ranked by both
     assert fused[0].score == pytest.approx(1 / 62 + 1 / 61)
     assert fused[0].scores.keys() == {"bm25", "vector", "rrf"}
+    assert fused[0].ranks == {"bm25": 2, "vector": 1, "rrf": 1}
+    assert fused[1].ranks == {"bm25": 1, "rrf": 2}  # the other search didn't list it
     assert len(fused) == 4  # deduplicated union
 
 
@@ -192,6 +194,7 @@ def test_rerank_reorders_by_cross_encoder_and_limits_candidates():
     assert ids(hits) == ["sporting:B1.6.4"]
     assert reranker.calls == [3]
     assert hits[0].score == hits[0].scores["rerank"]
+    assert hits[0].ranks == {"rerank": 1}
     assert rerank.name == "bm25_rerank"
 
 

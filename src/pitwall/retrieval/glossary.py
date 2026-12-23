@@ -143,6 +143,10 @@ class GlossaryRetriever:
         self.base = base
         self.name = base.name
 
+    def added_terms(self, query: str) -> list[str]:
+        """The rulebook's words that a search for this also looks for."""
+        return official_terms(query)
+
     def search(self, query: str, k: int = 5) -> list[RetrievedChunk]:
         with span("glossary", input={"query": query}) as obs:
             expanded = expand(query)

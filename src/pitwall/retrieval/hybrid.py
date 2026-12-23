@@ -26,14 +26,22 @@ def reciprocal_rank_fusion(
         for rank, hit in enumerate(ranking, start=1):
             cid = hit.chunk.chunk_id
             totals[cid] = totals.get(cid, 0.0) + weight / (rrf_k + rank)
-            if cid in fused:
-                fused[cid].scores.update(hit.scores)
-            else:
-                fused[cid] = RetrievedChunk(chunk=hit.chunk, score=0.0, scores=dict(hit.scores))
+            if cid not in fused:
+                fused[cid] = RetrievedChunk(chunk=hit.chunk, score=0.0)
+            fused[cid].scores.update(hit.scores)
+            fused[cid].ranks.update(dict.fromkeys(hit.scores, rank))
     for cid, hit in fused.items():
         hit.score = totals[cid]
         hit.scores["rrf"] = totals[cid]
-    return sorted(fused.values(), key=lambda h: h.score, reverse=True)
+    return _ranked(list(fused.values()), "rrf")
+
+
+def _ranked(hits: list[RetrievedChunk], stage: str) -> list[RetrievedChunk]:
+    """Best first, each with its place."""
+    hits = sorted(hits, key=lambda h: h.score, reverse=True)
+    for rank, hit in enumerate(hits, start=1):
+        hit.ranks[stage] = rank
+    return hits
 
 
 class HybridRetriever:
@@ -79,6 +87,6 @@ class RerankRetriever:
             for hit, score in zip(hits, scores, strict=True):
                 hit.scores["rerank"] = score
                 hit.score = score
-            ranked = sorted(hits, key=lambda h: h.score, reverse=True)[:k]
+            ranked = _ranked(hits, "rerank")[:k]
             obs.update(output=summarize(ranked))
         return ranked
