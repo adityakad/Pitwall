@@ -7,7 +7,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 | 1. The living rulebook | A new interface: the rules as a car you can explore, and as a map | Done |
 | 2. Answers you can trust | No false "from 2027" claims, everyday words understood, tables read properly | Done |
 | 3. Explore the rules | Compare years word by word, jump to any article, share an answer | Done |
-| 4. Fast and always up | Instant example answers, no quota surprises, tracing ready | Done, except the Langfuse keys |
+| 4. Fast and always up | Instant example answers, no quota surprises, tracing ready | Done |
 | 5. Show the work | Public eval results and a look inside each answer | Done |
 | 6. Two seasons | The 2027 rulebooks beside the 2026 ones, and a check for new issues | Done |
 
@@ -81,7 +81,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - The answers fall back to a second free model when the first is busy, and name it. Done early, in phase 2.
 - Tracing is ready: every trace says how it ended, so what PitWall couldn't answer can be listed, and the page tells visitors that questions are kept. It fits in the free plan's memory.
 
-**Still open:** the two Langfuse keys have to be added on Render, then real questions can be watched for gaps.
+**Since then:** both Langfuse keys are set on Render, and the live API reports that it records questions (23 December 2026). Next is reading them for gaps.
 
 **Done when:** every suggested question answers in under a second, even when the server was asleep. In the browser tests, with an API that never replies, it takes about a tenth of a second.
 
