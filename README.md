@@ -238,7 +238,7 @@ The six example questions and the question for each of the 14 car parts ([`sugge
 [`evals/questions.jsonl`](evals/questions.jsonl) holds 135 questions, each with the article ids a correct answer should cite and a short reference answer for reviewers:
 
 - **100 in the rulebook's words** (85 the regulations answer, 15 they don't), drafted from the regulation text and reviewed by a person;
-- **35 in everyday words** (31 and 4), written before the fixes they were meant to measure and not yet reviewed by a person. They include three PitWall got wrong on the live site: "how many pu can a driver use in a year?" and two like it;
+- **35 in everyday words** (31 and 4), written before the fixes they were meant to measure and since reviewed by a person, all but one (`e029`). They include three PitWall got wrong on the live site: "how many pu can a driver use in a year?" and two like it;
 - the ones that must be refused are race results, people, the Financial regulations, other series and general knowledge.
 
 25 of them (`"ci": true`, 19 in scope and 6 out) form the CI subset.
@@ -288,11 +288,13 @@ make eval-publish NAME="Shorter prompt" CHANGED="The instructions lost a third o
 
 | Setup | Rulebook's words | Everyday words | All 116 | MRR@5 |
 |---|---|---|---|---|
-| `bm25` | 79 / 85 | 21 / 31 | 86.2% | 0.702 |
+| `bm25` | 79 / 85 | 22 / 31 | 87.1% | 0.713 |
 | `vector` | 81 / 85 | 26 / 31 | 92.2% | 0.804 |
-| `hybrid`, without the glossary | 83 / 85 | 22 / 31 | 90.5% | 0.801 |
+| `hybrid`, without the glossary | 83 / 85 | 22 / 31 | 90.5% | 0.814 |
 | `hybrid` (deployed) | **84 / 85** | **30 / 31** | **98.3%** | **0.871** |
 | `hybrid_rerank` | 83 / 85 | 28 / 31 | 95.7% | 0.857 |
+
+Since their review, three everyday questions (`e033` to `e035`) also accept Art. B8.2.3. That gave `bm25` one more hit, and `bm25` and `hybrid` without the glossary a higher MRR; the deployed setup's scores didn't move.
 
 **Which setup?** All four were compared end to end on 17 December, on the first 100 questions and before the changes above:
 
@@ -566,7 +568,7 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 
 **Evals**
 
-- **The questions were drafted from the regulation text** (by Claude, then reviewed by a person), so the first 100 share the articles' vocabulary and overstate how well search works for a visitor. The 35 everyday questions were added to measure that gap. One label was widened after checking the text: `s035` also accepts B5.13.2, which states the same ten-car-length rule as B5.15.2.
+- **The questions were drafted from the regulation text** (by Claude, then reviewed by a person), so the first 100 share the articles' vocabulary and overstate how well search works for a visitor. The 35 everyday questions were added to measure that gap. Their review corrected seven: `e028` said the 2027 red-flag text is the same as today's, when it drops a sentence, and the other six left out a detail or an article. One label was widened after checking the text: `s035` also accepts B5.13.2, which states the same ten-car-length rule as B5.15.2.
 - **One judge, no human calibration yet.** Faithfulness is a single LLM judge's verdict, with no human-labelled agreement check; "partially supported" counts as a fail.
 - **116 in-scope questions is small.** One question is 0.9 points, so differences of a few points between setups are noise.
 - Latency in the eval is mostly Gemini network time and varies with load between runs, so compare setups on quality, not latency.

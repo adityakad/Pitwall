@@ -27,11 +27,13 @@ Hit@5 by wording of the question; no LLM calls.
 
 | Setup | Rulebook's words | Everyday words | All 116 | MRR@5 |
 |---|---|---|---|---|
-| `bm25` | 79 / 85 | 21 / 31 | 86.2% | 0.702 |
+| `bm25` | 79 / 85 | 22 / 31 | 87.1% | 0.713 |
 | `vector` | 81 / 85 | 26 / 31 | 92.2% | 0.804 |
-| `hybrid`, without the glossary | 83 / 85 | 22 / 31 | 90.5% | 0.801 |
+| `hybrid`, without the glossary | 83 / 85 | 22 / 31 | 90.5% | 0.814 |
 | `hybrid` (deployed) | **84 / 85** | **30 / 31** | **98.3%** | **0.871** |
 | `hybrid_rerank` | 83 / 85 | 28 / 31 | 95.7% | 0.857 |
+
+Since their review, three everyday questions (`e033` to `e035`) also accept Art. B8.2.3. That gave `bm25` one more hit, and `bm25` and `hybrid` without the glossary a higher MRR; the deployed setup's scores didn't move.
 
 **Definitions** (in-scope = questions the regulations answer; out-of-scope = the ones they don't)
 

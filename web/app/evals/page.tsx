@@ -129,7 +129,7 @@ function Score({ count, best }: { count: Count | null; best: boolean }) {
 // Articles found in the first five results, of 31 everyday and 85 rulebook questions, on the final
 // version of 22 December 2026 (evals/results.md, "Search alone").
 const SEARCHES = [
-  { name: "By words", everyday: 21, rulebook: 79 },
+  { name: "By words", everyday: 22, rulebook: 79 },
   { name: "By meaning", everyday: 26, rulebook: 81 },
   { name: "Both, merged", everyday: 30, rulebook: 84, used: true },
   { name: "Both, then reranked", everyday: 28, rulebook: 83 },
@@ -260,8 +260,8 @@ function Limits() {
           three points between runs is noise.
         </li>
         <li>
-          <strong>An AI model drafted the questions</strong> from the regulations. A person has reviewed the
-          first 100, but not yet the 35 in everyday words.
+          <strong>An AI model drafted the questions</strong> from the regulations. A person has reviewed all
+          but one, and corrected the expected answers of seven.
         </li>
         <li>
           <strong>One judge.</strong> Whether an answer is fully backed is decided by a single model, different
