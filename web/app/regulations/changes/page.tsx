@@ -51,8 +51,8 @@ export default async function ChangesPage({ searchParams }: Props) {
       <h1>What changes next</h1>
       <p className="lede">
         {rulebooks.length > 0
-          ? `The FIA has published the rulebooks for ${season} (${rulebooks.join(", ")}) without saying what is different. PitWall compared every article with the one before, word by word.`
-          : `The rulebooks already hold some rules for ${season}, printed in full without saying what is different. PitWall compared them with the season before, word by word.`}
+          ? `The FIA has published the rulebooks for ${season} (${rulebooks.join(", ")}). PitWall compared every article with the one before, word by word.`
+          : `The rulebooks already hold some rules for ${season}. PitWall compared them with the season before, word by word.`}
       </p>
 
       <nav className="season-links" aria-label="Season">

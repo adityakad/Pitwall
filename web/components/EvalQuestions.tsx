@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { type PointerEvent, useState } from "react";
-import { type EvalQuestion, type Group, OUTCOMES, groups, result, tally } from "@/lib/evals";
+import { type EvalQuestion, type Group, OUTCOMES, articleNames, groups, result, tally } from "@/lib/evals";
 
 const FILTERS: { key: string; name: string; keep: (q: EvalQuestion) => boolean }[] = [
   { key: "wrong", name: "What went wrong", keep: (q) => result(q) !== "good" },
   { key: "everyday", name: "In everyday words", keep: (q) => q.group === "everyday" && q.in_scope },
+  { key: "next_season", name: "About 2027", keep: (q) => q.group === "next_season" && q.in_scope },
   { key: "outside", name: "Not in the rules", keep: (q) => !q.in_scope },
   { key: "all", name: "All", keep: () => true },
 ];
@@ -36,7 +37,7 @@ export function EvalQuestions({ questions }: { questions: EvalQuestion[] }) {
         </p>
       </div>
       <div className="filters" role="group" aria-label="Which questions to list">
-        {FILTERS.map((f) => (
+        {FILTERS.filter((f) => f === FILTERS[0] || questions.some(f.keep)).map((f) => (
           <button
             key={f.key}
             type="button"
@@ -120,7 +121,7 @@ function Asked({ q, open }: { q: EvalQuestion; open: boolean }) {
             <div>
               <dt>The rule is in</dt>
               <dd>
-                {list(q.expected)}
+                {articleNames(q.expected)}
                 {q.place ? `, ${PLACES[q.place - 1]} in the search results` : ", which the search didn't find"}
               </dd>
             </div>
@@ -128,7 +129,7 @@ function Asked({ q, open }: { q: EvalQuestion; open: boolean }) {
           {q.cited.length > 0 && (
             <div>
               <dt>It cited</dt>
-              <dd>{list(q.cited)}</dd>
+              <dd>{articleNames(q.cited)}</dd>
             </div>
           )}
           {q.judge && (
@@ -148,4 +149,3 @@ function Asked({ q, open }: { q: EvalQuestion; open: boolean }) {
 }
 
 const PLACES = ["1st", "2nd", "3rd", "4th", "5th"];
-const list = (ids: string[]) => ids.map((id) => (id.startsWith("Appendix") ? id : `Art. ${id}`)).join(", ");

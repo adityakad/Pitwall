@@ -1,8 +1,8 @@
 {
   "examples": [
     { "slug": "drivers-per-season", "question": "How many drivers can a team use in a season?" },
+    { "slug": "race-distance-2027", "question": "How long is the race in 2027?" },
     { "slug": "pit-exit-before-race", "question": "When is the pit lane exit opened before the race?" },
-    { "slug": "maximum-wheelbase", "question": "What is the maximum wheelbase of the car?" },
     { "slug": "closed-pit-lane", "question": "What happens if a driver enters a closed pit lane?" },
     { "slug": "dry-tyre-sets", "question": "How many sets of dry tyres does each driver get?" },
     { "slug": "monaco-2023", "question": "Who won the 2023 Monaco Grand Prix?", "note": "try to catch it out", "refused": true }

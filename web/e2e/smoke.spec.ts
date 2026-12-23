@@ -29,8 +29,8 @@ test("the live site answers a question with a verified citation, and shares it",
 test("the live site answers a suggested question at once", async ({ page }) => {
   await page.goto("/");
   await listening(page);
-  await page.getByRole("button", { name: "What is the maximum wheelbase of the car?" }).click();
-  await expect(page.locator(".answer-text")).toContainText("3400mm", { timeout: 1000 });
+  await page.getByRole("button", { name: "How long is the race in 2027?" }).click();
+  await expect(page.locator(".answer-text")).toContainText("290", { timeout: 1000 });
   await page.goto("/answer/halo");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("What tests must the secondary roll structure pass?");
 });

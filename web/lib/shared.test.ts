@@ -5,7 +5,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 it("opens a prepared answer without the API, with how it was found", async () => {
   vi.stubGlobal("fetch", vi.fn(() => Promise.reject(new Error("asleep"))));
-  const shared = (await openShared("maximum-wheelbase"))!;
+  const shared = (await openShared("race-distance-2027"))!;
   const response = asResponse(shared);
   expect(response.read!.length).toBeGreaterThan(0);
   expect(response.usage?.input_tokens).toBeGreaterThan(0);

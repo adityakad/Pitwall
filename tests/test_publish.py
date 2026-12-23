@@ -5,12 +5,24 @@ from pathlib import Path
 
 import pytest
 
-from pitwall.answer.models import Usage
+from pitwall.answer.models import Citation, Usage
 from pitwall.evals.dataset import EvalQuestion, load_questions
 from pitwall.evals.publish import Run, in_full, load_history, outcome, publish, write
 from pitwall.evals.records import EvalRecord, JudgeVerdict
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def cited(chunk_id: str, article_id: str) -> Citation:
+    return Citation(
+        article_id=article_id,
+        chunk_id=chunk_id,
+        document="sporting",
+        document_title="2027 F1 Regulations - Section B [Sporting]",
+        title=None,
+        page=1,
+        quote="Four.",
+    )
 
 
 def record(qid="s1", verdict="supported", **kw) -> EvalRecord:
@@ -62,6 +74,7 @@ def test_a_run_is_counted_added_to_the_history_once_and_written(tmp_path):
         record("s3", **(REFUSED | OUTSIDE)),
         record("s4", error="503 UNAVAILABLE"),  # the model wasn't there: not counted
         record("e1", verdict="unsupported", false_changes=["2027"]),
+        record("n1", citations=[cited("sporting:B8.2.7@2027", "B8.2.7")]),
     ]
     before = Run(date="2026-12-17", commit="a", name="First", changed="-")
     history = [before]
@@ -74,6 +87,7 @@ def test_a_run_is_counted_added_to_the_history_once_and_written(tmp_path):
     assert (rulebook.found, rulebook.cited, rulebook.faithful) == ((1, 2), (1, 2), (1, 1))
     assert (rulebook.refused, rulebook.false_changes) == ((1, 1), 0)
     assert (everyday.faithful, everyday.refused, everyday.false_changes) == ((0, 1), None, 1)
+    assert history[-1].next_season.cited == (1, 1) and history[0].next_season is None
 
     write(history, page, tmp_path / "history.json", tmp_path / "evals.json")
     assert load_history(tmp_path / "history.json") == history
@@ -82,6 +96,7 @@ def test_a_run_is_counted_added_to_the_history_once_and_written(tmp_path):
     asked = {q["id"]: q for q in saved["questions"]}
     assert asked["s1"]["judge"] is None and asked["e1"]["judge"] == "Says more."
     assert asked["s4"]["outcome"] == "failed" and asked["s4"]["answer"] is None
+    assert (asked["n1"]["group"], asked["n1"]["cited"]) == ("next_season", ["B8.2.7@2027"])
 
 
 def test_a_question_that_failed_is_shown_as_left_out():
@@ -96,5 +111,8 @@ def test_a_question_that_failed_is_shown_as_left_out():
 def test_the_published_page_matches_the_questions_and_the_history():
     page = json.loads((ROOT / "web/data/evals.json").read_text())
     assert page["runs"] == json.loads((ROOT / "evals/history.json").read_text())
-    dataset = {q.id: q.question for q in load_questions(ROOT / "evals/questions.jsonl", "all")}
-    assert {q["id"]: q["question"] for q in page["questions"]} == dataset
+    dataset = load_questions(ROOT / "evals/questions.jsonl", "all")
+    assert {q["id"]: q["question"] for q in page["questions"]} == {
+        q.id: q.question for q in dataset
+    }
+    assert page["unreviewed"] == sum(not q.reviewed for q in dataset)

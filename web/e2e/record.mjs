@@ -1,4 +1,5 @@
-// Records docs/demo.webp, the short film in the README, from a running site:
+// Records docs/demo.webp, the short film in the README, from a running site and its API (the
+// question is a prepared one, so it costs no Gemini call):
 //   node e2e/record.mjs http://localhost:3100 ../docs/demo.webp      (needs ffmpeg)
 // Time in the page is stopped and moved on frame by frame, so it runs smoothly on any machine.
 
@@ -31,6 +32,14 @@ async function film(seconds, act) {
     await page.screenshot({ path: join(frames, `${String(count++).padStart(4, "0")}.png`) });
   }
 }
+/** Go to a page from the header. Its loading needs the time in the page to pass, unfilmed. */
+async function open(name, selector) {
+  await page.getByRole("link", { name, exact: true }).click();
+  for (let i = 0; i < 100 && !(await page.locator(selector).first().isVisible()); i++) {
+    await page.clock.runFor(100);
+    await page.waitForTimeout(50);
+  }
+}
 const scrollTo = (selector, block) =>
   page.evaluate(([s, b]) => document.querySelector(s).scrollIntoView({ block: b, behavior: "instant" }), [selector, block]);
 
@@ -54,8 +63,14 @@ for (const row of [1, 3]) {
   await page.locator(".how-found tbody tr").nth(row - 1).hover();
   await film(1.1);
 }
-await page.getByRole("link", { name: "Evals" }).click();
-await page.locator(".bars").first().waitFor();
+await open("Changes", ".changes-car canvas");
+await page.evaluate(() => {
+  const below = document.querySelector("header").offsetHeight + 24;
+  window.scrollBy({ top: document.querySelector(".season-links").getBoundingClientRect().top - below, behavior: "instant" });
+});
+await page.waitForTimeout(1500); // the car's points arrive
+await film(3.6);
+await open("Evals", ".bars");
 await film(1.2);
 await page.locator(".bars .bad").nth(1).hover();
 await film(1);

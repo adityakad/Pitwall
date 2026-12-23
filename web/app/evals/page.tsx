@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 
 export default function EvalsPage() {
   const last = evals.runs.at(-1)!;
-  const invented = (last.rulebook?.false_changes ?? 0) + (last.everyday?.false_changes ?? 0);
+  const invented = (last.rulebook?.false_changes ?? 0) + (last.everyday?.false_changes ?? 0) + (last.next_season?.false_changes ?? 0);
   return (
     <div className="page">
       <PageHeader />
@@ -52,9 +52,10 @@ const COLUMNS: { key: "found" | "cited" | "faithful"; name: string }[] = [
   { key: "cited", name: "Rule cited" },
   { key: "faithful", name: "Fully backed" },
 ];
-const WORDINGS: { key: "rulebook" | "everyday"; name: string }[] = [
+const WORDINGS: { key: "rulebook" | "everyday" | "next_season"; name: string }[] = [
   { key: "rulebook", name: "Rulebook's words" },
   { key: "everyday", name: "Everyday words" },
+  { key: "next_season", name: "About 2027" },
 ];
 
 function Runs({ runs }: { runs: Run[] }) {
@@ -126,10 +127,10 @@ function Score({ count, best }: { count: Count | null; best: boolean }) {
 
 /* --- what the numbers decided ------------------------------------------------------------- */
 
-// Articles found in the first five results, of 31 everyday and 85 rulebook questions, on the final
-// version of 22 December 2026 (evals/results.md, "Search alone").
+// Articles found in the first five results, of 31 everyday and 85 rulebook questions, with the
+// rulebooks of both seasons, 23 December 2026 (evals/results.md, "Search alone").
 const SEARCHES = [
-  { name: "By words", everyday: 22, rulebook: 79 },
+  { name: "By words", everyday: 24, rulebook: 80 },
   { name: "By meaning", everyday: 26, rulebook: 81 },
   { name: "Both, merged", everyday: 30, rulebook: 84, used: true },
   { name: "Both, then reranked", everyday: 28, rulebook: 83 },
@@ -203,7 +204,7 @@ function Decisions() {
         <h3>Next year&apos;s rules are compared by code</h3>
         <div>
           <p>
-            The FIA prints the rules approved for 2027 and 2028 in full, without saying what is new. Asked to
+            The FIA prints the rules for a later season as whole articles, not as a list of what is new. Asked to
             spot the difference, the model saw changes where there were none. Now code compares the texts and
             hands the model the exact difference, and a sentence about a change that no rule backs is taken
             out. The evals count false changes, and a single one fails the build.
@@ -261,7 +262,8 @@ function Limits() {
         </li>
         <li>
           <strong>An AI model drafted the questions</strong> from the regulations. A person has since
-          reviewed them all, and corrected the expected answers of seven.
+          reviewed {evals.unreviewed ? `all but the newest ${evals.unreviewed}` : "them all"}, and corrected the
+          expected answers of seven.
         </li>
         <li>
           <strong>One judge.</strong> Whether an answer is fully backed is decided by a single model, different

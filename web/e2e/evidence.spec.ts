@@ -58,7 +58,7 @@ async function preview(page: Page, request: APIRequestContext, path: string) {
 
 test("a shared link shows a picture of its own", async ({ page, request }) => {
   const seen = new Map<string, Buffer>();
-  for (const path of ["/", "/evals", "/answer/halo", "/answer/maximum-wheelbase", "/answer/no.answer"]) {
+  for (const path of ["/", "/evals", "/answer/halo", "/answer/race-distance-2027", "/answer/no.answer"]) {
     seen.set(path, (await preview(page, request, path)).body);
   }
   expect(new Set([...seen.values()].map((b) => b.toString("base64"))).size).toBe(seen.size);

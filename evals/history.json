@@ -23,7 +23,8 @@
    ],
    "false_changes": null
   },
-  "everyday": null
+  "everyday": null,
+  "next_season": null
  },
  {
   "date": "2026-12-22",
@@ -46,7 +47,8 @@
     4
    ],
    "false_changes": null
-  }
+  },
+  "next_season": null
  },
  {
   "date": "2026-12-22",
@@ -88,6 +90,70 @@
    "refused": [
     4,
     4
+   ],
+   "false_changes": 0
+  },
+  "next_season": null
+ },
+ {
+  "date": "2026-12-23",
+  "commit": "04a1cb5",
+  "name": "Two rulebooks",
+  "changed": "The 2027 rulebooks next to the 2026 ones, and 16 questions about them.",
+  "rulebook": {
+   "found": [
+    84,
+    85
+   ],
+   "cited": [
+    84,
+    85
+   ],
+   "faithful": [
+    83,
+    85
+   ],
+   "refused": [
+    15,
+    15
+   ],
+   "false_changes": 0
+  },
+  "everyday": {
+   "found": [
+    30,
+    31
+   ],
+   "cited": [
+    29,
+    31
+   ],
+   "faithful": [
+    30,
+    30
+   ],
+   "refused": [
+    4,
+    4
+   ],
+   "false_changes": 0
+  },
+  "next_season": {
+   "found": [
+    14,
+    14
+   ],
+   "cited": [
+    13,
+    14
+   ],
+   "faithful": [
+    13,
+    13
+   ],
+   "refused": [
+    2,
+    2
    ],
    "false_changes": 0
   }

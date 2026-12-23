@@ -45,7 +45,7 @@ test("without WebGL the page works and says something else", async ({ page }) =>
   await page.goto("/");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Ask the rulebook.");
   await expect(page.locator(".scene")).toHaveCount(0);
-  await page.getByRole("button", { name: "What is the maximum wheelbase of the car?" }).click();
+  await page.getByRole("button", { name: "How long is the race in 2027?" }).click();
   await expect(page.locator(".answer")).toBeVisible();
 });
 

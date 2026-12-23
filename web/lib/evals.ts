@@ -21,12 +21,13 @@ export interface Run {
   changed: string;
   rulebook: Scores | null;
   everyday: Scores | null;
+  next_season?: Scores | null; // about the 2027 rulebook: not in the runs before it
 }
 
 export interface EvalQuestion {
   id: string;
   question: string;
-  group: "rulebook" | "everyday";
+  group: "rulebook" | "everyday" | "next_season";
   in_scope: boolean;
   outcome: Outcome;
   expected: string[];
@@ -43,6 +44,7 @@ export interface Evals {
   judge: string;
   cost_usd: number;
   p50_ms: number;
+  unreviewed: number; // questions whose expected answer no person has checked yet
   runs: Run[];
   questions: EvalQuestion[];
 }
@@ -65,19 +67,29 @@ export const result = (q: EvalQuestion): Result =>
   q.outcome === "failed" ? "out" : q.outcome === "right" || q.outcome === "refused" ? "good" : "bad";
 
 export interface Group {
-  key: "rulebook" | "everyday" | "outside";
+  key: "rulebook" | "everyday" | "next_season" | "outside";
   name: string;
   questions: EvalQuestion[];
 }
 
-/** The questions in three groups, by how they are worded and whether the rules answer them. */
+/** The questions in groups: by how they are worded, about 2027, and those the rules don't answer. */
 export function groups(questions: EvalQuestion[]): Group[] {
   const inside = questions.filter((q) => q.in_scope);
-  return [
+  const all: Group[] = [
     { key: "rulebook", name: "Asked in the rulebook's words", questions: inside.filter((q) => q.group === "rulebook") },
     { key: "everyday", name: "Asked in everyday words", questions: inside.filter((q) => q.group === "everyday") },
+    { key: "next_season", name: "About the 2027 rulebook", questions: inside.filter((q) => q.group === "next_season") },
     { key: "outside", name: "Not in the rules, so it should refuse", questions: questions.filter((q) => !q.in_scope) },
   ];
+  return all.filter((g) => g.questions.length > 0);
+}
+
+/** "B8.2.7@2027" is the rule of that number in the 2027 rulebook: "Art. B8.2.7 (2027)". */
+export function articleNames(ids: string[]): string {
+  return ids
+    .map((id) => id.replace(/@(\d{4})$/, " ($1)"))
+    .map((id) => (id.startsWith("Appendix") ? id : `Art. ${id}`))
+    .join(", ");
 }
 
 /** [right, counted]: questions the model wasn't there for don't count either way. */
