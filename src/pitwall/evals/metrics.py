@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from pitwall.answer.models import Citation
+from pitwall.evals.completeness import needs_check
 from pitwall.evals.records import EvalRecord, RetrievedRef
 from pitwall.pricing import estimate_cost
 
@@ -46,6 +47,8 @@ class SetupMetrics(BaseModel):
     answer_rate: float | None = None
     faithfulness: float | None = None
     n_judged: int = 0
+    completeness: float | None = None
+    n_unchecked: int = 0  # answers with facts to state whose check didn't happen
     refusal_accuracy: float | None = None
     false_changes: int | None = None
     p50_latency_ms: float | None = None
@@ -91,6 +94,8 @@ def compute_metrics(setup: str, records: list[EvalRecord]) -> SetupMetrics:
     gen_in = [r for r in ins if r.refused is not None]
     gen_out = [r for r in outs if r.refused is not None]
     judged = [r for r in gen_in if r.judge is not None]
+    to_check = [r for r in gen_in if needs_check(r)]
+    checked = [r for r in to_check if r.left_out is not None]
     with_usage = [r for r in generated if r.usage is not None]
     return SetupMetrics(
         setup=setup,
@@ -102,6 +107,8 @@ def compute_metrics(setup: str, records: list[EvalRecord]) -> SetupMetrics:
         answer_rate=_mean([float(not r.refused) for r in gen_in]),
         faithfulness=_mean([float(r.judge.verdict == "supported") for r in judged]),
         n_judged=len(judged),
+        completeness=_mean([float(not r.left_out) for r in checked]),
+        n_unchecked=len(to_check) - len(checked),
         refusal_accuracy=_mean([float(bool(r.refused)) for r in gen_out]),
         false_changes=sum(bool(r.false_changes) for r in generated) if generated else None,
         p50_latency_ms=median([r.latency_ms for r in generated]) if generated else None,

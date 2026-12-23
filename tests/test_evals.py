@@ -31,7 +31,8 @@ def test_dataset_shape():
     everyday = [q for q in questions if q.id.startswith("e")]
     assert len(everyday) == 35  # worded as people ask, not as the rulebook writes
     later = [q for q in questions if q.id.startswith("n")]
-    assert len(later) == 16  # about the 2027 rulebook
+    assert len(later) == 17  # about the 2027 rulebook
+    assert all(q.must_say for q in questions if q.in_scope)
     ci = load_questions(QUESTIONS, "ci")
     assert len(ci) == 28
     assert sum(not q.in_scope for q in ci) >= 5
@@ -52,6 +53,10 @@ def test_question_validation():
         EvalQuestion(id="x", question="q", in_scope=True, expected_article_ids=[])
     with pytest.raises(ValueError, match="must not expect"):
         EvalQuestion(id="x", question="q", in_scope=False, expected_article_ids=["B1"])
+    with pytest.raises(ValueError, match="no facts"):
+        EvalQuestion(
+            id="x", question="q", in_scope=False, expected_article_ids=[], must_say=["four"]
+        )
 
 
 def test_duplicate_ids_rejected(tmp_path):

@@ -56,6 +56,11 @@ OUTSIDE = {"in_scope": False, "expected_article_ids": [], "hit_rank": None, "jud
     [
         (record(), "right"),
         (record(verdict="partially_supported"), "doubtful"),
+        (record(must_say=["four", "more in 2026"], left_out=["more in 2026"]), "incomplete"),
+        (record(must_say=["four"], left_out=[]), "right"),
+        (record(must_say=["four"]), "right"),  # not checked
+        (record(verdict="partially_supported", left_out=["four"]), "doubtful"),
+        (record(citation_correct=False, left_out=["four"]), "other_article"),
         (record(citation_correct=False), "other_article"),
         (record(**REFUSED), "missed"),
         (record(**(REFUSED | OUTSIDE)), "refused"),
@@ -74,7 +79,9 @@ def test_a_run_is_counted_added_to_the_history_once_and_written(tmp_path):
         record("s3", **(REFUSED | OUTSIDE)),
         record("s4", error="503 UNAVAILABLE"),  # the model wasn't there: not counted
         record("e1", verdict="unsupported", false_changes=["2027"]),
-        record("n1", citations=[cited("sporting:B8.2.7@2027", "B8.2.7")]),
+        record("e2", must_say=["four", "or five"], left_out=["or five"]),
+        record("e3", must_say=["four"], left_out=[]),
+        record("n1", must_say=["four"], citations=[cited("sporting:B8.2.7@2027", "B8.2.7")]),
     ]
     before = Run(date="2026-12-17", commit="a", name="First", changed="-")
     history = [before]
@@ -86,7 +93,9 @@ def test_a_run_is_counted_added_to_the_history_once_and_written(tmp_path):
     rulebook, everyday = history[-1].rulebook, history[-1].everyday
     assert (rulebook.found, rulebook.cited, rulebook.faithful) == ((1, 2), (1, 2), (1, 1))
     assert (rulebook.refused, rulebook.false_changes) == ((1, 1), 0)
-    assert (everyday.faithful, everyday.refused, everyday.false_changes) == ((0, 1), None, 1)
+    assert (everyday.faithful, everyday.refused, everyday.false_changes) == ((2, 3), None, 1)
+    assert (everyday.complete, rulebook.complete) == ((1, 2), None)
+    assert history[-1].next_season.complete is None  # there are facts, but no check
     assert history[-1].next_season.cited == (1, 1) and history[0].next_season is None
 
     write(history, page, tmp_path / "history.json", tmp_path / "evals.json")
@@ -95,6 +104,7 @@ def test_a_run_is_counted_added_to_the_history_once_and_written(tmp_path):
     assert saved["p50_ms"] == 1500 and saved["model"] == "gemini-3.5-flash-lite"
     asked = {q["id"]: q for q in saved["questions"]}
     assert asked["s1"]["judge"] is None and asked["e1"]["judge"] == "Says more."
+    assert asked["e2"]["left_out"] == ["or five"] and asked["s1"]["left_out"] == []
     assert asked["s4"]["outcome"] == "failed" and asked["s4"]["answer"] is None
     assert (asked["n1"]["group"], asked["n1"]["cited"]) == ("next_season", ["B8.2.7@2027"])
 

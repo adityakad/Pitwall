@@ -9,6 +9,7 @@ from pitwall.answer.context import unbacked_years
 from pitwall.answer.generator import is_outside_failure
 from pitwall.answer.prompt import prompt_sha
 from pitwall.answer.service import Answerer
+from pitwall.evals.completeness import Examiner, check_facts
 from pitwall.evals.dataset import EvalQuestion
 from pitwall.evals.judge import JUDGE_VERSION, Judge
 from pitwall.evals.metrics import article_matches, first_hit_rank, rule_of
@@ -79,7 +80,7 @@ def _judge_stale(rec: EvalRecord, q: EvalQuestion, judge: Judge | None) -> bool:
 
 def _score(rec: EvalRecord, q: EvalQuestion) -> EvalRecord:
     """(Re)compute the label-dependent fields from what was retrieved and cited."""
-    rec.expected_article_ids = q.expected_article_ids
+    rec.expected_article_ids, rec.must_say = q.expected_article_ids, q.must_say
     rec.hit_rank = first_hit_rank([rule_of(r) for r in rec.retrieved], q.expected_article_ids)
     if rec.refused is not None:
         rec.citation_correct = not rec.refused and any(
@@ -113,6 +114,7 @@ def run_setup(
     out_path: Path,
     answerer: Answerer | None = None,
     judge: Judge | None = None,
+    examiner: Examiner | None = None,
     throttle: Throttle | None = None,
     judge_throttle: Throttle | None = None,
     k: int = 6,
@@ -125,8 +127,8 @@ def run_setup(
     Questions that failed because the model or the network wasn't there are asked again after
     each pause in `retry_after` (seconds). Any other error is ours, and stays an error.
 
-    `throttle` spaces the answer model's calls and `judge_throttle` the judge's: they are
-    different models with separate rate limits."""
+    `throttle` spaces the answer model's calls and `judge_throttle` the judge's and the
+    examiner's: they are different models with separate rate limits."""
     throttle = throttle or Throttle(None)
     judge_throttle = judge_throttle or throttle
     cached = load_cached(out_path)
@@ -199,6 +201,22 @@ def run_setup(
         status = "ERR" if rec.error else ("hit" if rec.hit_rank else "miss")
         progress(f"[{retriever.name}] {note} {rec.id} {status}")
 
+    def look_for_gaps(examiner: Examiner) -> None:
+        """What the answers leave out, once they are all there: several fit in one call."""
+        for pause in (*retry_after, None):
+            try:
+                return check_facts(records, examiner, judge_throttle.wait)
+            except Exception as exc:  # what is checked by now is kept
+                if is_daily_quota_error(exc):
+                    flush()
+                    raise QuotaExhaustedError(quota_summary(exc), records) from exc
+                if not is_outside_failure(exc):
+                    raise
+                if pause is None:
+                    return progress(f"[{retriever.name}] some answers weren't checked: {exc}"[:300])
+                progress(f"[{retriever.name}] the check for gaps failed: again in {pause:g} s")
+                sleep(pause)
+
     again: list[int] = []  # positions of the questions worth another try
     for n, q in enumerate(questions):
         rec, reused, outside = evaluate(q)
@@ -223,4 +241,7 @@ def run_setup(
             flush()
             report("again", records[n])
     flush()
+    if examiner is not None:
+        look_for_gaps(examiner)
+        flush()
     return records

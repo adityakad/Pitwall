@@ -34,6 +34,8 @@ def check(thresholds: Thresholds, metrics: list[SetupMetrics]) -> list[str]:
     failures = []
     if m.n_errors > thresholds.max_errors:
         failures.append(f"{m.n_errors} questions errored (max {thresholds.max_errors})")
+    if m.completeness is not None and m.n_unchecked > thresholds.max_errors:
+        failures.append(f"{m.n_unchecked} answers weren't checked for what they leave out")
     for name, floor in thresholds.min.items():
         value = getattr(m, name)
         if value is None:

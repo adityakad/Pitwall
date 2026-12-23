@@ -13,6 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from pitwall.evals.completeness import needs_check
 from pitwall.evals.dataset import EvalQuestion
 from pitwall.evals.metrics import GROUPS, Group, compute_metrics, group_of, rule_of
 from pitwall.evals.records import EvalRecord
@@ -20,7 +21,9 @@ from pitwall.evals.records import EvalRecord
 HISTORY_PATH = Path("evals/history.json")
 PAGE_PATH = Path("web/data/evals.json")
 
-Outcome = Literal["right", "refused", "missed", "other_article", "doubtful", "invented", "failed"]
+Outcome = Literal[
+    "right", "refused", "missed", "other_article", "doubtful", "incomplete", "invented", "failed"
+]
 Count = tuple[int, int]  # how many of how many
 
 
@@ -30,6 +33,7 @@ class Scores(BaseModel):
     found: Count | None = None  # an expected article in the top 5
     cited: Count | None = None  # answered, and cites an expected article
     faithful: Count | None = None  # answers that the judge finds fully supported
+    complete: Count | None = None  # answers that state every fact they should
     refused: Count | None = None  # questions the rules don't answer, refused
     false_changes: int | None = None
 
@@ -55,6 +59,7 @@ class Question(BaseModel):
     place: int | None  # of the first expected article among the results
     answer: str | None
     judge: str | None  # why the judge doesn't find it fully supported
+    left_out: list[str]  # facts it should state and doesn't
 
 
 def outcome(r: EvalRecord) -> Outcome:
@@ -66,13 +71,16 @@ def outcome(r: EvalRecord) -> Outcome:
         return "missed"
     if not r.citation_correct:
         return "other_article"
-    return "right" if r.judge is None or r.judge.verdict == "supported" else "doubtful"
+    if r.judge and r.judge.verdict != "supported":
+        return "doubtful"
+    return "incomplete" if r.left_out else "right"
 
 
 def scores(records: Sequence[EvalRecord]) -> Scores:
     ok = [r for r in records if outcome(r) != "failed"]
     inside, outside = [r for r in ok if r.in_scope], [r for r in ok if not r.in_scope]
     judged = [r for r in inside if r.judge]
+    checked = [r for r in inside if needs_check(r) and r.left_out is not None]
 
     def count(rows: list[EvalRecord], good) -> Count | None:
         return (sum(bool(good(r)) for r in rows), len(rows)) if rows else None
@@ -81,6 +89,7 @@ def scores(records: Sequence[EvalRecord]) -> Scores:
         found=count(inside, lambda r: r.hit_rank),
         cited=count(inside, lambda r: r.citation_correct),
         faithful=count(judged, lambda r: r.judge.verdict == "supported"),
+        complete=count(checked, lambda r: not r.left_out),
         refused=count(outside, lambda r: r.refused),
         false_changes=sum(bool(r.false_changes) for r in ok),
     )
@@ -100,6 +109,7 @@ def question(r: EvalRecord) -> Question:
         place=r.hit_rank,
         answer=None if result == "failed" else r.answer,
         judge=r.judge.explanation if doubt else None,
+        left_out=r.left_out or [],
     )
 
 

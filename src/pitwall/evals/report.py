@@ -25,6 +25,9 @@ at least one expected article with a verified quote. A refusal counts as a miss.
 - **Answer rate**: share of in-scope questions answered rather than refused.
 - **Faithfulness**: share of answered in-scope questions the LLM judge rates "supported": every \
 claim backed by the cited passages (partially supported counts as a fail).
+- **Completeness**: share of answered in-scope questions whose answer states every fact on the \
+question's list (`must_say` in `questions.jsonl`). The judge names the words that state each fact, \
+and code checks that they are in the answer.
 - **Refusal accuracy**: share of out-of-scope questions refused.
 - **False changes**: answers that bring up a later year which nothing they cite backs. Counted \
 in code from the approved changes, not by the judge.
@@ -52,15 +55,15 @@ def _by_wording(records: dict[str, list[EvalRecord]]) -> list[str]:
             rows.append(
                 f"| `{setup}` | {label} | {m.n_in_scope} + {m.n_out_of_scope} | {_pct(m.hit_at_5)} "
                 f"| {_pct(m.citation_accuracy)} | {_pct(m.answer_rate)} | {_pct(m.faithfulness)} "
-                f"| {_pct(m.refusal_accuracy)} |"
+                f"| {_pct(m.completeness)} | {_pct(m.refusal_accuracy)} |"
             )
     return [
         "",
         "## By kind of question",
         "",
         "| Setup | Questions | In + out of scope | Hit@5 | Citation acc. | Answer rate "
-        "| Faithfulness | Refusal acc. |",
-        "|---|---|---|---|---|---|---|---|",
+        "| Faithfulness | Completeness | Refusal acc. |",
+        "|---|---|---|---|---|---|---|---|---|",
         *rows,
     ]
 
@@ -82,9 +85,10 @@ def render(
         f"Dataset: {dataset}. Answer model: `{model or 'n/a'}`. Judge: `{judge_model or 'n/a'}`.",
         "Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).",
         "",
-        "| Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Refusal acc. "
-        "| False changes | p50 latency | Avg tokens in / out | Est. cost / 1k questions |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
+        "| Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Completeness "
+        "| Refusal acc. | False changes | p50 latency | Avg tokens in / out "
+        "| Est. cost / 1k questions |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for m in metrics:
         tokens = (
@@ -97,7 +101,7 @@ def render(
         lines.append(
             f"| `{m.setup}` | {_pct(m.hit_at_5)} | {_num(m.mrr_at_5, '{:.3f}')} "
             f"| {_pct(m.citation_accuracy)} | {_pct(m.answer_rate)} "
-            f"| {_pct(m.faithfulness)} | {_pct(m.refusal_accuracy)} "
+            f"| {_pct(m.faithfulness)} | {_pct(m.completeness)} | {_pct(m.refusal_accuracy)} "
             f"| {_num(m.false_changes, '{:d}')} | {lat} | {tokens} | {cost} |"
         )
     if model is None:
@@ -112,6 +116,9 @@ def render(
     errors = sum(m.n_errors for m in metrics)
     if errors:
         lines.append(f"\n**{errors} question runs errored and are excluded**; re-run to retry.")
+    unchecked = sum(m.n_unchecked for m in metrics if m.completeness is not None)
+    if unchecked:
+        lines.append(f"\n**{unchecked} answers weren't checked for what they leave out.**")
     lines += _by_wording(records)
     lines += ["", DEFINITIONS]
 
@@ -120,23 +127,29 @@ def render(
         misses = [r for r in recs if r.in_scope and r.error is None and r.citation_correct is False]
         wrongly_answered = [r for r in recs if not r.in_scope and r.refused is False]
         unfaithful = [r for r in recs if r.judge and r.judge.verdict != "supported"]
+        incomplete = [r for r in recs if r.left_out]
         retrieval_misses = [r for r in recs if r.in_scope and r.error is None and not r.hit_rank]
         false_changes = [r for r in recs if r.false_changes]
-        if not (misses or wrongly_answered or unfaithful or retrieval_misses or false_changes):
-            continue
-        lines += [f"<details><summary><code>{setup}</code></summary>", ""]
-        for title, rows in (
+        titles = (
             ("Retrieval misses (no expected article in top 5)", retrieval_misses),
             ("Citation misses", misses),
             ("Out-of-scope questions answered", wrongly_answered),
             ("Judged not fully supported", unfaithful),
+            ("Left something out", incomplete),
             ("False changes", false_changes),
-        ):
+        )
+        if not any(rows for _, rows in titles):
+            continue
+        lines += [f"<details><summary><code>{setup}</code></summary>", ""]
+        for title, rows in titles:
             if not rows:
                 continue
             lines.append(f"**{title}**")
             lines.append("")
             for r in rows:
+                if rows is incomplete:
+                    lines.append(f"- `{r.id}` {r.question} Not stated: {'; '.join(r.left_out)}")
+                    continue
                 got = ", ".join(r.cited_article_ids) or ("refused" if r.refused else "-")
                 if title.startswith("Retrieval"):
                     got = ", ".join(x.article_id for x in r.retrieved[:5])

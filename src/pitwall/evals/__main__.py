@@ -56,7 +56,7 @@ def main() -> None:
     run.add_argument("--subset", choices=["all", "ci"], default="all")
     run.add_argument("--setups", default="all", help=f"comma list of {', '.join(SETUPS)}")
     run.add_argument("--retrieval-only", action="store_true", help="no LLM calls")
-    run.add_argument("--no-judge", action="store_true", help="skip the faithfulness judge")
+    run.add_argument("--no-judge", action="store_true", help="skip the judge's two checks")
     run.add_argument("--rpm", type=float, default=15, help="max requests per minute, per model")
     run.add_argument("--questions", type=Path, default=EVALS / "questions.jsonl")
     run.add_argument("--runs-dir", type=Path, default=EVALS / "runs")
@@ -84,13 +84,14 @@ def main() -> None:
     questions = load_questions(args.questions, args.subset)
     components = RetrievalComponents(settings)
 
-    answerer_for = judge = None
+    answerer_for = judge = examiner = None
     if not args.retrieval_only:
         if settings.gemini_api_key is None:
             sys.exit("GEMINI_API_KEY is not set (or pass --retrieval-only).")
         from pitwall.answer.context import Context
         from pitwall.answer.generator import GeminiGenerator
         from pitwall.answer.service import make_answerer
+        from pitwall.evals.completeness import GeminiExaminer
         from pitwall.evals.judge import GeminiJudge
 
         key = settings.gemini_api_key.get_secret_value()
@@ -108,6 +109,7 @@ def main() -> None:
 
         if not args.no_judge:
             judge = GeminiJudge(key, settings.judge_model)
+            examiner = GeminiExaminer(key, settings.judge_model)
 
     throttle, judge_throttle = Throttle(args.rpm), Throttle(args.rpm)
     all_metrics, all_records = [], {}
@@ -122,6 +124,7 @@ def main() -> None:
                 # after a quota stop: only search is measured, saved answers are kept
                 answerer=answerer_for(retriever) if answerer_for and not stopped else None,
                 judge=judge,
+                examiner=None if stopped else examiner,
                 throttle=throttle,
                 judge_throttle=judge_throttle,
                 k=settings.answer_k,

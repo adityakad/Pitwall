@@ -10,6 +10,7 @@ class EvalQuestion(BaseModel):
     expected_article_ids: list[str]
     document: str | None = None
     reference_answer: str = ""
+    must_say: list[str] = []  # the facts an answer has to state: see completeness.py
     ci: bool = False
     reviewed: bool = False
 
@@ -19,6 +20,8 @@ class EvalQuestion(BaseModel):
             raise ValueError(f"{self.id}: in-scope question needs expected_article_ids")
         if not self.in_scope and self.expected_article_ids:
             raise ValueError(f"{self.id}: out-of-scope question must not expect articles")
+        if not self.in_scope and self.must_say:
+            raise ValueError(f"{self.id}: out-of-scope question has no facts to state")
         return self
 
 

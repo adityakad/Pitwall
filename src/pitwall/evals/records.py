@@ -45,4 +45,8 @@ class EvalRecord(BaseModel):
     judge: JudgeVerdict | None = None
     judge_model: str | None = None
     judge_version: str | None = None
+    # What the answer must state, and which of that it doesn't (None: not checked)
+    must_say: list[str] = []
+    left_out: list[str] | None = None
+    facts_sha: str | None = None  # of the question, the answer, the facts and the judge
     error: str | None = None
