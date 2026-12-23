@@ -191,7 +191,7 @@ def test_prompt_says_what_becomes_of_a_rule_in_the_next_rulebook():
     prompt = build_prompt("Limits?", moved_up("B8.3.1", "B8.3.2", "B8.3.3", "B8.3.4"))
     first, second, third, fourth = prompt.split("PASSAGE ")[1:5]
     assert "current rule; the 2027 rulebook repeats it word for word" in first
-    assert "From 2027: this article is not in the 2027 rulebook." in second
+    assert "From 2027: this rule is not in the 2027 rulebook." in second
     assert "APPROVED CHANGES to Article B8.3.3:" in third
     assert "- From 2027 (it is Article B8.3.2 then): “" in third
     assert "“attaches five seals" in third or "five seals" in third
@@ -201,9 +201,25 @@ def test_prompt_says_what_becomes_of_a_rule_in_the_next_rulebook():
 def test_question_about_the_next_season_names_each_rule_by_its_number_now():
     prompt = build_prompt("Limits in 2027?", moved_up("B8.3.1", "B8.3.2@2027", "B8.3.2"))
     assert "Approved changes apply in 2027 to: B8.3.3 (then B8.3.2)." in prompt
-    assert "Not in the 2027 rulebook: B8.3.2." in prompt
+    assert "Not in the 2027 rulebook: B8.3.2. If one of these is the rule that was" in prompt
     assert "The 2027 rulebook repeats these word for word: B8.3.1;" in prompt
     assert build_prompt("Limits next season?", moved_up("B8.3.1")).count("asks about 2027") == 1
+
+
+def test_a_condition_that_only_names_this_season_is_met_by_everyone():
+    extra = version(
+        "B8.2.3",
+        "B8.2.3 One additional unit, in the following conditions:\n"
+        "a. In the 2026 Championship\n"
+        "b. If the supplier is in its first year.",
+    )
+    hits = [RetrievedChunk(chunk=c, score=1.0) for c in (BY_ID["B8.2.2"], extra)]
+    said = 'PASSAGE 2 applies to every driver today, because its condition "In the 2026 Champ'
+    assert said in build_prompt("How many MGU-Ks?", hits)
+    assert "applies to every driver" not in build_prompt("How many MGU-Ks in 2027?", hits)
+    later = extra.model_copy(update={"text": extra.text.replace("2026", "2027")})
+    unmet = [RetrievedChunk(chunk=later, score=1.0)]
+    assert "applies to every driver" not in build_prompt("How many MGU-Ks?", unmet)
 
 
 def test_versions_that_share_only_a_number_are_not_read_together():
@@ -256,6 +272,22 @@ def test_a_year_written_in_the_rule_itself_is_backed():
     assert drop_unbacked_changes(answer, [table]) == (answer, [])
 
 
+def test_a_word_for_a_change_in_the_rules_own_words_claims_no_change():
+    pit_lane = version(
+        "B1.6.3",
+        "B1.6.3 A speed limit of 80km/h will be imposed in the Pit Lane. However, this limit may "
+        "be amended by the Race Director.",
+    ).model_copy(update={"same_in": 2027})
+    answer = (
+        "In 2027, a speed limit of 80km/h will be imposed in the Pit Lane, though this limit may "
+        "be amended by the Race Director (Art. B1.6.3)."
+    )
+    assert drop_unbacked_changes(answer, [pit_lane]) == (answer, [])
+    assert unbacked_years(answer, [pit_lane]) == []
+    invented = "In 2027 this limit will be amended to 60km/h (Art. B1.6.3)."
+    assert drop_unbacked_changes(invented, [pit_lane]) == ("", [invented])
+
+
 def test_the_eval_metric_is_stricter_than_the_guard():
     answer = "Sixty people, also in 2027 (Art. B9.2.1)."  # not worded as a change: kept
     assert drop_unbacked_changes(answer, [STAFF]) == (answer, [])
@@ -271,8 +303,13 @@ def test_reference_to_a_future_text_says_which_year():
     assert name_versions("290km (Art. B2.5.2.a).", [future]) == (
         "290km (Art. B2.5.2.a, 2027 version)."
     )
-    said = "290km (Art. B2.5.2, 2027 version)."
-    assert name_versions(said, [future]) == said
+    assert name_versions("Ten (Art. B2.5.2 a.). Five (Art. B2.5.2(b)).", [future]) == (
+        "Ten (Art. B2.5.2 a., 2027 version). Five (Art. B2.5.2(b), 2027 version)."
+    )
+    for clause in ("", "a", ".a.i", " (o)"):
+        said = f"290km (Art. B2.5.2{clause}, 2027 version)."
+        assert name_versions(said, [future]) == said
+    assert name_versions("(Art. B2.5.2 and B2.5.3)", [future]) == "(Art. B2.5.2 and B2.5.3)"
 
 
 def test_reference_stays_plain_when_the_current_rule_is_cited_too():

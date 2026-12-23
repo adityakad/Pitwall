@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-from pitwall.evals.metrics import SetupMetrics, compute_metrics, everyday
+from pitwall.evals.metrics import GROUPS, SetupMetrics, compute_metrics, group_of
 from pitwall.evals.records import EvalRecord
 
 
@@ -41,11 +41,11 @@ questions, which avoid it, are the better guide to real use.
 
 
 def _by_wording(records: dict[str, list[EvalRecord]]) -> list[str]:
-    """The same scores for questions in the rulebook's words and in everyday words."""
+    """The same scores for each group of questions."""
     rows = []
     for setup, recs in records.items():
-        for label, wanted in (("rulebook's words", False), ("everyday words", True)):
-            group = [r for r in recs if everyday(r) is wanted]
+        for key, label in GROUPS.items():
+            group = [r for r in recs if group_of(r) == key]
             if not group:
                 continue
             m = compute_metrics(setup, group)
@@ -56,7 +56,7 @@ def _by_wording(records: dict[str, list[EvalRecord]]) -> list[str]:
             )
     return [
         "",
-        "## By wording of the question",
+        "## By kind of question",
         "",
         "| Setup | Questions | In + out of scope | Hit@5 | Citation acc. | Answer rate "
         "| Faithfulness | Refusal acc. |",

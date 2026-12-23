@@ -125,6 +125,24 @@ _NO_CHANGE = re.compile(
 )
 
 
+def _words(text: str) -> str:
+    return " ".join(re.findall(r"\w+", text.lower()))
+
+
+def _says_change(sentence: str, cited: Sequence[Chunk]) -> bool:
+    """The sentence has a word for a change that isn't the rule's own: the pit lane's speed limit
+    "may be amended by the Race Director" in every season. Compared with two words on each side."""
+    said = _words(sentence)
+    rules = [f" {_words(c.text)} " for c in cited]
+    for match in _CHANGES.finditer(said):
+        start, end = match.span()
+        before = said[:start].split()[-2:]
+        after = said[start:].split()[: len(said[start:end].split()) + 2]
+        if not any(f" {' '.join([*before, *after])} " in rule for rule in rules):
+            return True
+    return False
+
+
 def _unbacked(sentence: str, cited: Sequence[Chunk]) -> list[str]:
     """Later years the sentence names although no cited article has an approved change for
     them, and none of their texts names them (as the table in Art. C8.1.8 does). A later rulebook
@@ -132,7 +150,7 @@ def _unbacked(sentence: str, cited: Sequence[Chunk]) -> list[str]:
     season = min((int(c.document_title[:4]) for c in cited), default=0)
     backed = {y for c in cited for ch in c.changes for y in (ch.year, ch.until)}
     backed |= {c.applies_from for c in cited}
-    if not _CHANGES.search(sentence):
+    if not _says_change(sentence, cited):
         backed |= {c.same_in for c in cited}
     return [
         year
@@ -153,7 +171,7 @@ def drop_unbacked_changes(answer: str, cited: Sequence[Chunk]) -> tuple[str, lis
     """Take out sentences saying a rule changes in a later year when nothing cited backs it."""
     kept, dropped = [], []
     for sentence in _SENTENCE_END.split(answer.strip()):
-        false_claim = _CHANGES.search(sentence) and _unbacked(sentence, cited)
+        false_claim = _says_change(sentence, cited) and _unbacked(sentence, cited)
         (dropped if false_claim else kept).append(sentence)
     return " ".join(kept), dropped
 
@@ -162,6 +180,8 @@ def drop_unbacked_changes(answer: str, cited: Sequence[Chunk]) -> tuple[str, lis
 
 _REFERENCE = re.compile(r"\b(Art(?:icle)?\.?\s+)([A-F]\d+(?:\.\d+)*)")
 _VERSION = re.compile(r"\s*,\s*(?:from |in )?20\d\d")
+# the clause after an article's number, to the end of the reference: "a", ".a", " a.", " (o)", "b.i"
+_CLAUSE = r"(\.?(?:\s?(?:\([a-z]\)|[a-z])\.?(?:[ivx]+\.?)?)?)(?=[),;])"
 _EMPTY_BRACKETS = re.compile(r"\s*\((?:Art(?:icle)?\.?)?\s*\)")
 
 
@@ -187,14 +207,15 @@ def name_versions(answer: str, cited: Sequence[Chunk]) -> str:
     def label(match: re.Match) -> str:
         versions = years.get(match.group(2), {None})
         rest = answer[match.end() :]
-        clause = re.match(r"\.?[a-z]?(?:\.[ivx]+)?(?=[),;])", rest)
-        if len(versions) != 1 or None in versions or not clause or _VERSION.match(rest):
+        clause = re.match(_CLAUSE, rest)
+        named = clause and _VERSION.match(rest[clause.end() :])
+        if len(versions) != 1 or None in versions or not clause or named:
             return match.group()
         return f"{match.group()}{{{next(iter(versions))}}}"
 
     labelled = _REFERENCE.sub(label, answer)
     # the clause letter, if any, stays with the article: "B8.2.3{2027}.a)" -> "B8.2.3.a, 2027 ...)"
-    return re.sub(r"\{(\d{4})\}(\.?[a-z]?(?:\.[ivx]+)?)", r"\2, \1 version", labelled)
+    return re.sub(r"\{(\d{4})\}" + _CLAUSE, r"\2, \1 version", labelled)
 
 
 def check_references(answer: str, passages: Sequence[Chunk]) -> str:

@@ -449,6 +449,26 @@ def test_quote_from_another_version_of_the_article_is_credited_to_it():
     assert [c.applies_from for c in resp.citations] == [2027]
 
 
+OPENS_2026 = "will be opened forty (40) minutes before the start"
+OPENS_2027 = "opened thirty (30) minutes before the start"
+
+
+@pytest.mark.parametrize(
+    ("note", "quotes"),
+    [
+        (f"From 2027: “{OPENS_2026}” is removed.", [(None, OPENS_2026)]),
+        (f"“{OPENS_2026}” becomes “{OPENS_2027} …”", [(None, OPENS_2026), (2027, OPENS_2027)]),
+        ("From 2027: “opened fifty (50) minutes before the start” is removed.", []),
+        (f"The rule “{OPENS_2026}” no longer applies", []),  # not one of our notes: no quote
+    ],
+)
+def test_a_quoted_note_about_a_change_counts_for_the_words_of_the_rule_in_it(note, quotes):
+    gen = ScriptedGenerator(llm(citations=[(1, note)]))
+    resp = Answerer(StubRetriever(["sporting:B5.2.2", "sporting:B5.2.2@2027"]), gen).ask("q")
+    assert [(c.applies_from, c.quote.rstrip(" …")) for c in resp.citations] == quotes
+    assert resp.dropped_quotes == ([] if quotes else [note])
+
+
 # --- invented changes ----------------------------------------------------------------
 
 

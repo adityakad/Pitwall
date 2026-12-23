@@ -15,7 +15,13 @@ from pitwall.answer.context import (
 from pitwall.answer.generator import Generation, Generator
 from pitwall.answer.models import AskResponse, Citation, ReadPassage, Turn, Usage
 from pitwall.answer.prompt import SYSTEM, build_prompt
-from pitwall.answer.verify import list_quote, quote_in_text, repair_quote, table_row
+from pitwall.answer.verify import (
+    list_quote,
+    quote_in_text,
+    quotes_in_note,
+    repair_quote,
+    table_row,
+)
 from pitwall.ingest.changes import family_of
 from pitwall.ingest.deleted import asked_about, load_deleted
 from pitwall.ingest.models import Chunk, DeletedRule
@@ -326,11 +332,27 @@ def quoted_passage(quote: str, source: int, hits: list[RetrievedChunk]) -> Chunk
     return others[0] if len(others) == 1 else named
 
 
+def verify(
+    quote: str, source: int, hits: list[RetrievedChunk]
+) -> tuple[Chunk, str, list[str] | None] | None:
+    """(passage, its exact words, column headings if they are a table row), or None if the quote
+    isn't in what the model read."""
+    chunk = quoted_passage(quote, source, hits)
+    if row := table_row(quote, chunk.text):
+        return chunk, row[1], row[0]
+    if quote_in_text(quote, chunk.text):
+        return chunk, quote.strip(), None
+    # near-miss copy: use the passage's own words
+    words = list_quote(quote, chunk.text) or repair_quote(quote, chunk.text)
+    return (chunk, words, None) if words else None
+
+
 def verified_citations(
     llm_citations, hits: list[RetrievedChunk]
 ) -> tuple[list[Citation], list[str]]:
     """Keep citations that point at a real passage and quote it verbatim (or near-verbatim, then
-    repaired to the passage's exact words); drop duplicates. Also returns the rejected quotes."""
+    repaired to the passage's exact words); drop duplicates. A quote of a note about a change
+    counts for the rule's words in it. Also returns the rejected quotes."""
     out: list[Citation] = []
     rejected: list[str] = []
     seen: set[tuple[str, str]] = set()
@@ -338,39 +360,31 @@ def verified_citations(
         if not 1 <= cite.source <= len(hits):
             rejected.append(cite.quote)
             continue
-        chunk = quoted_passage(cite.quote, cite.source, hits)
-        heading = None
-        if row := table_row(cite.quote, chunk.text):
-            heading, quote = row
-        elif quote_in_text(cite.quote, chunk.text):
-            quote = cite.quote.strip()
-        elif listed := list_quote(cite.quote, chunk.text):
-            quote = listed
-        elif repaired := repair_quote(cite.quote, chunk.text):
-            quote = repaired  # near-miss copy: use the passage's own words
-        else:
+        quotes = quotes_in_note(cite.quote) or [cite.quote]
+        found = [match for quote in quotes if (match := verify(quote, cite.source, hits))]
+        if not found:
             rejected.append(cite.quote)
-            continue
-        key = (chunk.chunk_id, quote)
-        if key in seen:
-            continue
-        seen.add(key)
-        out.append(
-            Citation(
-                article_id=chunk.article_id,
-                chunk_id=chunk.chunk_id,
-                entry_id=entry_id(chunk),
-                document=chunk.document,
-                document_title=chunk.document_title,
-                title=chunk.title,
-                page=chunk.page_start,
-                applies_from=chunk.applies_from,
-                applies_until=chunk.applies_until,
-                same_in=chunk.same_in,
-                quote=quote,
-                table_heading=heading,
+        for chunk, quote, heading in found:
+            key = (chunk.chunk_id, quote)
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(
+                Citation(
+                    article_id=chunk.article_id,
+                    chunk_id=chunk.chunk_id,
+                    entry_id=entry_id(chunk),
+                    document=chunk.document,
+                    document_title=chunk.document_title,
+                    title=chunk.title,
+                    page=chunk.page_start,
+                    applies_from=chunk.applies_from,
+                    applies_until=chunk.applies_until,
+                    same_in=chunk.same_in,
+                    quote=quote,
+                    table_heading=heading,
+                )
             )
-        )
     return out, rejected
 
 

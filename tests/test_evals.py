@@ -9,10 +9,11 @@ from pitwall.answer import Answerer
 from pitwall.answer.models import Usage
 from pitwall.evals.dataset import EvalQuestion, load_questions
 from pitwall.evals.judge import build_judge_prompt
-from pitwall.evals.metrics import article_matches, compute_metrics, first_hit_rank
+from pitwall.evals.metrics import article_matches, compute_metrics, first_hit_rank, rule_of
 from pitwall.evals.records import EvalRecord, JudgeVerdict
 from pitwall.evals.report import render
 from pitwall.evals.runner import Throttle, load_cached, run_setup
+from pitwall.ingest.models import Chunk
 from test_answer import DRIVERS_QUOTE, ScriptedGenerator, StubRetriever, llm
 
 QUESTIONS = Path(__file__).resolve().parents[1] / "evals" / "questions.jsonl"
@@ -26,11 +27,13 @@ def test_dataset_shape():
     questions = load_questions(QUESTIONS)
     assert len(questions) >= 100
     out = [q for q in questions if not q.in_scope]
-    assert len(out) == 19
+    assert len(out) == 21
     everyday = [q for q in questions if q.id.startswith("e")]
     assert len(everyday) == 35  # worded as people ask, not as the rulebook writes
+    later = [q for q in questions if q.id.startswith("n")]
+    assert len(later) == 16  # about the 2027 rulebook
     ci = load_questions(QUESTIONS, "ci")
-    assert len(ci) == 25
+    assert len(ci) == 28
     assert sum(not q.in_scope for q in ci) >= 5
 
 
@@ -38,7 +41,7 @@ def test_dataset_expected_ids_exist_in_corpus():
     chunks = Path(__file__).resolve().parents[1] / "data" / "processed" / "chunks.jsonl"
     if not chunks.exists():
         pytest.skip("chunks.jsonl not built")
-    ids = {json.loads(line)["article_id"] for line in chunks.open()}
+    ids = {rule_of(Chunk.model_validate_json(line)) for line in chunks.open()}
     for q in load_questions(QUESTIONS):
         for e in q.expected_article_ids:
             assert any(article_matches(i, [e]) for i in ids), (q.id, e)
@@ -70,6 +73,11 @@ def test_duplicate_ids_rejected(tmp_path):
         ("B1.7", ["B1.7.4"], False),  # but not the other way round
         ("B1.71", ["B1.7"], False),  # no false prefix match
         ("Appendix B1", ["Appendix B1"], True),
+        ("B8.2.7@2027", ["B8.2.7"], True),  # any version will do, unless one is named:
+        ("B8.2.7@2027", ["B8.2.7@2027"], True),
+        ("B8.2.7", ["B8.2.7@2027"], False),  # another rule had that number in 2026
+        ("B8.2.7@2028", ["B8.2.7@2027"], False),
+        ("C3.10.10@2027", ["C3.10@2027"], True),
     ],
 )
 def test_article_matches(article_id, expected, match):

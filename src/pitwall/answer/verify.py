@@ -50,6 +50,16 @@ def quote_in_text(quote: str, text: str) -> bool:
     return True
 
 
+_CHANGE_NOTE = re.compile(r"\N{RIGHT DOUBLE QUOTATION MARK} (?:is removed|is added|becomes)\b")
+_QUOTED = re.compile(r"\N{LEFT DOUBLE QUOTATION MARK}(.+?)\N{RIGHT DOUBLE QUOTATION MARK}")
+
+
+def quotes_in_note(quote: str) -> list[str]:
+    """The rules' own words in one of PitWall's notes about a change ("From 2027: “…” is removed",
+    see pitwall.ingest.changes.describe), for a model that quotes the note and not the rule."""
+    return _QUOTED.findall(quote) if _CHANGE_NOTE.search(quote) else []
+
+
 _NEXT_ITEM = re.compile(r"\s+(?=(?:[a-z]|[ivx]{2,4})[.)]\s)")
 
 

@@ -1,16 +1,32 @@
 """Metric definitions. Kept small and pure so they are easy to test and to explain."""
 
+import re
 from statistics import median
+from typing import Literal
 
 from pydantic import BaseModel
 
-from pitwall.evals.records import EvalRecord
+from pitwall.answer.models import Citation
+from pitwall.evals.records import EvalRecord, RetrievedRef
 from pitwall.pricing import estimate_cost
 
 
 def article_matches(article_id: str, expected: list[str]) -> bool:
-    """'B1.7.4' matches an expected 'B1.7.4', or a parent like 'B1.7' (any clause under it)."""
-    return any(article_id == e or article_id.startswith(e + ".") for e in expected)
+    """'B1.7.4' matches an expected 'B1.7.4', or a parent like 'B1.7' (any clause under it).
+
+    An expected 'B8.2.7@2027' is the 2027 rule of that number alone: the FIA gives a number to
+    another rule from one season to the next. Without a season, any version will do."""
+    number, _, season = article_id.partition("@")
+    return any(
+        (number == wanted or number.startswith(wanted + ".")) and year in ("", season)
+        for wanted, _, year in (e.partition("@") for e in expected)
+    )
+
+
+def rule_of(ref: RetrievedRef | Citation) -> str:
+    """The article a result or a citation stands for, with its season if it isn't today's rule."""
+    season = re.search(r"@\d{4}", ref.chunk_id)
+    return ref.article_id + (season[0] if season else "")
 
 
 def first_hit_rank(retrieved: list[str], expected: list[str], k: int = 5) -> int | None:
@@ -53,9 +69,18 @@ def _cost(record: EvalRecord) -> float:
     return cost.total if cost else 0.0
 
 
-def everyday(record: EvalRecord) -> bool:
-    """Questions worded the way people ask them ('e' ids), not the way the rulebook writes."""
-    return record.id.startswith("e")
+Group = Literal["rulebook", "everyday", "next_season"]
+GROUPS: dict[Group, str] = {
+    "rulebook": "rulebook's words",
+    "everyday": "everyday words",
+    "next_season": "about 2027",
+}
+
+
+def group_of(record: EvalRecord) -> Group:
+    """Questions worded the way the rulebook writes, the way people ask them ('e' ids), or
+    about a later season's rules ('n' ids)."""
+    return {"e": "everyday", "n": "next_season"}.get(record.id[0], "rulebook")
 
 
 def compute_metrics(setup: str, records: list[EvalRecord]) -> SetupMetrics:

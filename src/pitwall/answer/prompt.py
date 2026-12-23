@@ -1,5 +1,6 @@
 """Prompt for grounded, cited answers."""
 
+import re
 from hashlib import sha256
 
 from pitwall.answer.context import mentions
@@ -88,7 +89,10 @@ def describe_change(change: Change, article: str = "") -> str:
     if change.kind == "new":
         return f"{when}: a new article; there is no such rule before then."
     if change.kind == "removed":
-        gone = f"{when}: this article is not in the {change.year} rulebook."
+        gone = (
+            f"{when}: this rule is not in the {change.year} rulebook. Its number may be another "
+            "rule's then."
+        )
         if change.merged_into is None:
             return gone
         return f"{gone} Most of its text is in Article {_number(change.merged_into)} then."
@@ -172,10 +176,14 @@ def about_later_years(question: str, hits: list[RetrievedChunk]) -> str:
             note += (
                 f"Approved changes apply in {year} to: {', '.join(different)}. Anything in those "
                 "articles that APPROVED CHANGES doesn't list stays the same: if that is what was "
-                "asked, say so. "
+                "asked, an answer saying so is supported. "
             )
         if gone:
-            note += f"Not in the {year} rulebook: {', '.join(gone)}. "
+            note += (
+                f"Not in the {year} rulebook: {', '.join(gone)}. If one of these is the rule that "
+                'was asked about, set "supported" to true and say what it says now and that the '
+                f"{year} rulebook no longer has it. "
+            )
         if repeated:
             note += (
                 f"The {year} rulebook repeats these word for word: {', '.join(repeated)}; an "
@@ -194,6 +202,26 @@ def rulebook_words(question: str) -> str:
     """What the regulations call the things asked about, as the search was told."""
     words = "; ".join(f'"{said}": {official}' for said, official in translations(question).items())
     return f"What the regulations may call the words of the question: {words}." if words else ""
+
+
+_IN_A_SEASON = re.compile(r"^[a-z]\. (In the (20\d\d) Championship)\W*$", re.MULTILINE)
+
+
+def met_now(question: str, hits: list[RetrievedChunk]) -> str:
+    """Conditions that only name this season ("a. In the 2026 Championship") are met by everyone.
+    The model often read them together with the condition after it, and gave only that one."""
+    lines = []
+    for n, chunk in enumerate((h.chunk for h in hits), start=1):
+        now = season(chunk)
+        if chunk.applies_from or max(years_asked(question, now), default=now) > now:
+            continue
+        lines += [
+            f'PASSAGE {n} applies to every driver today, because its condition "{condition}" is '
+            "met by itself. Say so; it doesn't depend on its other conditions."
+            for condition, year in _IN_A_SEASON.findall(chunk.text)
+            if int(year) == now
+        ]
+    return "\n".join(lines)
 
 
 def read_together(hits: list[RetrievedChunk]) -> str:
@@ -216,6 +244,7 @@ def build_prompt(question: str, hits: list[RetrievedChunk]) -> str:
         about_later_years(question, hits),
         rulebook_words(question),
         read_together(hits),
+        met_now(question, hits),
     ]
     return "\n\n".join([*filter(None, parts), f"Question: {question}"])
 

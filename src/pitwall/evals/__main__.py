@@ -35,13 +35,15 @@ def _publish(args: argparse.Namespace) -> None:
     written = datetime.fromtimestamp(args.records.stat().st_mtime, UTC)
     lines = args.records.read_text().splitlines()
     records = [EvalRecord.model_validate_json(line) for line in lines]
+    questions = load_questions(EVALS / "questions.jsonl", "all")
     runs, page = publish.publish(
-        publish.in_full(records, load_questions(EVALS / "questions.jsonl", "all")),
+        publish.in_full(records, questions),
         publish.load_history(publish.HISTORY_PATH),
         date=args.date or f"{written:%Y-%m-%d}",
         commit=args.commit or _commit() or "unknown",
         name=args.name,
         changed=args.changed,
+        unreviewed=sum(not q.reviewed for q in questions),
     )
     publish.write(runs, page, publish.HISTORY_PATH, publish.PAGE_PATH)
     print(f"{publish.PAGE_PATH}: {len(page['questions'])} questions, {len(runs)} runs")

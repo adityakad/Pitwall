@@ -1,7 +1,7 @@
 name: Eval
 
-# Runs the 25-question eval subset against Gemini and fails if a metric is outside the limits in
-# evals/thresholds.json. It spends free-tier quota (~45 calls) that the live app shares, so it only
+# Runs the 28-question eval subset against Gemini and fails if a metric is outside the limits in
+# evals/thresholds.json. It spends free-tier quota (~50 calls) that the live app shares, so it only
 # runs when something that can change the answers changes, or when started by hand from the Actions
 # tab. Questions that fail because Gemini is overloaded are asked again after a pause.
 on:
@@ -13,6 +13,7 @@ on:
       - "!src/pitwall/api.py"
       - "!src/pitwall/atlas.py"
       - "!src/pitwall/evals/publish.py"
+      - "!src/pitwall/ingest/updates.py"
       - "!src/pitwall/limits.py"
       - "!src/pitwall/prepared.py"
       - "!src/pitwall/share.py"

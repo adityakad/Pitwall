@@ -14,7 +14,7 @@ from typing import Literal
 from pydantic import BaseModel
 
 from pitwall.evals.dataset import EvalQuestion
-from pitwall.evals.metrics import compute_metrics, everyday
+from pitwall.evals.metrics import GROUPS, Group, compute_metrics, group_of, rule_of
 from pitwall.evals.records import EvalRecord
 
 HISTORY_PATH = Path("evals/history.json")
@@ -41,12 +41,13 @@ class Run(BaseModel):
     changed: str  # what was different from the run before
     rulebook: Scores | None = None  # questions in the rulebook's words
     everyday: Scores | None = None  # in the words people use
+    next_season: Scores | None = None  # about the 2027 rulebook
 
 
 class Question(BaseModel):
     id: str
     question: str
-    group: Literal["rulebook", "everyday"]
+    group: Group
     in_scope: bool
     outcome: Outcome
     expected: list[str]
@@ -91,11 +92,11 @@ def question(r: EvalRecord) -> Question:
     return Question(
         id=r.id,
         question=r.question,
-        group="everyday" if everyday(r) else "rulebook",
+        group=group_of(r),
         in_scope=r.in_scope,
         outcome=result,
         expected=r.expected_article_ids,
-        cited=r.cited_article_ids,
+        cited=list(dict.fromkeys(rule_of(c) for c in r.citations)) or r.cited_article_ids,
         place=r.hit_rank,
         answer=None if result == "failed" else r.answer,
         judge=r.judge.explanation if doubt else None,
@@ -128,15 +129,16 @@ def publish(
     commit: str,
     name: str,
     changed: str,
+    unreviewed: int = 0,
 ) -> tuple[list[Run], dict]:
     """The history with this run at its end (once, however often it is published), and the page."""
+    by_group = {key: [r for r in records if group_of(r) == key] for key in GROUPS}
     run = Run(
         date=date,
         commit=commit,
         name=name,
         changed=changed,
-        rulebook=scores([r for r in records if not everyday(r)]),
-        everyday=scores([r for r in records if everyday(r)]),
+        **{key: scores(rows) for key, rows in by_group.items() if rows},
     )
     runs = [r for r in history if (r.date, r.commit) != (date, commit)] + [run]
     metrics = compute_metrics("hybrid", list(records))
@@ -147,6 +149,7 @@ def publish(
         "judge": next((r.judge_model for r in records if r.judge_model), None),
         "cost_usd": round(metrics.avg_cost_usd, 6) if metrics.avg_cost_usd else None,
         "p50_ms": round(metrics.p50_latency_ms) if metrics.p50_latency_ms else None,
+        "unreviewed": unreviewed,  # questions whose expected answer no person has checked yet
         "runs": [r.model_dump() for r in runs],
         "questions": [question(r).model_dump() for r in records],
     }

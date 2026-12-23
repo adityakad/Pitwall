@@ -11,7 +11,7 @@ from pitwall.answer.prompt import prompt_sha
 from pitwall.answer.service import Answerer
 from pitwall.evals.dataset import EvalQuestion
 from pitwall.evals.judge import JUDGE_VERSION, Judge
-from pitwall.evals.metrics import article_matches, first_hit_rank
+from pitwall.evals.metrics import article_matches, first_hit_rank, rule_of
 from pitwall.evals.records import EvalRecord, RetrievedRef
 from pitwall.retrieval.base import RetrievedChunk, Retriever
 
@@ -80,10 +80,10 @@ def _judge_stale(rec: EvalRecord, q: EvalQuestion, judge: Judge | None) -> bool:
 def _score(rec: EvalRecord, q: EvalQuestion) -> EvalRecord:
     """(Re)compute the label-dependent fields from what was retrieved and cited."""
     rec.expected_article_ids = q.expected_article_ids
-    rec.hit_rank = first_hit_rank([r.article_id for r in rec.retrieved], q.expected_article_ids)
+    rec.hit_rank = first_hit_rank([rule_of(r) for r in rec.retrieved], q.expected_article_ids)
     if rec.refused is not None:
         rec.citation_correct = not rec.refused and any(
-            article_matches(a, q.expected_article_ids) for a in rec.cited_article_ids
+            article_matches(rule_of(c), q.expected_article_ids) for c in rec.citations
         )
     return rec
 
