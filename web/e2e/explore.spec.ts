@@ -4,16 +4,66 @@ test("what changes: from the front page to the exact words, and to the article",
   await page.goto("/");
   await page.getByRole("link", { name: "Changes" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("What changes next");
-  const change = page.locator("section", { has: page.getByRole("heading", { name: "From 2027" }) }).locator(".change");
+  await expect(page.getByText("4 rules: 2 reworded, 1 renumbered and 1 removed.")).toBeVisible();
+  const change = page.locator(".change", { hasText: "B5.2.2" });
   await expect(change.locator("del")).toHaveText("forty (40)");
   await expect(change.locator("ins")).toHaveText(["fifty (50)", /^i\. Each driver may complete/]);
   await expect(change.locator(".badge")).toHaveText("2027 only");
-  // only a document without changes is said to have none
-  await expect(page.locator(".no-changes")).toHaveText(/Technical Regulations \(Issue 21\) print no text/);
+  await expect(change.getByRole("link", { name: "See 1 more edit in the full text" })).toBeVisible();
+  // a rule that only gets another number is listed apart; one that goes says where its text went
+  await expect(page.locator(".moved li")).toHaveText(/B8\.2\.9 → B8\.2\.7/);
+  await expect(page.locator(".change", { hasText: "B8.2.4" })).toContainText(/Removed.*is now in Art\. B8\.2\.7/);
 
   await change.getByRole("link", { name: /B5\.2\.2/ }).click();
   await expect(page).toHaveURL(/B5\.2\.2@2027$/);
   await expect(page.locator(".entry-text ins").first()).toHaveText("fifty (50)");
+});
+
+test("the changes can be read by season, by document and by part of the car", async ({ page }) => {
+  await page.goto("/regulations/changes");
+  const board = page.getByRole("table", { name: "Numbers that change, by season" });
+  const power = board.getByRole("row", { name: /Electric motor power/ });
+  await expect(power.locator("td.now strong")).toHaveText("375");
+  const car = page.locator(".changes-car canvas");
+  await expect(car).toBeVisible();
+
+  await page.getByRole("list", { name: "Changes by part of the car" }).getByRole("link", { name: "Power unit 1" }).click();
+  await expect(page).toHaveURL(/changes\?part=power-unit$/);
+  await expect(page.getByRole("heading", { name: "Power unit in 2027" })).toBeVisible();
+  await expect(page.locator(".change")).toHaveText([/C5\.2\.7/]);
+
+  const show = page.getByRole("navigation", { name: "Show" });
+  await show.getByRole("link", { name: "Sporting" }).click();
+  await expect(page.locator(".change")).toHaveText([/B5\.2\.2/, /B8\.2\.4/]);
+
+  await page.getByRole("navigation", { name: "Season" }).getByRole("link", { name: /2028/ }).click();
+  await expect(page).toHaveURL(/season=2028$/);
+  await expect(power.locator("td.now strong")).toHaveText("400");
+  await expect(page.locator(".change .badge")).toHaveText("Earlier text returns");
+  await page.locator(".change").getByRole("link", { name: /B5\.2\.2/ }).click();
+  await expect(page).toHaveURL(/B5\.2\.2\?season=2028$/);
+});
+
+test("the rules that change light up on the car", async ({ page }) => {
+  await page.goto("/regulations/changes");
+  const car = page.locator(".changes-car canvas");
+  await expect(async () => {
+    // amber is the only colour there: more red than blue by far
+    const amber = await car.evaluate((canvas: HTMLCanvasElement) => {
+      const copy = Object.assign(document.createElement("canvas"), { width: canvas.width, height: canvas.height });
+      const context = copy.getContext("2d")!;
+      return new Promise<number>((done) =>
+        requestAnimationFrame(() => {
+          context.drawImage(canvas, 0, 0);
+          const { data } = context.getImageData(0, 0, copy.width, copy.height);
+          let n = 0;
+          for (let i = 0; i < data.length; i += 4) if (data[i + 3] > 40 && data[i] - data[i + 2] > 60) n++;
+          done(n);
+        }),
+      );
+    });
+    expect(amber).toBeGreaterThan(20);
+  }).toPass();
 });
 
 test("the marks can be switched off, and a season that brings a text back says so", async ({ page }) => {

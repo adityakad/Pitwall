@@ -120,7 +120,7 @@ export default function Scene(props: SceneProps) {
         [width, height] = [clientWidth, clientHeight];
         if (!width || (engine.still && !engine.dirty && !resized)) return;
         const state = engine.step(dt, width, height);
-        renderer!.setEntries(engine.levels());
+        renderer!.setEntries(engine.levels(), engine.later);
         renderer!.draw(state, width, height, ratio);
         overlay(engine, width, height);
       };

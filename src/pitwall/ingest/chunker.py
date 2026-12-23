@@ -272,7 +272,14 @@ class _Parser:
             if line not in table_heading(self.current.lines) and not self._row_article(page, line):
                 self.current.add(page, line)
             return
-        for handler in (self._appendix, self._top, self._year, self._article, self._definition):
+        for handler in (
+            self._rest_of_title,
+            self._appendix,
+            self._top,
+            self._year,
+            self._article,
+            self._definition,
+        ):
             if handler(page, line):
                 return
         if self.current is None:
@@ -280,6 +287,16 @@ class _Parser:
         if self.mode == "future" and self.year is None:
             return  # how that appendix marks its edits, before the first year
         self.current.add(page, line)
+
+    def _rest_of_title(self, page: int, line: str) -> bool:
+        """A long title goes on in the next line: "... FUEL AND OIL FOR", "2026-2030"."""
+        new = self.current
+        if not new or new.lines or not (new.title or "").endswith((" FOR", " OF", " AND")):
+            return False
+        new.title = f"{new.title} {line.strip()}"
+        if self.appendix_label and new.article_id.startswith("Appendix"):
+            self.appendix_label = f"APPENDIX {new.article_id.split()[1]}: {new.title}"
+        return True
 
     def _appendix(self, page: int, line: str) -> bool:
         m = _APPENDIX_LINE.match(line)

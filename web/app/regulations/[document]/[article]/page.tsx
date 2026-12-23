@@ -7,6 +7,7 @@ import { Seasons } from "@/components/Seasons";
 import { labelFor } from "@/lib/atlas";
 import {
   type Entry,
+  type Printed,
   type Season,
   documentShortName,
   entryHref,
@@ -79,7 +80,7 @@ export default async function EntryPage({ params, searchParams }: Props) {
         </h1>
         <p className="entry-meta">
           <Status entry={entry} later={later} />
-          {seasons.length === 1 && !later && <span>No change approved for later seasons</span>}
+          {entry.repeated && <Repeated by={entry.repeated} />}
           <span>
             {entry.document_title}, {entry.issue}, {pages}
           </span>
@@ -94,7 +95,7 @@ export default async function EntryPage({ params, searchParams }: Props) {
       <div className="entry-body">
         <div className={seasons.length > 1 || later ? "rule with-seasons" : "rule"}>
           {(seasons.length > 1 || later) && (
-            <Seasons seasons={seasons} shown={shown} firstYear={Number(entry.document_title.slice(0, 4))} />
+            <Seasons seasons={seasons} shown={shown} />
           )}
           {later && later.edits.length > 0 && (
             <label className="compare">
@@ -159,6 +160,21 @@ export default async function EntryPage({ params, searchParams }: Props) {
         )}
       </nav>
     </article>
+  );
+}
+
+/** The later rulebook has the same words: where to see them. */
+function Repeated({ by: { season, page, issue, pdf_url } }: { by: Printed }) {
+  const place = `the same in ${season} (${issue}, page ${page})`;
+  return pdf_url ? (
+    <span>
+      Word for word{" "}
+      <a href={pdf_url} target="_blank" rel="noreferrer">
+        {place} ↗
+      </a>
+    </span>
+  ) : (
+    <span>Word for word {place}</span>
   );
 }
 

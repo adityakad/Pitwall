@@ -15,7 +15,7 @@ export interface Destination {
 }
 
 const PAGES: Destination[] = [
-  { kind: "page", label: "What changes in 2027 and 2028", detail: "Every approved change, word by word", href: "/regulations/changes" },
+  { kind: "page", label: "What changes in 2027 and 2028", detail: "Every rule that changes, word by word", href: "/regulations/changes" },
   { kind: "page", label: "How often answers are right", detail: "Evals", href: "/evals" },
   { kind: "page", label: "Ask a question", detail: "Answers with quotes", href: "/" },
   { kind: "page", label: "Sporting Regulations", detail: "Contents", href: "/regulations/sporting" },

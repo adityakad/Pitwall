@@ -14,7 +14,7 @@ const open = cache(openShared);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const shared = await openSoon((await params).token);
-  const title = shared?.question ?? "An answer from the 2026 F1 regulations";
+  const title = shared?.question ?? "An answer from the F1 regulations";
   const description = shared?.answer.slice(0, 200) ?? "With the exact article, quoted word for word.";
   return { title: `${title} · PitWall`, description, openGraph: { title, description, type: "article", siteName: "PitWall" } };
 }

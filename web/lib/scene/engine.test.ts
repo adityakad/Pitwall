@@ -28,6 +28,20 @@ it("opens by gathering the map into the car, and cruises", () => {
   expect(run(0.5).spin).not.toBe(first.spin);
 });
 
+it("lights up the rules that change, one season after the other", () => {
+  engine.paused = true;
+  run(4);
+  expect(run(0.1).lit).toBe(0);
+  engine.setLater(["technical:C5.2.7@2027", "sporting:B2.5.2@2027", "sporting:not-a-rule"]);
+  expect(engine.later.map((i) => atlas.entries[i].id)).toEqual(["technical:C5.2.7@2027", "sporting:B2.5.2@2027"]);
+  expect(run(0.5).lit).toBeGreaterThan(0.2);
+  expect(run(2).lit).toBe(1);
+  engine.setLater(["technical:C5.2.7@2028"]);
+  expect(run(0.1).lit).toBeLessThan(0.1); // starts again
+  engine.still = true;
+  expect(run(0.1).lit).toBe(1); // without motion, at once
+});
+
 it("speeds up with every key press, then settles", () => {
   run(4);
   const speed = () => {

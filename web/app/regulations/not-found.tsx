@@ -5,7 +5,7 @@ export default function NotFound() {
     <div className="empty-page">
       <h1>Not in the regulations</h1>
       <p>
-        That article doesn&apos;t exist in the indexed 2026 regulations.{" "}
+        That article doesn&apos;t exist in the 2026 or 2027 regulations.{" "}
         <Link href="/regulations">Browse the contents</Link> or search instead.
       </p>
     </div>

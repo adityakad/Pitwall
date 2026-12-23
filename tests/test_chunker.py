@@ -210,6 +210,15 @@ def test_definitions_are_one_chunk_per_term():
     assert "sporting:Appendix B1:historic-car" in chunks
 
 
+def test_a_long_appendix_title_runs_on_to_the_next_line():
+    chunks = chunks_of(
+        "ARTICLE B1: ORG\nB1.1 General\nB1.1.1 Text.\n"
+        "APPENDIX B2: HOMOLOGATION OF POWER UNITS, FUEL AND OIL FOR\n2026-2030\n1 The dossier.\n"
+    )
+    assert chunks[-1].title == "HOMOLOGATION OF POWER UNITS, FUEL AND OIL FOR 2026-2030"
+    assert "2026-2030" not in chunks[-1].text.replace(chunks[-1].title, "")
+
+
 def test_future_changes_get_applies_from_and_distinct_ids():
     chunks = by_id(
         chunks_of(

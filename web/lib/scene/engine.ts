@@ -76,6 +76,8 @@ export class Engine {
   private camera: { yaw: number; pitch: number; distance: number; target: Vec3 } | null = null;
   private focus: Vec3 = CENTRE;
   private hits: Hit[] = [];
+  later: number[] = []; // entries that change in a later season, lit on the car
+  private lit = 0;
   private hovered = -1;
   private hoverLevel = 0;
   private frame: Frame | null = null;
@@ -149,6 +151,13 @@ export class Engine {
     this.dirty = true;
   }
 
+  /** Light up the rules that change in a later season, from none to all. */
+  setLater(ids: string[]): void {
+    this.later = ids.flatMap((id) => this.atlas.index.get(id) ?? []);
+    this.lit = 0;
+    this.dirty = true;
+  }
+
   hoverEntry(id: string | null): void {
     this.hovered = id ? (this.atlas.index.get(id) ?? -1) : -1;
     this.dirty = true;
@@ -201,6 +210,7 @@ export class Engine {
       hit.cited += (hit.goal.cited - hit.cited) * ease(4);
     }
     this.hits = this.hits.filter((h) => h.goal.found > 0 || h.found > 0.01);
+    if (this.later.length) this.lit = still ? 1 : Math.min(1, this.lit + dt / 1.8);
     this.hoverLevel += ((this.hovered >= 0 ? 1 : 0) - this.hoverLevel) * ease(12);
     this.scan = onMap && this.searching && !still ? (this.scan + dt * 0.75) % 1.5 : 0;
     this.opacity += ((onMap && this.settled && !wide ? 0.32 : 1) - this.opacity) * ease(4);
@@ -265,7 +275,8 @@ export class Engine {
       search: this.search,
       scan: this.scan,
       opacity: this.opacity,
-      fine: this.compact ? 0.5 + 0.25 * this.morph : 1,
+      lit: this.lit,
+      fine: this.compact ? 0.5 + 0.25 * Math.max(this.morph, this.lit) : 1,
     };
     this.view = viewMatrix(this.frame);
     this.dirty = false;

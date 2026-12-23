@@ -1,79 +1,196 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { EntryText } from "@/components/EntryText";
+import { ChangesCar } from "@/components/ChangesCar";
+import { PitBoard } from "@/components/PitBoard";
 import { chapterName } from "@/lib/atlas";
-import { type ChangedEntry, documentShortName, entryHref, getChanges, getDocuments } from "@/lib/regulations";
+import { type ChangedChapter, byChapter, changesHref, countByPart, filterFrom, matching, scopeOf, seasonsOf, tally } from "@/lib/changes";
+import {
+  type ChangedEntry,
+  type Words,
+  documentShortName,
+  entryHref,
+  getChangedNumbers,
+  getChanges,
+  getDocuments,
+} from "@/lib/regulations";
+import { PARTS } from "@/lib/scene/parts";
 
 export const metadata: Metadata = {
   title: "What changes in 2027 and 2028 · PitWall",
-  description: "Every change to the F1 regulations already approved for later seasons, word by word.",
+  description: "Every rule that changes in the 2027 F1 regulations, compared with 2026 word by word.",
 };
 export const dynamic = "force-dynamic";
 
-const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-export default async function ChangesPage() {
-  const [changes, documents] = await Promise.all([getChanges(), getDocuments()]);
-  const years = [...new Set(changes.map((c) => c.season.year))];
-  const without = documents.filter((d) => !changes.some((c) => c.entry.document === d.key));
+export default async function ChangesPage({ searchParams }: Props) {
+  const [changes, numbers, documents, query] = await Promise.all([
+    getChanges(),
+    getChangedNumbers(),
+    getDocuments(),
+    searchParams,
+  ]);
+  const seasons = seasonsOf(changes);
+  const filter = filterFrom(query, seasons);
+  const { season } = filter;
+  const all = matching(changes, { season });
+  const shown = matching(changes, filter);
+  const chapters = byChapter(shown, !!filter.part);
+  const perPart = countByPart(changes, season);
+  const most = Math.max(...perPart.values());
+  const rulebooks = documents.flatMap((d) =>
+    (d.later ?? []).filter((r) => r.season === season).map((r) => `${documentShortName(d.key)} ${r.issue}`),
+  );
+  const href = (next: Partial<typeof filter>) => changesHref({ season, ...next }, seasons);
+
   return (
-    <>
+    <div className="changes">
       <nav className="breadcrumbs" aria-label="Breadcrumb">
         <Link href="/regulations">Regulations</Link>
       </nav>
       <h1>What changes next</h1>
       <p className="lede">
-        The FIA prints the rules it has approved for later seasons in full, without saying what is
-        different. This page compares them with the season before, word by word.
+        {rulebooks.length > 0
+          ? `The FIA has published the rulebooks for ${season} (${rulebooks.join(", ")}) without saying what is different. PitWall compared every article with the one before, word by word.`
+          : `The rulebooks already hold some rules for ${season}, printed in full without saying what is different. PitWall compared them with the season before, word by word.`}
       </p>
-      <ul className="year-links">
-        {years.map((year) => (
-          <li key={year}>
-            <a href={`#${year}`}>
-              <strong>{year}</strong>
-              {count(changes.filter((c) => c.season.year === year).length, "article")}
-            </a>
-          </li>
+
+      <nav className="season-links" aria-label="Season">
+        {seasons.map((year) => (
+          <Link key={year} href={changesHref({ season: year }, seasons)} aria-current={year === season ? "page" : undefined} scroll={false}>
+            <strong>{year}</strong>
+            <span>{matching(changes, { season: year }).length} rules change</span>
+          </Link>
         ))}
-      </ul>
-      {years.map((year) => (
-        <section key={year} id={String(year)} className="year" aria-labelledby={`${year}-heading`}>
-          <h2 id={`${year}-heading`}>From {year}</h2>
-          {changes
-            .filter((c) => c.season.year === year)
-            .map((change) => (
-              <Change key={change.entry.id} change={change} />
+      </nav>
+
+      <div className="changes-hero">
+        <ChangesCar ids={all.map((c) => c.entry.id)} season={season} seasons={seasons} part={filter.part} />
+        <PitBoard numbers={numbers} season={season} />
+      </div>
+
+      {perPart.size > 0 && (
+        <ul className="part-links" aria-label="Changes by part of the car">
+          {PARTS.filter(({ key }) => perPart.has(key)).map(({ key, label }) => (
+            <li key={key}>
+              <Link
+                href={href({ part: filter.part === key ? undefined : key })}
+                aria-current={filter.part === key ? "true" : undefined}
+                scroll={false}
+                style={{ "--share": perPart.get(key)! / most } as React.CSSProperties}
+              >
+                {label} <span>{perPart.get(key)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <section aria-labelledby="list-heading" className="change-list">
+        <header>
+          <h2 id="list-heading">
+            {scopeOf(filter) ?? "Every rule that changes"} in {season}
+          </h2>
+          <p>
+            {shown.length} {shown.length === 1 ? "rule" : "rules"}: {tally(shown)}.
+          </p>
+          <nav className="choice" aria-label="Show">
+            {([undefined, "sporting", "technical"] as const).map((document) => (
+              <Link
+                key={document ?? "all"}
+                href={href({ document })}
+                aria-current={!filter.part && filter.document === document ? "true" : undefined}
+                scroll={false}
+              >
+                {document ? documentShortName(document) : "All"}
+              </Link>
             ))}
-        </section>
-      ))}
-      {without.map((d) => (
-        <p key={d.key} className="no-changes">
-          The {documentShortName(d.key)} Regulations ({d.issue}) print no text for later seasons yet.
-        </p>
-      ))}
-    </>
+          </nav>
+        </header>
+        {chapters.map((chapter) => (
+          <Chapter key={`${season}:${chapter.document}:${chapter.heading}:${chapter.open}`} chapter={chapter} />
+        ))}
+      </section>
+    </div>
   );
 }
 
-function Change({ change: { entry, chapter, season, text } }: { change: ChangedEntry }) {
+function Chapter({ chapter: { heading, open, count, changes, moved } }: { chapter: ChangedChapter }) {
+  const number = heading.split(":")[0].replace(/^article\s+/i, "").replace(/^APPENDIX/, "Appendix");
+  return (
+    <details className="chapter" open={open}>
+      <summary>
+        <span>
+          <span className="article-id">{number}</span> {chapterName(heading)}
+        </span>
+        <span className="count">{count}</span>
+      </summary>
+      {changes.map((change) => (
+        <Change key={change.entry.id + change.season.kind} change={change} />
+      ))}
+      {moved.length > 0 && (
+        <section className="moved">
+          <h3>The same words under another number</h3>
+          <ul>
+            {moved.map(({ entry, before }) => (
+              <li key={entry.id}>
+                <Link href={entryHref(entry.id)}>
+                  <span className="article-id">
+                    {before} → {entry.article_id}
+                  </span>
+                  <span>{entry.lead || entry.title}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </details>
+  );
+}
+
+function Change({ change: { entry, before, season, excerpts, more } }: { change: ChangedEntry }) {
   // A text that comes back is the current article's page, opened on the later season.
   const href = entryHref(entry.id) + (season.kind === "restored" ? `?season=${season.year}` : "");
+  const merged = season.merged_into;
   return (
     <article className="change">
       <header>
         <h3>
           <Link href={href}>
-            <span className="article-id">{entry.article_id}</span> {entry.title}
+            <span className="article-id">
+              {before && `${before} → `}
+              {entry.article_id}
+            </span>{" "}
+            {entry.title && (entry.title === entry.title.toUpperCase() ? chapterName(entry.title) : entry.title)}
           </Link>
         </h3>
-        <p>{chapterName(chapter)}</p>
         <p>
           {season.kind === "new" && <span className="badge future">New</span>}
+          {season.kind === "removed" && <span className="badge gone">Removed</span>}
           {season.kind === "restored" && <span className="badge current">Earlier text returns</span>}
           {season.until === season.year && <span className="badge future">{season.year} only</span>}
         </p>
       </header>
-      <EntryText text={text} edits={season.edits} onlyChanged={season.kind !== "new"} />
+      {excerpts?.map((words, i) => <p key={i}>{words.map(excerpt)}</p>)}
+      {merged && (
+        <p className="more">
+          What it says is now in <Link href={entryHref(merged)}>Art. {merged.split(":")[1].split("@")[0]}</Link>.
+        </p>
+      )}
+      {more > 0 && (
+        <p className="more">
+          <Link href={href}>
+            See {more} more {more === 1 ? "edit" : "edits"} in the full text
+          </Link>
+        </p>
+      )}
     </article>
   );
+}
+
+function excerpt({ text, change }: Words, i: number) {
+  if (change === "added") return <ins key={i}>{text}</ins>;
+  if (change === "removed") return <del key={i}>{text}</del>;
+  return text;
 }

@@ -3,7 +3,7 @@ import {
   type CitedArticle,
   type Quote,
   citationAnchor,
-  documentLabel,
+  rulebookLabel,
   pagesLabel,
 } from "@/lib/answerText";
 import { cells } from "@/lib/regulationText";
@@ -51,8 +51,9 @@ export function CitationCard({
       <div className="citation-meta">
         {checked && <span className="verified">Checked word for word</span>}
         <span>
-          {documentLabel(article.document)}, {pagesLabel(article.quotes)}
+          {rulebookLabel(article)}, {pagesLabel(article.quotes)}
         </span>
+        {article.same_in && !article.applies_from && <span>The same in {article.same_in}</span>}
         <Link href={entryHref(article.entry_id, article.quotes[0].text)}>Read the full article</Link>
       </div>
     </li>

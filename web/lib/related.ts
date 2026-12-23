@@ -32,6 +32,6 @@ export function placeOf(entryId: string): Place | null {
     part,
     onCar: entryId.startsWith("technical:") && !isDefinition,
     label: PARTS.find((p) => p.key === part)?.label ?? "The whole car",
-    rules: part ? atlas.entries.filter((e) => e.part === part).length : 0,
+    rules: (part && atlas.parts.get(part)?.rules) || 0,
   };
 }

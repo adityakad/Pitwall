@@ -85,6 +85,12 @@ export function documentLabel(document: string): string {
   return document;
 }
 
+/** "2027 Technical Regulations": the rulebook a quote is printed in. */
+export function rulebookLabel({ document, document_title }: Pick<Citation, "document" | "document_title">): string {
+  const season = /^20\d\d\b/.exec(document_title)?.[0];
+  return [season, documentLabel(document)].filter(Boolean).join(" ");
+}
+
 export const REFUSAL_LABELS: Record<string, string> = {
   no_relevant_text: "Nothing relevant found in the regulations",
   not_supported: "The regulations found don't answer this",

@@ -5,7 +5,7 @@
 import { type PartKey, partFor } from "./scene/parts";
 
 /** Lines in the current atlas, for text shown before it loads (a test keeps it in step). */
-export const RULE_LINES = 10_984;
+export const RULE_LINES = 14_766;
 
 export interface AtlasEntry {
   id: string; // "technical:C3.10.2", as in the API
@@ -20,7 +20,7 @@ export interface Atlas {
   chapters: { document: string; heading: string }[];
   entries: AtlasEntry[];
   lines: { sporting: number; technical: number };
-  parts: Map<PartKey, { lines: number; first: string }>; // rules per car part, first entry to read
+  parts: Map<PartKey, { rules: number; lines: number; first: string }>; // per part of the car, now
   index: Map<string, number>; // entry id -> position in `entries`
 }
 
@@ -36,10 +36,9 @@ export function parseAtlas(raw: RawAtlas): Atlas {
   const entries = raw.entries.map(([id, title, chapter, count, x, y, z]): AtlasEntry => {
     const part = partFor(id);
     lines[id.startsWith("sporting:") ? "sporting" : "technical"] += count;
-    if (part) {
-      const seen = parts.get(part);
-      if (seen) seen.lines += count;
-      else parts.set(part, { lines: count, first: id });
+    if (part && !id.includes("@")) {
+      const seen = parts.get(part) ?? { rules: 0, lines: 0, first: id };
+      parts.set(part, { ...seen, rules: seen.rules + 1, lines: seen.lines + count });
     }
     return { id, title, chapter, lines: count, position: [x, y, z], part };
   });

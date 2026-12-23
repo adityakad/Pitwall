@@ -19,7 +19,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
     return { text, x, y, width: text.length * LABEL.letter + LABEL.padding, height: LABEL.height };
   });
   const places = placeLabels(labels, { left: 690, right: 1160, top: 50, bottom: 580 }, 46, 10);
-  const { text, fontSize } = headline(drawable(shared?.question ?? "") ?? "An answer from the 2026 F1 regulations");
+  const { text, fontSize } = headline(drawable(shared?.question ?? "") ?? "An answer from the F1 regulations");
   return previewImage(
     <>
       <img src={`data:image/svg+xml;base64,${Buffer.from(map.svg).toString("base64")}`} {...SIZE} alt="" style={{ position: "absolute", left: 0, top: 0 }} />
@@ -46,7 +46,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
             ? "The FIA has crossed this rule out: it no longer applies."
             : shared.refused
               ? "The rules don't say, and PitWall doesn't guess."
-              : "Answered from the 2026 F1 regulations, with the rule quoted word for word."}
+              : "Answered from the F1 regulations, with the rule quoted word for word."}
       </div>
     </>,
     // without the answer it is a stand-in: the next one to ask may get the real picture

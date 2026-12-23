@@ -3,16 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { type Atlas, labelFor, loadAtlas } from "@/lib/atlas";
+import { type Atlas, labelFor } from "@/lib/atlas";
 import { entryHref } from "@/lib/regulations";
 import type { Place } from "@/lib/related";
-import { Engine } from "@/lib/scene/engine";
+import type { Engine } from "@/lib/scene/engine";
 import { placeLabels } from "@/lib/scene/labels";
-import { readLook } from "@/lib/scene/look";
-import { buildPoints } from "@/lib/scene/points";
-import { Renderer } from "@/lib/scene/renderer";
-
-const NO_PART = 99;
+import { type Press, dragAndPick, startSmallScene } from "@/lib/scene/small";
 
 /** Where a rule belongs: its part of the car, and its place on the map among the rules closest
  * to it. The same scene as the front page, small and without the show. */
@@ -28,59 +24,20 @@ export function RulePlace({ id, place, closest }: { id: string; place: Place; cl
   const start = useRef({ view, shown, part: place.part });
 
   useEffect(() => {
-    let raf = 0;
-    let gone = false;
-    let renderer: Renderer | null = null;
-    const canvas = canvasRef.current!;
-    const scheme = window.matchMedia("(prefers-color-scheme: dark)");
-    let relook = () => {};
-
-    async function begin() {
-      const loaded = await loadAtlas();
-      if (gone) return;
-      const cloud = loaded && buildPoints(loaded);
-      // no glowing engine here: red marks the part the rule is about, and nothing else
-      renderer = cloud && Renderer.create(canvas, cloud, loaded.entries.length, NO_PART);
-      if (!loaded || !cloud || !renderer) return setFailed(true);
-      const engine = new Engine(loaded, cloud);
-      const { view, shown, part } = start.current;
-      engine.compact = true;
-      engine.paused = true; // it moves when asked to, not by itself
-      engine.setMode(view);
-      engine.setPart(part, true);
-      engine.setHits(shown.slice(1), shown.slice(0, 1));
-      engineRef.current = engine;
-      setAtlas(loaded);
-      relook = () => {
-        renderer!.setLook(readLook(canvas));
-        engine.dirty = true;
-      };
-      relook();
-      scheme.addEventListener("change", relook);
-
-      // open on the finished picture; only changes of view are animated
-      const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      engine.still = true;
-      let last = performance.now();
-      let awake = 0; // seconds left to draw: nothing moves once the camera has settled
-      let [width, height] = [0, 0];
-      const ratio = Math.min(window.devicePixelRatio || 1, 2);
-      const frame = (now: number) => {
-        raf = requestAnimationFrame(frame);
-        const dt = Math.min(0.05, (now - last) / 1000);
-        last = now;
-        const { clientWidth, clientHeight } = canvas;
-        if (engine.dirty || clientWidth !== width || clientHeight !== height) awake = 4;
-        [width, height] = [clientWidth, clientHeight];
-        if (!width || (awake -= dt) < 0) return;
-        const state = engine.step(dt, width, height);
-        engine.still = still;
-        renderer!.setEntries(engine.levels());
-        renderer!.draw(state, width, height, ratio);
-        label(engine, loaded, width, height);
-      };
-      raf = requestAnimationFrame(frame);
-    }
+    const stop = startSmallScene(canvasRef.current!, {
+      setup(engine) {
+        const { view, shown, part } = start.current;
+        engine.setMode(view);
+        engine.setPart(part, true);
+        engine.setHits(shown.slice(1), shown.slice(0, 1));
+      },
+      onReady(engine, loaded) {
+        engineRef.current = engine;
+        setAtlas(loaded);
+      },
+      onFrame: label,
+      onFail: () => setFailed(true),
+    });
 
     function label(engine: Engine, atlas: Atlas, width: number, height: number) {
       const points = start.current.shown.flatMap((entry, i) => {
@@ -95,22 +52,8 @@ export function RulePlace({ id, place, closest }: { id: string; place: Place; cl
       });
     }
 
-    // below the text on a phone: load it when it comes near
-    const watcher = new IntersectionObserver(
-      ([seen]) => {
-        if (!seen.isIntersecting) return;
-        watcher.disconnect();
-        void begin();
-      },
-      { rootMargin: "200px" },
-    );
-    watcher.observe(canvas);
     return () => {
-      gone = true;
-      watcher.disconnect();
-      cancelAnimationFrame(raf);
-      scheme.removeEventListener("change", relook);
-      renderer?.dispose();
+      stop();
       engineRef.current = null;
     };
   }, []);
@@ -121,7 +64,7 @@ export function RulePlace({ id, place, closest }: { id: string; place: Place; cl
     if (next === "car") engineRef.current?.setPart(place.part, true);
   }
 
-  const press = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const press = useRef<Press | null>(null);
   if (failed) return null; // no WebGL: the list of closest rules says it in words
 
   return (
@@ -130,25 +73,9 @@ export function RulePlace({ id, place, closest }: { id: string; place: Place; cl
         <canvas
           ref={canvasRef}
           aria-hidden="true"
-          onPointerDown={(e) => {
-            press.current = { x: e.clientX, y: e.clientY, moved: false };
-            e.currentTarget.setPointerCapture(e.pointerId);
-          }}
-          onPointerMove={(e) => {
-            const p = press.current;
-            if (!p || (!p.moved && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 5)) return;
-            engineRef.current?.drag(e.clientX - p.x, e.clientY - p.y);
-            press.current = { x: e.clientX, y: e.clientY, moved: true };
-          }}
-          onPointerUp={(e) => {
-            const p = press.current;
-            press.current = null;
-            if (!p || p.moved || !atlas) return;
-            const box = e.currentTarget.getBoundingClientRect();
-            const hit = engineRef.current?.pick(e.clientX - box.left, e.clientY - box.top);
-            if (hit && "entry" in hit) router.push(entryHref(atlas.entries[hit.entry].id));
-          }}
-          onPointerCancel={() => (press.current = null)}
+          {...dragAndPick(press, engineRef, (hit) => {
+            if (atlas && hit && "entry" in hit) router.push(entryHref(atlas.entries[hit.entry].id));
+          })}
         />
         {atlas && view === "map" && (
           <div className="place-labels" aria-hidden="true">
@@ -167,7 +94,7 @@ export function RulePlace({ id, place, closest }: { id: string; place: Place; cl
         {view === "car" ? (
           place.part ? (
             <>
-              <strong>{place.label}</strong>: one of {place.rules} rules for this part.{" "}
+              <strong>{place.label}</strong>: {place.rules} rules are about this part.{" "}
               <Link href={`/?part=${place.part}`}>See the whole car</Link>
             </>
           ) : (

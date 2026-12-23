@@ -6,6 +6,7 @@ import { createServer } from "node:http";
 const PORT = Number(process.argv[2] ?? process.env.MOCK_API_PORT ?? 8787);
 const SPORTING = "2026 F1 Regulations - Section B [Sporting]";
 const PDF = "https://www.fia.com/system/files/documents/sporting.pdf";
+const NEXT_PDF = "https://www.fia.com/system/files/documents/sporting-2027.pdf";
 
 const RACE_QUOTE =
   "For each Race, the Pit Lane exit will be opened forty (40) minutes before the scheduled start of the formation lap and shall remain open for ten (10) minutes.";
@@ -31,6 +32,9 @@ const S = {
   b523: summary("sporting:B5.2.3", "B5.2.3", "Reconnaissance Lap(s)", 36, null, "Any driver who does not complete a reconnaissance lap …"),
   b522f: summary("sporting:B5.2.2@2027", "B5.2.2", "Reconnaissance Lap(s)", 96, 2027, "Prior to the scheduled start …", 2027),
   b624: summary("sporting:B6.2.4", "B6.2.4", "Tyre Allocation", 52, null, "Each driver will be allocated …"),
+  b824: summary("sporting:B8.2.4", "B8.2.4", "Power Unit Limitations & Usage", 68, null, "PU-ANC components may be transferred …", 2026),
+  b829f: summary("sporting:B8.2.7@2027", "B8.2.7", "Power Unit Limitations & Usage", 67, 2027, "The FIA will attach seals …"),
+  c527f: summary("technical:C5.2.7@2027", "C5.2.7", "Power Unit Energy Flow", 45, 2027, "The absolute electrical DC power …", 2027),
   c2: summary("technical:C2.3.3", "C2.3.3", "Wheelbase", 12, null, "The distance between the planes XF = 0 and XR = 0 …"),
 };
 
@@ -70,9 +74,41 @@ const SEASONS = [
     edits: [edit(CURRENT_TEXT, "forty (40)", "fifty (50)")],
   },
 ];
+const GONE = [
+  { year: 2026, until: 2026, kind: "current", entry_id: S.b824.id, article_id: "B8.2.4", edits: [] },
+  { year: 2027, until: null, kind: "removed", entry_id: S.b824.id, article_id: "B8.2.4", merged_into: S.b829f.id, edits: [] },
+];
+const words = (...parts) => parts.map(([text, change = null]) => ({ text, change }));
+const changed = (entry, chapter, season, excerpts, extra = {}) => ({
+  ...{ entry, family: entry.id.split("@")[0], before: null, chapter, season: { ...season, edits: [] }, excerpts, more: 0 },
+  ...extra,
+});
+const season = (kind, entry_id, until = null) => ({ year: 2027, until, kind, entry_id });
+const TTCS = "ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS (TTCS)";
+const PARTS_LIMITS = "ARTICLE B8: CAR & COMPONENT LIMITATIONS";
 const CHANGES = [
-  { entry: S.b522f, chapter: "ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS (TTCS)", season: SEASONS[1], text: FUTURE_TEXT },
-  { entry: S.b522, chapter: "ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS (TTCS)", season: SEASONS[2], text: CURRENT_TEXT },
+  changed(S.b522f, TTCS, SEASONS[1], [
+    words(["… the exit opens "], ["forty (40)", "removed"], ["fifty (50)", "added"], [" minutes early:"]),
+    words([FUTURE_QUOTE, "added"]),
+  ], { more: 1 }),
+  changed(S.b824, PARTS_LIMITS, GONE[1], [words(["PU-ANC components may be transferred …", "removed"])]),
+  changed(S.b829f, PARTS_LIMITS, season("moved", S.b829f.id), [], { before: "B8.2.9" }),
+  changed(S.c527f, "ARTICLE C5: POWER UNIT", season("amended", S.c527f.id, 2027), [
+    words(["The power of the ERS-K may not exceed "], ["350kW", "removed"], ["375kW", "added"], ["."]),
+  ]),
+  changed(S.b522, TTCS, SEASONS[2], [
+    words(["… will be opened "], ["fifty (50)", "removed"], ["forty (40)", "added"], [" minutes before …"]),
+  ]),
+];
+const NUMBERS = [
+  {
+    ...{ label: "Electric motor power", limit: "at most", unit: "kW", article_id: "C5.2.7" },
+    values: [
+      { year: 2026, value: "350", entry_id: "technical:C5.2.7" },
+      { year: 2027, value: "375", entry_id: S.c527f.id },
+      { year: 2028, value: "400", entry_id: "technical:C5.2.7@2028" },
+    ],
+  },
 ];
 const PIT_LANE = {
   entry_id: "sporting:Appendix B1:pit-lane",
@@ -114,7 +150,8 @@ const ENTRIES = {
   ),
   [S.b523.id]: entry(S.b523, "B5.2.3 Any driver who does not complete a reconnaissance lap may start from the Pit Lane.", { previous: S.b522 }),
   [S.b522f.id]: entry(S.b522f, FUTURE_TEXT, {
-    heading_path: ["APPENDIX B5: APPROVED CHANGES TO SECTION B FOR SUBSEQUENT YEARS", "Changes for 2027"],
+    document_title: "2027 F1 Regulations - Section B [Sporting]",
+    issue: "Issue 02",
     versions: [S.b522],
     seasons: SEASONS,
   }),
@@ -128,32 +165,39 @@ ${SOFT_ROW}
 Any set that is not used must be returned.`,
     { heading_path: ["ARTICLE B6: TYRES", "B6.2 Tyre Allocation"] },
   ),
+  [S.b824.id]: entry(S.b824, "B8.2.4 PU-ANC components may be transferred between sealed elements.", {
+    heading_path: [PARTS_LIMITS],
+    seasons: GONE,
+  }),
   [S.c2.id]: entry(S.c2, "C2.3.3 The distance between the planes XF = 0 and XR = 0 must be less than or equal to 3400mm.", {
+    repeated: { season: 2027, title: "2027 F1 Regulations - Section C [Technical]", issue: "Issue 05", page: 13, pdf_url: `${NEXT_PDF}#page=13` },
     heading_path: ["ARTICLE C2: CONVENTIONS AND FUNDAMENTAL DIMENSIONS"],
   }),
 };
 
 const DOCUMENTS = [
-  { key: "sporting", title: SPORTING, issue: "Issue 09", entries: 4, pdf_url: PDF },
-  { key: "technical", title: "2026 F1 Regulations - Section C [Technical]", issue: "Issue 21", entries: 1, pdf_url: null },
+  {
+    ...{ key: "sporting", season: 2026, title: SPORTING, issue: "Issue 09", entries: 5, pdf_url: PDF },
+    later: [{ season: 2027, title: "2027 F1 Regulations - Section B [Sporting]", issue: "Issue 02", entries: 4, pdf_url: NEXT_PDF }],
+  },
+  {
+    ...{ key: "technical", season: 2026, title: "2026 F1 Regulations - Section C [Technical]", issue: "Issue 21", entries: 1, pdf_url: null },
+    later: [],
+  },
 ];
 
+const laps = (...entries) => ({ heading: TTCS, sections: [{ heading: "B5.2 Reconnaissance Lap(s)", entries }] });
 const CONTENTS = {
   sporting: {
-    document: DOCUMENTS[0],
-    chapters: [
-      {
-        heading: "ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS (TTCS)",
-        sections: [{ heading: "B5.2 Reconnaissance Lap(s)", entries: [S.b521, S.b522, S.b523] }],
-      },
-      {
-        heading: "APPENDIX B5: APPROVED CHANGES TO SECTION B FOR SUBSEQUENT YEARS",
-        sections: [{ heading: "Changes for 2027", entries: [S.b522f] }],
-      },
-    ],
+    ...{ document: DOCUMENTS[0], season: 2026 },
+    chapters: [laps(S.b521, S.b522, S.b523), { heading: PARTS_LIMITS, sections: [{ heading: null, entries: [S.b824] }] }],
+  },
+  "sporting?2027": {
+    ...{ document: DOCUMENTS[0], season: 2027 },
+    chapters: [laps(S.b521, S.b522f, S.b523), { heading: PARTS_LIMITS, sections: [{ heading: null, entries: [S.b829f] }] }],
   },
   technical: {
-    document: DOCUMENTS[1],
+    ...{ document: DOCUMENTS[1], season: 2026 },
     chapters: [{ heading: "ARTICLE C2: CONVENTIONS AND FUNDAMENTAL DIMENSIONS", sections: [{ heading: null, entries: [S.c2] }] }],
   },
 };
@@ -340,10 +384,15 @@ const server = createServer(async (req, res) => {
     if (path === "/ask/stream" && req.method === "POST") return await askStream(req, res);
     if (path === "/regulations") return json(res, 200, DOCUMENTS);
     if (path === "/regulations/changes") return json(res, 200, CHANGES);
+    if (path === "/regulations/changes/numbers") return json(res, 200, NUMBERS);
     if (path === `/shared/${SHARED_TOKEN}`) return json(res, 200, shared());
     if (path === "/regulations/search") return json(res, 200, search(url.searchParams.get("q") ?? ""));
     const contents = path.match(/^\/regulations\/([^/]+)\/contents$/);
-    if (contents) return CONTENTS[contents[1]] ? json(res, 200, CONTENTS[contents[1]]) : json(res, 404, { detail: "No document" });
+    if (contents) {
+      const year = url.searchParams.get("season");
+      const found = CONTENTS[year ? `${contents[1]}?${year}` : contents[1]];
+      return found ? json(res, 200, found) : json(res, 404, { detail: "No document" });
+    }
     if (path.startsWith("/regulations/entries/")) {
       const found = ENTRIES[path.slice("/regulations/entries/".length)];
       return found ? json(res, 200, found) : json(res, 404, { detail: "No entry" });

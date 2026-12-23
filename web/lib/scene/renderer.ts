@@ -11,9 +11,9 @@ layout(location=2) in vec4 aMeta; // entry, part, seed, kind
 layout(location=3) in vec2 aAxle;
 uniform mat4 uView;
 uniform vec4 uProj;      // x scale, y scale, x shift, y shift
-uniform float uMorph, uSpin, uTravel, uTime, uPixels, uSelected, uSelect, uSearch, uDistance, uScan, uGlow, uOpacity;
-uniform vec3 uInk, uHot, uFound, uCited, uGround;
-uniform highp sampler2D uEntries; // per entry: found, cited, hovered
+uniform float uMorph, uSpin, uTravel, uTime, uPixels, uSelected, uSelect, uSearch, uDistance, uScan, uGlow, uOpacity, uLit;
+uniform vec3 uInk, uHot, uFound, uCited, uGround, uLater;
+uniform highp sampler2D uEntries; // per entry: found, cited, hovered, changes later
 out vec4 vColor;
 
 const float PI = 3.14159265;
@@ -63,7 +63,14 @@ void main() {
   float select = uSelect * onCar;
   light *= mix(1.0, mix(0.3, 1.9, same), select);
   size *= mix(1.0, mix(0.9, 1.35, same), select);
-  color = mix(color, uHot, same * select);
+  color = mix(color, uHot, same * select * (1.0 - uLit));
+
+  // rules that change in a later season come up one by one, and the rest steps back
+  float later = state.a * onCar * smoothstep(0.0, 0.25, uLit * 1.25 - seed);
+  light *= mix(1.0, mix(0.75, 0.5, uGlow), uLit * onCar * (1.0 - state.a));
+  light = mix(light, 1.5 * (isGround ? fade : mix(1.0, mix(0.4, 1.2, same), select)), later);
+  size *= 1.0 + 0.7 * later;
+  color = mix(color, uLater, later);
 
   // on the map: what the search found, then what the answer cites
   float hit = max(state.r, max(state.g, state.b)) * t;
@@ -105,7 +112,7 @@ layout(location=0) in vec3 aCar;
 layout(location=1) in vec3 aMeta; // part, axle xy (0 when it doesn't turn)
 uniform mat4 uView;
 uniform vec4 uProj;
-uniform float uMorph, uSpin, uSelected, uSelect, uDistance, uOpacity;
+uniform float uMorph, uSpin, uSelected, uSelect, uDistance, uOpacity, uLit;
 uniform vec3 uInk, uHot;
 out vec4 vColor;
 void main() {
@@ -121,7 +128,7 @@ void main() {
   float same = abs(aMeta.x - uSelected) < 0.5 ? 1.0 : 0.0;
   bool power = abs(aMeta.x - POWER.0) < 0.5;
   float light = mix(1.0, mix(0.35, 3.2, same), uSelect) * clamp(1.0 + (uDistance - depth) * 0.14, 0.35, 1.25);
-  vColor = vec4(mix(uInk, uHot, max(power ? 1.0 : 0.0, same * uSelect)), 0.15 * light * uOpacity * smoothstep(0.22, 0.0, uMorph));
+  vColor = vec4(mix(uInk, uHot, max(power ? 1.0 : 0.0, same * uSelect) * (1.0 - uLit)), 0.15 * light * uOpacity * smoothstep(0.22, 0.0, uMorph));
 }`;
 
 const LINE_FRAGMENT = `#version 300 es
@@ -141,6 +148,7 @@ export interface Look {
   found: Rgb;
   cited: Rgb;
   ground: Rgb;
+  later: Rgb; // rules that change in a later season
   glow: number; // 1 on dark: light adds up; 0 on light: ink on paper
 }
 
@@ -159,6 +167,7 @@ export interface Frame {
   search: number; // 0..1: the rest of the map steps back while results are shown
   scan: number; // radius of the wave of light while searching; 0 for none
   opacity: number;
+  lit: number; // 0..1: how far the rules that change have come up
   fine: number; // size of the points; below 1 for a small picture
 }
 
@@ -194,7 +203,7 @@ export function projectPoint(m: Float32Array, frame: Frame, width: number, heigh
 /** Where an entry sits on the map, in world units (the shader's `map`, without the drift). */
 export const mapPosition = (p: readonly [number, number, number]): [number, number, number] => [p[0] * 2.5, p[1] * 2.5 + 0.7, p[2] * 2.5];
 
-const UNIFORMS = ["uView", "uProj", "uMorph", "uSpin", "uTravel", "uTime", "uPixels", "uSelected", "uSelect", "uSearch", "uDistance", "uScan", "uGlow", "uOpacity", "uInk", "uHot", "uFound", "uCited", "uGround", "uEntries"] as const;
+const UNIFORMS = ["uView", "uProj", "uMorph", "uSpin", "uTravel", "uTime", "uPixels", "uSelected", "uSelect", "uSearch", "uDistance", "uScan", "uGlow", "uOpacity", "uLit", "uInk", "uHot", "uFound", "uCited", "uGround", "uLater", "uEntries"] as const;
 
 interface Pass {
   program: WebGLProgram;
@@ -270,7 +279,7 @@ export class Renderer {
     const { gl } = this;
     for (const { program, u } of [this.points, this.curves]) {
       gl.useProgram(program);
-      for (const [name, value] of [["uInk", look.ink], ["uHot", look.hot], ["uFound", look.found], ["uCited", look.cited], ["uGround", look.ground]] as const) {
+      for (const [name, value] of [["uInk", look.ink], ["uHot", look.hot], ["uFound", look.found], ["uCited", look.cited], ["uGround", look.ground], ["uLater", look.later]] as const) {
         if (u[name]) gl.uniform3fv(u[name], value);
       }
       if (u.uGlow) gl.uniform1f(u.uGlow, look.glow);
@@ -278,9 +287,10 @@ export class Renderer {
   }
 
   /** Highlight levels (0..1) for entries; everything else is reset. */
-  setEntries(levels: Map<number, { found: number; cited: number; hovered: number }>): void {
+  setEntries(levels: Map<number, { found: number; cited: number; hovered: number }>, later: Iterable<number> = []): void {
     this.states.fill(0);
-    for (const [i, s] of levels) this.states.set([s.found * 255, s.cited * 255, s.hovered * 255, 255], i * 4);
+    for (const [i, s] of levels) this.states.set([s.found * 255, s.cited * 255, s.hovered * 255], i * 4);
+    for (const i of later) this.states[i * 4 + 3] = 255;
     this.uploadStates();
   }
 
@@ -313,6 +323,7 @@ export class Renderer {
       uDistance: frame.distance,
       uScan: frame.scan,
       uOpacity: frame.opacity,
+      uLit: frame.lit,
     };
     const use = ({ program, vao, u }: Pass) => {
       gl.useProgram(program);

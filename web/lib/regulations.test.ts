@@ -86,4 +86,24 @@ describe("seasons", () => {
     expect(seasonNote({ ...seasons[2], entry_id: "sporting:B2.5.2@2027" }, seasons)).toBe("2027 text returns");
     expect(seasonNote({ ...seasons[1], kind: "new" }, seasons)).toBe("new article");
   });
+
+  it("say when the number changes, or the rule goes", () => {
+    const now: Season = { year: 2026, until: 2026, kind: "current", entry_id: "sporting:B8.2.9", article_id: "B8.2.9", edits: [] };
+    const next = (kind: Season["kind"], article_id: string, edits = [edit]) => {
+      const season: Season = { ...now, year: 2027, until: null, kind, article_id, edits };
+      return seasonNote(season, [now, season]);
+    };
+    expect(seasonNote(now, [now])).toBe("in force");
+    expect(seasonNote(now, [now, { ...now, year: 2027, kind: "moved", article_id: "B8.2.7" }])).toBe("in force as B8.2.9");
+    expect(next("moved", "B8.2.7", [])).toBe("now B8.2.7");
+    expect(next("amended", "B8.2.7")).toBe("now B8.2.7, 1 edit");
+    expect(next("amended", "B8.2.9")).toBe("1 edit");
+    expect(next("removed", "B8.2.9", [])).toBe("removed");
+  });
+
+  it("never open on the season a rule is gone", () => {
+    const gone: Season = { year: 2027, until: null, kind: "removed", entry_id: "sporting:B8.2.4", edits: [] };
+    const only = { id: "sporting:B8.2.4", applies_from: null, seasons: [{ ...seasons[0], entry_id: "sporting:B8.2.4" }, gone] };
+    expect(shownSeason(only as unknown as Entry, "2027")).toBe(0);
+  });
 });

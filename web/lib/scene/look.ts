@@ -14,6 +14,7 @@ export function readLook(el: Element): Look {
     found: rgb("--scene-found"),
     cited: rgb("--scene-cited"),
     ground: rgb("--scene-ground"),
+    later: rgb("--scene-later"),
     glow: Number(style.getPropertyValue("--scene-glow")),
   };
 }

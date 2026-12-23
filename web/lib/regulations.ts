@@ -24,9 +24,12 @@ export interface Edit {
 export interface Season {
   year: number;
   until: number | null;
-  kind: "current" | "amended" | "new" | "restored"; // restored: an earlier text applies again
-  entry_id: string;
+  // restored: an earlier text applies again. moved: the same words under another number.
+  kind: "current" | "amended" | "new" | "restored" | "moved" | "removed";
+  entry_id: string; // of a removed rule: the text that no longer applies
   edits: Edit[];
+  article_id?: string; // its number that season
+  merged_into?: string | null; // entry that has the text of a removed rule now
 }
 
 /** A definition the text relies on. */
@@ -36,12 +39,30 @@ export interface Term {
   text: string;
 }
 
+/** A run of text: unchanged, or only in one of the two versions. */
+export interface Words {
+  text: string;
+  change: "added" | "removed" | null;
+}
+
 /** An approved change: an article from the season it reads differently. */
 export interface ChangedEntry {
   entry: EntrySummary;
+  family: string; // the same for every version of a rule: its id now
+  before: string | null; // the number it had, if that changes
   chapter: string;
-  season: Season;
-  text: string;
+  season: Season; // without its edits
+  excerpts: Words[][]; // the first edits, with the words around them
+  more: number; // edits left out
+}
+
+/** A well-known number that changes, with its value in every season. */
+export interface Headline {
+  label: string;
+  limit: "at least" | "at most";
+  unit: string;
+  article_id: string;
+  values: { year: number; value: string; entry_id: string }[];
 }
 
 export interface Entry extends EntrySummary {
@@ -57,20 +78,37 @@ export interface Entry extends EntrySummary {
   terms?: Term[];
   references?: Record<string, string>; // article id in the text -> entry id
   same_as?: string | null; // the version this one repeats word for word
+  repeated?: Printed | null; // the later rulebook that has this rule word for word
   previous: EntrySummary | null;
   next: EntrySummary | null;
 }
 
-export interface RegulationDocument {
-  key: string;
+/** Where another season's rulebook prints the same words. */
+export interface Printed {
+  season: number;
+  title: string;
+  issue: string;
+  page: number;
+  pdf_url: string | null;
+}
+
+/** One season's rulebook, as published. */
+export interface Rulebook {
+  season: number;
   title: string;
   issue: string;
   entries: number;
   pdf_url: string | null;
 }
 
+export interface RegulationDocument extends Rulebook {
+  key: string;
+  later: Rulebook[]; // for the seasons after this one
+}
+
 export interface Contents {
   document: RegulationDocument;
+  season: number;
   chapters: { heading: string; sections: { heading: string | null; entries: EntrySummary[] }[] }[];
 }
 
@@ -83,9 +121,13 @@ export interface SearchHit {
 // Regulation text only changes when the API is redeployed with a new issue: cache it for an
 // hour, so most page views never wait for the (sleeping) free API host.
 const REVALIDATE_SECONDS = 3600;
+// That cache outlives a deploy. Part of every address, so that a new edition of the rulebooks
+// (or of what the API says about them) is asked for at once: change it with data/sources.json.
+const EDITION = "2027-02-05";
 
 async function get<T>(path: string): Promise<T | null> {
-  const response = await fetch(`${API_URL}${path}`, { next: { revalidate: REVALIDATE_SECONDS } });
+  const url = `${API_URL}${path}${path.includes("?") ? "&" : "?"}edition=${EDITION}`;
+  const response = await fetch(url, { next: { revalidate: REVALIDATE_SECONDS } });
   if (response.status === 404) return null;
   if (!response.ok) throw new ApiError(response.status, `The API answered ${response.status}.`);
   return (await response.json()) as T;
@@ -93,8 +135,11 @@ async function get<T>(path: string): Promise<T | null> {
 
 export const getDocuments = async () => (await get<RegulationDocument[]>("/regulations")) ?? [];
 
-export const getContents = (document: string) =>
-  get<Contents>(`/regulations/${encodeURIComponent(document)}/contents`);
+/** The contents of the rulebook in force, or of a later season's. */
+export const getContents = (document: string, season?: string) =>
+  get<Contents>(
+    `/regulations/${encodeURIComponent(document)}/contents${season ? `?season=${encodeURIComponent(season)}` : ""}`,
+  );
 
 export const getEntry = (id: string) =>
   get<Entry>(`/regulations/entries/${encodeURIComponent(id)}`);
@@ -105,6 +150,8 @@ export async function getChanges(): Promise<ChangedEntry[]> {
   if (!changes) throw new ApiError(404, "The API has no list of changes.");
   return changes;
 }
+
+export const getChangedNumbers = async () => (await get<Headline[]>("/regulations/changes/numbers")) ?? [];
 
 export async function searchRegulations(q: string, limit = 20): Promise<SearchHit[]> {
   const params = new URLSearchParams({ q, limit: String(limit) });
@@ -142,10 +189,11 @@ export function seasonLabel(from: number, until?: number | null): string {
 /** The season to show: the one asked for if this text is in force then, else the text's own. */
 export function shownSeason(entry: Entry, wanted?: string): number {
   const seasons = entry.seasons ?? [];
-  const asked = seasons.findIndex((s) => String(s.year) === wanted && s.entry_id === entry.id);
+  const shows = (s: Season) => s.kind !== "removed"; // nothing to read in that season
+  const asked = seasons.findIndex((s) => String(s.year) === wanted && s.entry_id === entry.id && shows(s));
   if (asked !== -1) return asked;
   const year = entry.applies_from;
-  return year ? seasons.findLastIndex((s) => s.year <= year) : 0;
+  return year ? seasons.findLastIndex((s) => s.year <= year && shows(s)) : 0;
 }
 
 /** Where a season of an article opens. A text that comes back later needs the year in the link. */
@@ -154,14 +202,24 @@ export function seasonHref(season: Season, seasons: Season[]): string {
   return entryHref(season.entry_id) + (first === season ? "" : `?season=${season.year}`);
 }
 
-/** What a season does to the text, in two or three words. */
+/** What a season does to the text, in a few words. */
 export function seasonNote(season: Season, seasons: Season[]): string {
-  if (season.kind === "current") return "in force";
-  if (season.kind === "new") return "new article";
-  if (season.kind === "restored") {
-    return `${seasons.find((s) => s.entry_id === season.entry_id)?.year} text returns`;
+  if (season.kind === "current") {
+    const renumbered = seasons.some((s) => s.article_id && s.article_id !== season.article_id);
+    return renumbered ? `in force as ${season.article_id}` : "in force";
   }
-  return season.edits.length === 1 ? "1 edit" : `${season.edits.length} edits`;
+  if (season.kind === "new") return "new article";
+  if (season.kind === "removed") return "removed";
+  const before = seasons[seasons.indexOf(season) - 1]?.article_id;
+  const number = before && season.article_id && before !== season.article_id ? `now ${season.article_id}` : "";
+  if (season.kind === "moved") return number || "same words";
+  const words =
+    season.kind === "restored"
+      ? `${seasons.find((s) => s.entry_id === season.entry_id)?.year} text returns`
+      : season.edits.length === 1
+        ? "1 edit"
+        : `${season.edits.length} edits`;
+  return number ? `${number}, ${words}` : words;
 }
 
 export function documentShortName(key: string): string {

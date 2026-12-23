@@ -23,6 +23,15 @@ it("shows a table row with each value under its column's name", () => {
   expect(pairs).toEqual(["Standard8", "Sprint6"]); // empty cells are left out
 });
 
+it("names the rulebook a quote is from, and says when the next one repeats it", () => {
+  const [now, future] = answer().citations;
+  const { container } = show({ ...now, same_in: 2027 });
+  expect(container.querySelector(".citation-meta")?.textContent).toMatch(/2026 Sporting Regulations, page 35.*The same in 2027/);
+  cleanup();
+  show({ ...future, document_title: "2027 FIA F1 Regulations - Section B [Sporting]" });
+  expect(screen.getByText(/^2027 Sporting Regulations, page \d+/)).toBeTruthy();
+});
+
 it("says when a change is for one season only", () => {
   const future = answer().citations[1];
   show({ ...future, applies_until: 2027 });

@@ -24,6 +24,13 @@ it("gives every part of the car some rules and an entry to read", () => {
   expect(atlas.parts.get("front-wing")?.first).toMatch(/^technical:C3\.10/);
 });
 
+it("counts the rules of a part as they are now", () => {
+  const { rules, lines, first } = atlas.parts.get("gearbox")!;
+  const now = atlas.entries.filter((e) => e.part === "gearbox" && !e.id.includes("@"));
+  expect([rules, lines]).toEqual([now.length, now.reduce((n, e) => n + e.lines, 0)]);
+  expect(first).toBe(now[0].id);
+});
+
 it("draws every part with finite curves inside the car's outline", () => {
   const strokes = carStrokes();
   for (const { key } of PARTS) {

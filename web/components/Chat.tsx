@@ -297,8 +297,8 @@ export function Chat() {
             <h1>{hasScene ? "This car is made of rules." : "Ask the rulebook."}</h1>
             <p>
               {hasScene
-                ? `Every point is a line of the 2026 F1 regulations, all ${RULE_LINES.toLocaleString("en")} of them. `
-                : "PitWall knows the 2026 F1 Sporting and Technical Regulations. "}
+                ? `Every point is a line of the F1 regulations for 2026 and 2027, all ${RULE_LINES.toLocaleString("en")} of them. `
+                : "PitWall knows the F1 Sporting and Technical Regulations for 2026 and 2027. "}
               Ask a question and PitWall finds the lines that answer it, quotes them word for word, and
               tells you when the rules don&apos;t say.
             </p>

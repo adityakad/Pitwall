@@ -17,7 +17,7 @@ export default async function Image() {
         This car is made of rules.
       </div>
       <div style={{ position: "absolute", left: 64, bottom: 44, width: 520, display: "flex", fontSize: 28, lineHeight: 1.35, color: INK.muted }}>
-        Ask the 2026 F1 regulations. Every answer quotes the exact article.
+        Ask the F1 regulations for 2026 and 2027. Every answer quotes the exact article.
       </div>
     </>,
   );

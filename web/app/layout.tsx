@@ -12,10 +12,10 @@ const archivo = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "PitWall · Cited answers from the 2026 F1 regulations",
+  title: "PitWall · Cited answers from the F1 regulations",
   icons: { icon: "/favicon.svg" },
   description:
-    "Ask about the 2026 FIA Formula 1 Sporting and Technical Regulations and get an answer " +
+    "Ask about the FIA Formula 1 Sporting and Technical Regulations for 2026 and 2027 and get an answer " +
     "that cites the exact article, with the quoted text.",
   openGraph: { type: "website", siteName: "PitWall" },
   twitter: { card: "summary_large_image" },

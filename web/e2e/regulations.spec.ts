@@ -2,8 +2,8 @@ import { ask, expect, test } from "./fixtures";
 
 test("browse from the documents to an article and between its versions", async ({ page }) => {
   await page.goto("/regulations");
-  await expect(page.getByRole("heading", { name: "2026 F1 Regulations" })).toBeVisible();
-  await page.getByRole("link", { name: /Sporting Regulations/ }).click();
+  await expect(page.getByRole("heading", { name: "F1 Regulations" })).toBeVisible();
+  await page.getByRole("link", { name: /2026\s*Issue 09/ }).click();
 
   await expect(page).toHaveURL(/\/regulations\/sporting$/);
   await page.getByText("ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS (TTCS)").click();
@@ -29,6 +29,33 @@ test("browse from the documents to an article and between its versions", async (
 
   await page.getByRole("link", { name: /Art\. B5\.2\.3/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Art. B5.2.3");
+});
+
+test("either season's rulebook can be browsed", async ({ page }) => {
+  await page.goto("/regulations");
+  await page.getByRole("link", { name: /2027\s*Issue 02/ }).click();
+  await expect(page).toHaveURL(/\/regulations\/sporting\?season=2027$/);
+  await expect(page.locator(".lede")).toContainText("2027 F1 Regulations - Section B [Sporting], Issue 02");
+  await page.getByText("ARTICLE B8: CAR & COMPONENT LIMITATIONS").click();
+  await expect(page.getByRole("link", { name: /B8\.2\.7/ })).toContainText("Renumbered");
+  await page.getByText("ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS (TTCS)").click();
+  await expect(page.getByRole("link", { name: /B5\.2\.2/ })).toContainText("Reworded");
+  await expect(page.getByRole("link", { name: /B5\.2\.1/ })).not.toContainText("Reworded");
+
+  await page.getByRole("navigation", { name: "Season" }).getByRole("link", { name: /2026/ }).click();
+  await expect(page).toHaveURL(/\/regulations\/sporting$/);
+  await expect(page.locator(".lede")).toContainText("Issue 09");
+});
+
+test("an article says what the next rulebook does with it", async ({ page }) => {
+  await page.goto("/regulations/technical/C2.3.3");
+  await expect(page.getByRole("link", { name: "the same in 2027 (Issue 05, page 13) ↗" })).toHaveAttribute("href", /#page=13$/);
+  await expect(page.getByRole("navigation", { name: "Seasons" })).toHaveCount(0);
+
+  await page.goto("/regulations/sporting/B8.2.4");
+  const seasons = page.getByRole("navigation", { name: "Seasons" });
+  await expect(seasons.getByRole("listitem")).toHaveText([/2026\s*in force/, /2027 on\s*part of another article/]);
+  await expect(seasons.getByRole("link", { name: "Read it" })).toHaveAttribute("href", "/regulations/sporting/B8.2.7@2027");
 });
 
 test("a cited table row keeps its column names, and opens marked in the table", async ({ page }) => {
@@ -85,7 +112,7 @@ test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
 
   test("pages fit the screen", async ({ page }) => {
-    for (const path of ["/", "/regulations", "/regulations/sporting", "/regulations/sporting/B5.2.2@2027", "/regulations/sporting/B6.2.4", "/regulations/changes"]) {
+    for (const path of ["/", "/regulations", "/regulations/sporting", "/regulations/sporting/B5.2.2@2027", "/regulations/sporting/B6.2.4", "/regulations/sporting/B8.2.4", "/regulations/changes"]) {
       await page.goto(path);
       await expect(page.locator("main")).toBeVisible();
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
