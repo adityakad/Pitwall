@@ -9,6 +9,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 | 3. Explore the rules | Compare years word by word, jump to any article, share an answer | Done |
 | 4. Fast and always up | Instant example answers, no quota surprises, tracing ready | Done, except the Langfuse keys |
 | 5. Show the work | Public eval results and a look inside each answer | Done |
+| 6. Two seasons | The 2027 rulebooks beside the 2026 ones, and a check for new issues | Done |
 
 ## Phase 1: the living rulebook
 
@@ -54,7 +55,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 **Changed**
 
-- An article that changes has a tab for each season, with the words that are new and the words that go marked against the season before. [One page](https://pitwall-web-one.vercel.app/regulations/changes) lists all 17 approved changes. The Technical Regulations print none yet, and the page says so.
+- An article that changes has a tab for each season, with the words that are new and the words that go marked against the season before. [One page](https://pitwall-web-one.vercel.app/regulations/changes) lists every approved change (17 then, before the 2027 rulebooks).
 - Ctrl or Cmd + K jumps to any article, chapter, definition or part of the car. It runs in the browser, so it works while the API is asleep.
 - A link to an answer carries the answer, with a signature so that nobody can make one up. Its quotes are checked again when it is opened, and the page says so if the rules have changed since.
 - Beside each article: its part of the car or its place on the map, and the five rules closest in meaning outside its own section.
@@ -105,6 +106,35 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 **Caught on the way:** the first version of the preview images sent any letter our fonts lack to an outside service, and failed without it. They now draw only what is in the repository.
 
 **Done when:** someone can judge the engineering without opening the code.
+
+## Phase 6: two seasons
+
+**Found**
+
+- The FIA published the 2027 Sporting and Technical Regulations on 10 December 2026. PitWall didn't have them and didn't notice: it still answered questions about 2027 from an appendix of the 2026 rules.
+- The new files mark deleted text in their own way: the old and the new number are often one piece of text, "350 375 kW".
+- The FIA uses article numbers again for other rules. Art. B8.2.7 is about replaced drivers in 2026 and about seals in 2027.
+
+**Changed**
+
+- Both seasons are read, and articles are matched by what they say. Of the 2027 rules, 159 are reworded, 29 new, 23 renumbered and 9 gone; the other 1,102 are the same word for word and stored once.
+- A question is answered from the season it asks about. Searching both at once had made answers about 2026 worse.
+- [The page of changes](https://pitwall-web-one.vercel.app/regulations/changes) shows them on the car, on a board of the numbers people know, and by chapter with the words around each edit. Every rulebook can be browsed for either season, and an article says what the next one does with it.
+- 16 eval questions about 2027 and 2028, on rules of each kind. Citing the 2026 article that happens to have the number doesn't count.
+- Once a week a workflow compares the FIA's list with the files PitWall uses, and opens an issue when there is something newer.
+
+**Caught on the way**
+
+- One article (C5.2.4) and part of a definition had been missing from the 2026 rules since the start. They stood out as "new in 2027".
+- Texts announced for 2028 were filed under "Approved changes" instead of their chapter, so the search missed "How heavy must the power unit be in 2028?". A new eval question showed it.
+- The full eval refused a right answer about the 2027 pit lane: "may be amended by the Race Director", the rule's own words, looked like an invented change. It also refused "this sentence is removed", because the model quoted the note about the change and not the rule.
+- With a second season to read, the model often left out that every driver gets an extra set of power unit parts in 2026. Whether that condition is met is now worked out in code.
+
+**Measured:** 146 of 151 questions right (before: 128 of 134), 13 of the 14 about 2027, and no invented change. An answer costs an estimated $1.72 per 1,000 instead of $1.32, because the model reads both seasons' text.
+
+**Next:** the 2026 season is over. When 2027 becomes the season in force, the 2026 files come out of `data/sources.json`, the prompt's "now" moves on, and the eval questions are revised.
+
+**Done when:** the scores for 2026 questions hold, and questions about 2027 are answered from the 2027 rulebook.
 
 ## Rules for every phase
 
