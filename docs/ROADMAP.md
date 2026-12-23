@@ -10,6 +10,10 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 | 4. Fast and always up | Instant example answers, no quota surprises, tracing ready | Done |
 | 5. Show the work | Public eval results and a look inside each answer | Done |
 | 6. Two seasons | The 2027 rulebooks beside the 2026 ones, and a check for new issues | Done |
+| 7. Lights out | The last forty minutes before a race in 3D, then a start of your own | Done |
+| 8. The whole rulebook | The financial, operational and general rules, for both seasons | Next |
+| 9. PitWall in other hands | The rules inside other AI assistants, and feedback from visitors | Planned |
+| 10. The car in numbers | Sizes and masses drawn on the car, season against season | Planned |
 
 ## Phase 1: the living rulebook
 
@@ -137,6 +141,48 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 **Next:** get those exceptions into the answers. The prompt can ask for them, but that changes every answer, so it needs a full eval run before and after. And the 2026 season is over. When 2027 becomes the season in force, the 2026 files come out of `data/sources.json`, the prompt's "now" moves on, and the eval questions are revised.
 
 **Done when:** the scores for 2026 questions hold, and questions about 2027 are answered from the 2027 rulebook.
+
+## Phase 7: lights out
+
+**Found:** the car on the front page is what people remember, and then the other pages are text. The Sporting Regulations hold a story that is timed almost to the second, and it was spread over ten articles.
+
+**Changed**
+
+- [A page you scroll](https://pitwall-web-one.vercel.app/start) runs the clock from forty minutes before the formation lap to the lights. The grid fills with 22 cars, guests leave at ten minutes, the tyre blankets go cold at five, the engines start at one. Each step quotes its article.
+- Then the start is yours: five seconds of blue, five red lights one second apart, and a wait nobody knows. Moving after the third light is a false start, as Art. B5.11.1 has it. Otherwise you get your reaction time.
+- It is drawn with the same hand-written WebGL as the car, without a library, and only while something moves. It works by keyboard, on phones, in light and dark, with reduced motion, and without WebGL.
+- A test checks every quote on the page, and the numbers behind it, against the 2026 and the 2027 PDF.
+
+**Done when:** every step on the page can be opened as an article, and the page asks nothing of the API or of Gemini.
+
+## Phase 8: the whole rulebook
+
+**Found:** PitWall reads two of the six sections. The FIA publishes the other four in the same format, for 2026 and 2027: general provisions (A), financial rules for teams (D) and for power unit manufacturers (E), and operational rules (F). "What is the cost cap?" is one of the first things people ask, and PitWall refuses it.
+
+**To change**
+
+- Read all six sections for both seasons, with the same matching of articles and the same page of changes.
+- The weekly check for new issues covers them too.
+- About 25 eval questions on them, written before the change. The cost cap moves from "must refuse" to "must answer".
+- Exceptions no longer left out of answers: the seven answers the completeness check found.
+- A front page for the regulations that shows all six sections at a glance, instead of a list of links.
+
+**To find out first:** whether four more sections for two seasons fit in the free host's 512 MB, and whether questions about parts of the car still find the technical rule when the operational and financial rules use the same words.
+
+**Done when:** the new questions reach the same scores as the old ones, and the old ones don't drop.
+
+## Phase 9: PitWall in other hands
+
+- An MCP server, so that an AI assistant can search, read and compare the rules itself. It needs no model of its own, so it costs no quota.
+- "Was this right?" under each answer, kept with its trace in Langfuse. Wrong answers become eval questions.
+- Questions that mean the same get the same checked answer, without asking Gemini again.
+- The AI judge measured against a person's marks, so that the scores say how far they can be trusted.
+
+## Phase 10: the car in numbers
+
+- Lengths, widths, heights and masses drawn on the car, each with its article, and a switch that turns the 2026 car into the 2027 one.
+- A daily question on the rules, with the article that settles it.
+- One movement from page to page: the car, the map and the grid turn into each other instead of loading anew.
 
 ## Rules for every phase
 
