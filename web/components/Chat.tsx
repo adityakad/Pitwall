@@ -23,6 +23,7 @@ import { Composer } from "./Composer";
 import { History } from "./History";
 import { type PendingState, Progress } from "./Progress";
 import { SiteNav } from "./SiteNav";
+import { StartLights } from "./StartLights";
 import { UrlRequest } from "./UrlRequest";
 
 const Scene = dynamic(() => import("./Scene"), { ssr: false });
@@ -326,6 +327,12 @@ export function Chat() {
                 </button>
               </li>
             ))}
+            <li className="to-start">
+              <Link href="/start">
+                <StartLights lit={5} />
+                Forty minutes to lights out: take the start
+              </Link>
+            </li>
           </ul>
         )}
         <p className="disclaimer">

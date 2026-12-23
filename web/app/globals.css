@@ -23,6 +23,8 @@
   --scene-cited: #7a22dd;
   --scene-ground: #5a6a78;
   --scene-later: #b36b00;
+  --scene-go: #0a7a45;
+  --scene-blue: #1258c4;
   --scene-glow: 0;
 
   --radius: 5px;
@@ -54,6 +56,8 @@
     --scene-cited: #b478ff;
     --scene-ground: #7f97b3;
     --scene-later: #ffb52e;
+    --scene-go: #3df08c;
+    --scene-blue: #4b9dff;
     --scene-glow: 1;
   }
 }
@@ -417,6 +421,38 @@ kbd {
 .examples button:hover {
   color: var(--accent);
   border-color: var(--accent);
+}
+
+.examples .to-start {
+  grid-column: 1 / -1;
+}
+
+.to-start a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0 0;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.to-start a:hover {
+  color: var(--accent);
+}
+
+.to-start .lights {
+  flex: none;
+  gap: 4px;
+  padding: 5px 7px;
+}
+
+.to-start .lights span {
+  width: 9px;
+  height: 9px;
+  box-shadow: none;
 }
 
 .note {
@@ -1520,6 +1556,325 @@ kbd {
 
   .evals section:not(.strip) {
     margin-top: 52px;
+  }
+}
+
+/* --- the start of a race --------------------------------------------------------------- */
+
+/* See-through: under an opaque bar that sticks, Chromium leaves as high a strip unpainted at the
+   bottom of a drawing that is fixed. */
+.page.start-page .topbar {
+  background: linear-gradient(var(--bg) 40%, transparent);
+}
+
+.start-page .page-footer {
+  position: relative;
+  background: var(--bg);
+}
+
+.start-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.start-clock {
+  position: fixed;
+  z-index: 1;
+  top: 84px;
+  left: var(--gutter);
+  font-size: clamp(84px, 15vw, 220px);
+  font-weight: 800;
+  font-stretch: 125%;
+  line-height: 0.9;
+  letter-spacing: -0.045em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+
+.start-clock.shown {
+  opacity: 1;
+}
+
+.start-clock small {
+  display: block;
+  margin: 14px 0 0 0.3em;
+  font-size: 15px;
+  font-weight: 500;
+  font-stretch: 100%;
+  line-height: 1.4;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+
+.start-clock.words {
+  font-size: clamp(44px, 7vw, 104px);
+}
+
+.start-clock.words small {
+  display: none;
+}
+
+.start-hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-height: calc(100svh - 64px);
+  padding: 0 var(--gutter) 12vh;
+}
+
+.start-hero h1 {
+  max-width: 9em;
+  margin: 0 0 18px;
+  font-size: clamp(40px, 6.6vw, 96px);
+  font-weight: 800;
+  font-stretch: 125%;
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+}
+
+.start-hero p {
+  max-width: 34em;
+  margin: 0 0 20px;
+  font-size: 18px;
+}
+
+.start-steps {
+  position: relative;
+  z-index: 2;
+  margin: 0;
+  padding: 0 var(--gutter);
+  list-style: none;
+}
+
+.start-steps li {
+  display: flex;
+  align-items: flex-end;
+  min-height: 150svh;
+  padding-bottom: 32svh; /* the card is read while its step is in the middle of the screen */
+}
+
+/* A card is gone before it reaches the clock. */
+@supports (animation-timeline: view()) {
+  .start:not(.no-scene) li:not(.start-game) .start-card {
+    animation: start-card linear both;
+    animation-timeline: view();
+  }
+}
+
+@keyframes start-card {
+  0% {
+    opacity: 0;
+  }
+
+  15%,
+  42% {
+    opacity: 1;
+  }
+
+  52%,
+  100% {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+.start-steps .start-game {
+  min-height: 100svh;
+  padding-bottom: 48px;
+}
+
+.start-card {
+  width: 430px;
+  max-width: 100%;
+  padding: 18px 20px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+}
+
+.start-card p {
+  margin: 0 0 12px;
+}
+
+.start-card h2 {
+  margin: 0 0 8px;
+  font-size: 25px;
+  font-weight: 750;
+  font-stretch: 112%;
+}
+
+.start-card .start-when {
+  margin-bottom: 2px;
+  font-size: 14.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.start-card .quote {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+
+.start-card .start-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-bottom: 4px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.start-source a {
+  font-stretch: 85%;
+  font-weight: 650;
+  color: var(--cited);
+}
+
+.start-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.start-actions button {
+  padding: 11px 22px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.start-actions .quiet {
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+}
+
+.start-card .start-hint {
+  margin: 0 0 4px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.start-game.running {
+  touch-action: none; /* a tap, not a scroll */
+  user-select: none;
+}
+
+.start-card .start-time {
+  margin: 0 0 6px;
+  font-size: 24px;
+}
+
+.start-time strong {
+  font-size: 84px;
+  font-weight: 800;
+  font-stretch: 112%;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.start-card .start-best {
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.start-card .start-false {
+  margin-bottom: 6px;
+  font-size: 40px;
+  font-weight: 800;
+  font-stretch: 112%;
+  line-height: 1.1;
+  color: var(--accent);
+}
+
+/* The lights again, for a browser that can't draw the grid. */
+.start-lamps {
+  display: none;
+}
+
+.no-scene .start-lamps {
+  display: flex;
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.no-scene .start-lamps span {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--line);
+}
+
+.start-lamps[data-lit="pre"] span {
+  background: var(--scene-blue);
+}
+
+.start-lamps[data-lit="1"] span:nth-child(-n + 1),
+.start-lamps[data-lit="2"] span:nth-child(-n + 2),
+.start-lamps[data-lit="3"] span:nth-child(-n + 3),
+.start-lamps[data-lit="4"] span:nth-child(-n + 4),
+.start-lamps[data-lit="5"] span {
+  background: var(--scene-hot);
+}
+
+.no-scene .start-steps li {
+  min-height: 0;
+  padding-bottom: 28px;
+}
+
+.no-scene .start-clock {
+  display: none;
+}
+
+.no-scene .start-hero {
+  min-height: 0;
+  padding-block: 40px 32px;
+}
+
+@media (max-width: 700px) {
+  .start-clock {
+    top: 62px;
+  }
+
+  .start-clock small {
+    margin-top: 6px;
+    font-size: 13.5px;
+  }
+
+  .start-clock.words {
+    font-size: 10.8vw;
+  }
+
+  .start-hero {
+    justify-content: flex-end;
+    padding-bottom: 8svh;
+  }
+
+  .start-steps li {
+    padding-bottom: calc(20svh + 14px);
+    min-height: 140svh;
+  }
+
+  .start-steps .start-game {
+    padding-bottom: 20px;
+  }
+
+  .start-card {
+    padding: 14px 16px 10px;
+  }
+
+  .start-card h2 {
+    font-size: 21px;
   }
 }
 
@@ -2966,8 +3321,9 @@ mark {
     font-size: 14.5px;
   }
 
-  .site-nav .wide {
-    display: none;
+  .site-nav .wide,
+  .site-nav .wide-only {
+    display: none; /* the front page links to it */
   }
 
   .site-nav .narrow {
@@ -3022,7 +3378,30 @@ mark {
   }
 
   .examples li {
+    order: 2;
     flex: 0 0 200px;
+  }
+
+  .examples li:first-child {
+    order: 0;
+  }
+
+  .examples .to-start {
+    order: 1; /* the top bar has no room for it here */
+  }
+
+  .to-start a {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 7px;
+    height: 100%;
+    padding: 9px 12px;
+    font-size: 14.5px;
+    line-height: 1.35;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
   }
 
   .examples button {

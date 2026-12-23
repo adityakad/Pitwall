@@ -10,6 +10,7 @@ export function PageHeader() {
   const path = usePathname();
   const current =
     path === "/evals" ? "evals"
+    : path === "/start" ? "start"
     : path === "/regulations/changes" ? "changes"
     : path.startsWith("/regulations") ? "regulations"
     : null;

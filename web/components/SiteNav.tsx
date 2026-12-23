@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-export function SiteNav({ current }: { current: "ask" | "regulations" | "changes" | "evals" | null }) {
+export function SiteNav({ current }: { current: "ask" | "regulations" | "changes" | "start" | "evals" | null }) {
   return (
     <nav className="site-nav" aria-label="Main">
       <Link href="/" aria-current={current === "ask" ? "page" : undefined}>
@@ -12,6 +12,9 @@ export function SiteNav({ current }: { current: "ask" | "regulations" | "changes
       </Link>
       <Link href="/regulations/changes" aria-current={current === "changes" ? "page" : undefined}>
         Changes
+      </Link>
+      <Link href="/start" className="wide-only" aria-current={current === "start" ? "page" : undefined}>
+        Start
       </Link>
       <Link href="/evals" aria-current={current === "evals" ? "page" : undefined}>
         Evals

@@ -1,6 +1,7 @@
 // Draws the point cloud with WebGL2. No library: one buffer of points, one of curves, two draw calls.
 
 import { TRACK_LENGTH } from "./car";
+import { link } from "./gl";
 import { FLOATS, type PointCloud } from "./points";
 
 const VERTEX = `#version 300 es
@@ -252,16 +253,7 @@ export class Renderer {
   /** Compile a program and lay out its interleaved buffer: [size, offset] per attribute. */
   private pass(vertex: string, fragment: string, data: Float32Array, stride: number, layout: [number, number][]): Pass {
     const { gl } = this;
-    const program = gl.createProgram()!;
-    for (const [type, source] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, fragment]] as const) {
-      const shader = gl.createShader(type)!;
-      gl.shaderSource(shader, source);
-      gl.compileShader(shader);
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? "shader");
-      gl.attachShader(program, shader);
-    }
-    gl.linkProgram(program);
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "link");
+    const program = link(gl, vertex, fragment);
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());

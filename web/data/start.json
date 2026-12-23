@@ -1,0 +1,80 @@
+{
+  "steps": [
+    {
+      "at": -2400,
+      "title": "The pit lane opens",
+      "text": "The cars leave their garages, drive one lap and stop on the grid. They have ten minutes to do it.",
+      "entry": "sporting:B5.2.2",
+      "quote": "the Pit Lane exit will be opened forty (40) minutes before the scheduled start of the formation lap and shall remain open for ten (10) minutes."
+    },
+    {
+      "at": -1800,
+      "title": "And closes",
+      "text": "Whoever is still in the pit lane now has lost their place on the grid. They start from the pit lane, behind everyone.",
+      "entry": "sporting:B5.2.5",
+      "quote": "Any F1 Car which is still in the Pit Lane when the Pit Lane exit is closed after the reconnaissance laps can start the TTCS from the end of the Pit Lane provided it got there under its own power."
+    },
+    {
+      "at": -600,
+      "title": "Guests, please leave",
+      "text": "Until now the grid is a party: guests, cameras, team bosses. At the ten-minute signal only the people who work on the cars may stay.",
+      "entry": "sporting:B5.5.2",
+      "quote": "everybody except drivers, officials and team technical staff must leave the grid."
+    },
+    {
+      "at": -300,
+      "title": "Wheels on, blankets off the power",
+      "text": "The tyres have been kept warm by electric blankets. Those are unplugged now, and from here on the tyres cool down. A car without all its wheels at this signal gets a Stop-and-Go Penalty.",
+      "entry": "sporting:B5.5.3",
+      "quote": "Tyre blankets on the wheels fitted must be disconnected from any power supply and must not be reconnected during the start procedure"
+    },
+    {
+      "at": -180,
+      "title": "Sixteen people per team",
+      "text": "That is eight for each car. The rest take the trolleys, the generators and the umbrellas with them.",
+      "entry": "sporting:B5.5.4",
+      "quote": "No more than sixteen (16) team personnel for each Competitor are permitted on the grid."
+    },
+    {
+      "at": -60,
+      "title": "Start the engines",
+      "text": "Now the last mechanics leave as well. They have 45 seconds.",
+      "entry": "sporting:B5.5.5",
+      "quote": "Engines should be started and all team personnel must leave the grid"
+    },
+    {
+      "at": -15,
+      "title": "Hands off",
+      "text": "One hand on a car after this signal, and its driver starts from the pit lane.",
+      "entry": "sporting:B5.5.5",
+      "quote": "If any team personnel are touching an F1 Car or team equipment is connected to an F1 Car on the grid after the fifteen (15) second signal has been shown, the driver of the F1 Car concerned must start the TTCS from the Pit Lane."
+    },
+    {
+      "at": 0,
+      "title": "Green: the formation lap",
+      "text": "One slow lap to warm the tyres and brakes. Until they pass pole position, the drivers must keep to the pit lane speed limit.",
+      "entry": "sporting:B5.6.1",
+      "quote": "When the green lights on the start gantry are illuminated, all F1 Cars on the grid able to do so should leave the grid and begin the formation lap with the pole position driver leading."
+    },
+    {
+      "at": null,
+      "label": "Pre-Start",
+      "title": "Five seconds of blue",
+      "text": "Everyone is back, engines running. The panels beside the grid flash blue: the red lights are next.",
+      "entry": "sporting:B5.7.2",
+      "quote": "Once all the F1 Cars have come to a halt, the Grid Light Panels will be illuminated blue (flashing) for five (5) seconds"
+    },
+    {
+      "at": null,
+      "label": "Lights",
+      "title": "Your turn",
+      "text": "Five red lights, one second apart. When they go out, go. How long the starter waits after the fifth is written nowhere.",
+      "entry": "sporting:B5.7.2",
+      "quote": "The time interval between the illumination of the fifth light and all lights being extinguished, to signal the start of the TTCS, is at the sole discretion of the permanent starter."
+    }
+  ],
+  "falseStart": {
+    "entry": "sporting:B5.11.1",
+    "quote": "Stationary in their allocated grid position for the period after the third red light is illuminated and before the start signal is given"
+  }
+}

@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from pitwall.answer.verify import quote_in_text
 from pitwall.headlines import _PICKS, headlines
 from pitwall.ingest.changes import family_of
 from pitwall.ingest.chunker import chunk_pages, strip_page_header
@@ -284,3 +285,25 @@ def test_prepared_answers_quote_the_current_issue(parsed):
             parts.setdefault(entry_id(chunk), []).append(chunk)
     for saved in load_saved(RAW.parents[1] / "web/data/answers.json"):
         assert quotes_hold(saved.response, lambda eid: parts.get(eid, [])), saved.slug
+
+
+@needs_pdfs
+@pytest.mark.parametrize("year", [2026, 2027])
+def test_the_start_quotes_the_current_issue(parsed, year):
+    """The page about the start of a race: what it quotes, and the numbers its texts rest on."""
+    parts: dict[str, list[str]] = {}
+    for key in ("sporting", "technical"):
+        for chunk in parsed[key, year][1]:
+            parts.setdefault(entry_id(chunk).split("@")[0], []).append(chunk.text)
+    start = json.loads((RAW.parents[1] / "web/data/start.json").read_text(encoding="utf-8"))
+    for step in [*start["steps"], start["falseStart"]]:
+        text = "\n".join(parts[step["entry"]])
+        assert quote_in_text(step["quote"], text), step["entry"]
+    says = [
+        ("sporting:B5.7.2", "described above shall be one (1) second"),
+        ("sporting:B5.11.1", "Stop-and-Go Penalty"),
+        ("technical:C3.10.10", {2026: "400ms", 2027: "300ms"}[year]),
+    ]
+    for entry, words in says:
+        text = "".join("\n".join(parts[entry]).lower().split())
+        assert words.lower().replace(" ", "") in text, (entry, words)
