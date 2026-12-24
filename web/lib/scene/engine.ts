@@ -19,20 +19,20 @@ const MAP_CENTRE: Vec3 = [0, 0.7, 0];
 
 /** Where to look from for each part, and the point its label hangs on. */
 const PART_VIEWS: Record<PartKey, View & { anchor: Vec3 }> = {
-  "front-wing": { yaw: 1.02, pitch: 0.24, zoom: 1.25, anchor: [2.5, 0.2, 0.6] },
-  nose: { yaw: 0.85, pitch: 0.24, zoom: 1.25, anchor: [2.2, 0.42, 0] },
+  "front-wing": { yaw: 1.02, pitch: 0.24, zoom: 1.25, anchor: [2.5, 0.24, 0.5] },
+  nose: { yaw: 0.85, pitch: 0.24, zoom: 1.25, anchor: [2.2, 0.47, 0] },
   suspension: { yaw: 0.8, pitch: 0.42, zoom: 1.3, anchor: [1.7, 0.48, 0.42] },
   wheels: { yaw: 0.38, pitch: 0.12, zoom: 1.2, anchor: [1.7, 0.71, 0.8] },
-  "survival-cell": { yaw: 0.5, pitch: 0.34, zoom: 1.25, anchor: [0.95, 0.61, 0.1] },
+  "survival-cell": { yaw: 0.5, pitch: 0.34, zoom: 1.25, anchor: [0.95, 0.64, 0.1] },
   halo: { yaw: 0.72, pitch: 0.3, zoom: 1.35, anchor: [0.35, 0.88, 0.24] },
   electronics: { yaw: 0.22, pitch: 0.3, zoom: 1.3, anchor: [0.17, 0.36, 0.44] },
   sidepods: { yaw: 0.48, pitch: 0.36, zoom: 1.25, anchor: [0.05, 0.58, 0.55] },
-  floor: { yaw: 0.2, pitch: 0.62, zoom: 1.15, anchor: [-0.5, 0.06, 0.73] },
+  floor: { yaw: 0.2, pitch: 0.62, zoom: 1.15, anchor: [-0.5, 0.1, 0.73] },
   fuel: { yaw: -0.05, pitch: 0.42, zoom: 1.4, anchor: [-0.33, 0.55, 0.1] },
   "power-unit": { yaw: -0.3, pitch: 0.36, zoom: 1.4, anchor: [-0.9, 0.47, 0.22] },
-  "engine-cover": { yaw: -0.35, pitch: 0.28, zoom: 1.3, anchor: [-0.8, 0.9, 0.05] },
+  "engine-cover": { yaw: -0.35, pitch: 0.28, zoom: 1.3, anchor: [-0.8, 0.92, 0.02] },
   gearbox: { yaw: -0.75, pitch: 0.42, zoom: 1.4, anchor: [-1.6, 0.34, 0.05] },
-  "rear-wing": { yaw: -1.0, pitch: 0.2, zoom: 1.25, anchor: [-2.3, 0.97, 0.3] },
+  "rear-wing": { yaw: -1.0, pitch: 0.2, zoom: 1.25, anchor: [-2.25, 0.89, 0.3] },
 };
 
 export const WIDE = 960; // px: from here the text sits beside the scene, not over it
@@ -54,6 +54,8 @@ export class Engine {
   still = false; // prefers-reduced-motion: every change is immediate
   paused = false; // no movement of its own; still reacts
   compact = false; // a small picture beside a text: fill it, and draw finer points
+  bright = 1; // how much of its light the car keeps, when something drawn over it matters more
+  aside = 0; // the share of a compact picture's width, from the left, that a text covers
   dirty = true; // something changed since the last frame was drawn
 
   private mode: "car" | "map" = "car";
@@ -75,6 +77,7 @@ export class Engine {
   private goal: View = { ...HERO };
   private camera: { yaw: number; pitch: number; distance: number; target: Vec3 } | null = null;
   private focus: Vec3 = CENTRE;
+  private room: [number, number] | null = null; // metres to fit in view, when not the whole car
   private hits: Hit[] = [];
   later: number[] = []; // entries that change in a later season, lit on the car
   private lit = 0;
@@ -127,6 +130,14 @@ export class Engine {
       this.goal.zoom = 1; // step back, but keep the angle someone may have turned it to
       this.focus = this.mode === "car" ? CENTRE : this.focus;
     }
+  }
+
+  /** Look at a place on the car with `room` metres around it; null: the whole car. */
+  look(at: { yaw: number; pitch: number; focus: Vec3; room: [number, number] } | null): void {
+    this.dirty = true;
+    this.room = at && at.room;
+    this.focus = at ? at.focus : CENTRE;
+    this.goal = at ? { yaw: at.yaw, pitch: at.pitch, zoom: 1 } : { ...HERO };
   }
 
   /** Entry ids found by the search and cited by the answer, best first. */
@@ -213,7 +224,7 @@ export class Engine {
     if (this.later.length) this.lit = still ? 1 : Math.min(1, this.lit + dt / 1.8);
     this.hoverLevel += ((this.hovered >= 0 ? 1 : 0) - this.hoverLevel) * ease(12);
     this.scan = onMap && this.searching && !still ? (this.scan + dt * 0.75) % 1.5 : 0;
-    this.opacity += ((onMap && this.settled && !wide ? 0.32 : 1) - this.opacity) * ease(4);
+    this.opacity += ((onMap && this.settled && !wide ? 0.32 : this.bright) - this.opacity) * ease(4);
 
     // camera: frame the car, the whole map, or the lit part of it
     const aspect = width / height;
@@ -240,9 +251,9 @@ export class Engine {
       // slow turn, except where the map is only a backdrop to the text
       if (!paused && !still && (wide || !this.settled)) this.goal.yaw += dt * 0.05;
     } else {
-      room = wide ? 0.6 : 1;
-      shift = wide ? [0.36, 0.05] : [0, this.compact ? 0 : 0.08];
-      need = this.compact ? [6.5, 2.6] : [5.4, 2.4];
+      room = this.compact ? 1 - this.aside : wide ? 0.6 : 1;
+      shift = this.compact ? [this.aside, 0] : wide ? [0.36, 0.05] : [0, 0.08];
+      need = this.room ?? (this.compact ? [6.5, 2.6] : [5.4, 2.4]);
     }
     const seen = 2 / FOV; // metres of height seen per metre of distance
     const zoom = onMap ? 1 : 1 + (this.goal.zoom - 1) * (wide ? 1 : 0.6);
@@ -276,7 +287,8 @@ export class Engine {
       scan: this.scan,
       opacity: this.opacity,
       lit: this.lit,
-      fine: this.compact ? 0.5 + 0.25 * Math.max(this.morph, this.lit) : 1,
+      // up close, points would grow into blots
+      fine: (this.compact && height < 480 ? 0.5 + 0.25 * Math.max(this.morph, this.lit) : 1) * (this.room ? Math.min(1, c.distance / 9) : 1),
     };
     this.view = viewMatrix(this.frame);
     this.dirty = false;
@@ -312,6 +324,11 @@ export class Engine {
     if (!this.frame) return null;
     const [x, y] = this.toScreen(mapPosition(position));
     return [x, y];
+  }
+
+  /** A place in the scene -> [x, y, depth] on the canvas. */
+  project(p: Vec3): [number, number, number] {
+    return this.toScreen(p);
   }
 
   /** What is under the pointer: a part of the car, or an entry on the map. */

@@ -13,7 +13,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 | 7. Lights out | The last forty minutes before a race in 3D, then a start of your own | Done |
 | 8. The whole rulebook | The financial, operational and general rules, for both seasons | Being measured |
 | 9. PitWall in other hands | The rules inside other AI assistants, and feedback from visitors | In progress |
-| 10. The car in numbers | Sizes and masses drawn on the car, season against season | Planned |
+| 10. The car in numbers | Sizes and masses drawn on the car, season against season | In progress |
 
 ## Phase 1: the living rulebook
 
@@ -198,7 +198,14 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 ## Phase 10: the car in numbers
 
-- Lengths, widths, heights and masses drawn on the car, each with its article, and a switch that turns the 2026 car into the 2027 one.
+**Built**
+
+- A page (`/car`) with lengths, widths, heights and masses drawn on the car, each with its article, and a switch that turns the 2026 car into the 2027 one.
+- The boxes the car has to fit in. Appendix C2 describes 41 of them in words: draw this shape, pull it into a block, cut it with that plane. PitWall reads those steps and carries them out, for both seasons, and shows each box being built. A step it doesn't know is an error, not a guess. Comparing the finished solids gives what 2027 moves, such as a floor that starts 300 mm further back.
+- The car of the front page is redrawn to fit those boxes, and a test holds it to them. It was up to 158 mm outside before, at the rear wing.
+
+**Next**
+
 - A daily question on the rules, with the article that settles it.
 - One movement from page to page: the car, the map and the grid turn into each other instead of loading anew.
 

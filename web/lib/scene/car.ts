@@ -1,6 +1,10 @@
-// A generic 2026-style open-wheel car (no team's design), drawn as curves in metres.
+// A generic 2026 open-wheel car (no team's design), drawn as curves in metres.
 // x points forward, y up, z to the driver's right; the car stands on y = 0, centred on the
 // wheelbase. The scene places its points along these curves.
+//
+// It is drawn to the rules: every part lies inside the boxes of Appendix C2 (public/car.json), and
+// a test checks it. Except where the rules give no box in words: the halo, the wheels and what
+// holds them.
 
 import type { PartKey } from "./parts";
 
@@ -15,6 +19,7 @@ export interface Stroke {
 
 export const AXLE_FRONT = 1.7;
 export const AXLE_REAR = -1.7;
+export const GROUND = 0.04; // the underside of the floor, the rules' Z = 0: 10 mm of plank and a gap
 const FRONT = { x: AXLE_FRONT, z: 0.8, r: 0.355, half: 0.145 };
 const REAR = { x: AXLE_REAR, z: 0.765, r: 0.36, half: 0.19 };
 
@@ -158,102 +163,115 @@ function suspension(axleX: number, uprightZ: number, bodyZ: number, spread: numb
 
 function frontWing(): Stroke[] {
   const out: Stroke[] = [];
-  const span = 0.86;
-  // four elements stacked back and up; each droops towards the nose and sweeps at the tips
+  const span = 0.665;
+  // three elements stacked back and up, swept at the tips
   const elements = [
-    { x: 2.74, chord: 0.2, y: 0.09, rise: 0.02 },
-    { x: 2.57, chord: 0.15, y: 0.13, rise: 0.05 },
-    { x: 2.44, chord: 0.12, y: 0.2, rise: 0.06 },
+    { x: 2.9, chord: 0.24, y: 0.125, rise: 0.02 },
+    { x: 2.66, chord: 0.13, y: 0.165, rise: 0.045 },
+    { x: 2.54, chord: 0.09, y: 0.215, rise: 0.045 },
   ];
   elements.forEach((e, n) => {
     const at = (t: number, c: number): Vec3 => {
       const z = lerp(-span, span, t);
       const k = Math.abs(z) / span;
-      const inboard = n > 0 ? Math.max(0, 0.32 - k) * 0.22 : 0;
-      const arch = Math.sin(k * Math.PI) * 0.035;
-      return [e.x - k * k * 0.22 - c * e.chord * (1 - k * 0.12), e.y + arch + c * e.rise + k * k * 0.03 - inboard, z];
+      const inboard = n > 0 ? Math.max(0, 0.32 - k) * 0.2 : 0; // lower beside the nose
+      const arch = Math.sin(k * Math.PI) * 0.03;
+      return [e.x - k ** 1.4 * 0.2 - c * e.chord * (1 - k * 0.12), e.y + arch + c * e.rise + k * 0.045 - inboard, z];
     };
     for (const c of [0, 0.33, 0.66, 1]) {
       out.push(line("front-wing", Array.from({ length: 61 }, (_, i) => at(i / 60, c)), c === 0 || c === 1 ? 1.7 : 0.7));
     }
     for (let i = 0; i <= 26; i++) out.push(line("front-wing", [at(i / 26, 0), at(i / 26, 0.5), at(i / 26, 1)], 0.45));
   });
-  // endplates
+  // endplates, each with a footplate outside it and a small vane above that
   const plate: Vec3[] = [
-    [2.6, 0.05, 0.87],
-    [2.5, 0.2, 0.89],
-    [2.34, 0.31, 0.9],
-    [2.16, 0.32, 0.91],
-    [2.14, 0.06, 0.93],
-    [2.36, 0.045, 0.9],
-    [2.6, 0.05, 0.87],
+    [2.66, 0.12, 0.67],
+    [2.68, 0.21, 0.67],
+    [2.34, 0.385, 0.67],
+    [2.2, 0.385, 0.67],
+    [2.17, 0.27, 0.67],
+    [2.11, 0.12, 0.67],
+    [2.66, 0.12, 0.67],
   ];
-  const inset = plate.map(([x, y, z]): Vec3 => [lerp(2.36, x, 0.62), lerp(0.17, y, 0.62), z]);
-  out.push(...mirror([line("front-wing", plate, 2), line("front-wing", inset, 0.8)]));
+  const inset = plate.map(([x, y, z]): Vec3 => [lerp(2.38, x, 0.62), lerp(0.24, y, 0.62), z]);
+  const foot: Vec3[] = [[2.62, 0.12, 0.68], [2.58, 0.12, 0.8], [2.5, 0.125, 0.885], [2.12, 0.14, 0.89], [2.09, 0.14, 0.68]];
+  const vane = (c: number): Vec3[] => [0, 0.5, 1].map((t): Vec3 => [lerp(2.5, 2.42, t) - c * 0.15, 0.25 + c * 0.06 + t * 0.02, lerp(0.68, 0.87, t)]);
+  out.push(
+    ...mirror([
+      line("front-wing", plate, 2),
+      line("front-wing", inset, 0.8),
+      line("front-wing", foot, 1.6),
+      ...[0.3, 0.6].map((t) => line("front-wing", foot.map(([x, y, z]): Vec3 => [lerp(2.36, x, 1 - t * 0.4), y, lerp(0.68, z, 1 - t)]), 0.6)),
+      line("front-wing", vane(0), 1.4),
+      line("front-wing", vane(1), 1.4),
+      line("front-wing", [vane(0)[2], vane(1)[2]], 1.4),
+    ]),
+  );
   // pylons up to the nose
-  out.push(...mirror([line("front-wing", [[2.66, 0.12, 0.08], [2.6, 0.2, 0.08]], 1.5), line("front-wing", [[2.52, 0.13, 0.08], [2.48, 0.21, 0.08]], 1.5)]));
+  out.push(...mirror([line("front-wing", [[2.82, 0.14, 0.08], [2.76, 0.2, 0.08]], 1.5), line("front-wing", [[2.72, 0.15, 0.08], [2.68, 0.2, 0.08]], 1.5)]));
   return out;
 }
 
 function rearWing(): Stroke[] {
   const out: Stroke[] = [];
-  const half = 0.5;
+  const half = 0.535;
   const elements = [
-    { x: -2.1, y: 0.8, chord: 0.24, rise: 0.05 },
-    { x: -2.31, y: 0.875, chord: 0.12, rise: 0.055 },
-    { x: -2.41, y: 0.94, chord: 0.07, rise: 0.05 },
+    { x: -1.88, y: 0.85, chord: 0.21, rise: 0.015 },
+    { x: -2.09, y: 0.868, chord: 0.13, rise: 0.025 },
+    { x: -2.21, y: 0.889, chord: 0.1, rise: 0.026 },
   ];
   for (const e of elements) {
     const at = (t: number, c: number): Vec3 => {
       const z = lerp(-half, half, t);
-      const dip = -0.04 * (1 - (z / half) ** 2);
-      return [e.x - c * e.chord, e.y + c * e.rise - Math.sin(c * Math.PI) * 0.018 + dip, z];
+      const dip = -0.045 * (1 - (z / half) ** 2);
+      return [e.x - c * e.chord, e.y + c * e.rise - Math.sin(c * Math.PI) * 0.014 + dip, z];
     };
     for (const c of [0, 0.35, 0.7, 1]) out.push(line("rear-wing", Array.from({ length: 31 }, (_, i) => at(i / 30, c)), c === 0 || c === 1 ? 1.8 : 0.8));
     for (let i = 0; i <= 16; i++) out.push(line("rear-wing", [at(i / 16, 0), at(i / 16, 0.5), at(i / 16, 1)], 0.5));
   }
-  const plate: Vec3[] = [
-    [-1.98, 0.95, half],
-    [-2.5, 1.0, half],
-    [-2.52, 0.72, half],
-    [-2.36, 0.52, half - 0.03],
-    [-2.3, 0.2, half - 0.05],
-    [-2.12, 0.18, half - 0.05],
-    [-2.1, 0.5, half - 0.03],
-    [-1.97, 0.74, half],
-    [-1.98, 0.95, half],
-  ];
-  out.push(...mirror([line("rear-wing", plate, 1.8), ...[0.25, 0.5, 0.75].map((t) => line("rear-wing", [[lerp(-1.98, -2.52, t), 0.72, half], [lerp(-1.98, -2.5, t), 0.975, half]], 0.7))]));
+  // endplates: upright beside the wing, then leaning in towards the floor
+  const lean = (y: number) => lerp(0.36, 0.555, Math.min(1, Math.max(0, (y - 0.465) / 0.275)));
+  const outline = [[-1.95, 0.908], [-2.44, 0.908], [-2.405, 0.74], [-2.35, 0.47], [-2.32, 0.35], [-2.08, 0.35], [-2.02, 0.47], [-1.87, 0.74], [-1.87, 0.84], [-1.95, 0.908]];
+  const plate = outline.map(([x, y]): Vec3 => [x, y, lean(y)]);
+  const slat = (y: number, from: number, to: number) => line("rear-wing", [[from, y, lean(y)], [to, y, lean(y)]], 0.7);
+  out.push(...mirror([line("rear-wing", plate, 1.8), slat(0.74, -1.87, -2.405), slat(0.605, -1.945, -2.378), slat(0.47, -2.02, -2.35)]));
   // swan-neck pylon
-  out.push(...mirror([line("rear-wing", [[-1.95, 0.36, 0.05], [-2.02, 0.62, 0.05], [-2.12, 0.77, 0.05]], 1.4)]));
+  out.push(...mirror([line("rear-wing", [[-1.76, 0.4, 0.07], [-1.84, 0.62, 0.07], [-1.95, 0.8, 0.07]], 1.4)]));
   return out;
 }
 
 function floor(): Stroke[] {
-  const plan = [
-    // x, half width, height
-    [1.05, 0.34, 0.1],
-    [0.8, 0.6, 0.085],
-    [0.45, 0.71, 0.06],
-    [-0.3, 0.74, 0.055],
-    [-0.95, 0.72, 0.055],
-    [-1.25, 0.56, 0.06],
-    [-1.6, 0.5, 0.1],
-    [-2.12, 0.49, 0.27],
-  ];
-  const w = curve(plan, 1);
-  const y = curve(plan, 2);
-  const at = (x: number, k: number): Vec3 => [x, y(x), w(x) * k];
-  const run = (k: number, weight: number) => line("floor", Array.from({ length: 61 }, (_, i) => at(lerp(-2.12, 1.05, i / 60), k)), weight);
-  const out = [run(1, 2.2), run(-1, 2.2)];
-  for (const k of [0.8, 0.6, 0.4]) out.push(run(k, 0.7), run(-k, 0.7));
-  for (let i = 0; i <= 22; i++) {
-    const x = lerp(-2.12, 1.05, i / 22);
-    out.push(line("floor", [at(x, -1), at(x, 0), at(x, 1)], i === 0 ? 2 : 0.55));
-  }
-  // the plank, down the middle, and the diffuser's side walls
-  for (const z of [-0.15, 0.15]) out.push(line("floor", [[1.0, 0.035, z], [-1.6, 0.035, z]], 1.6));
-  out.push(...mirror([0.17, 0.33, 0.49].map((z) => line("floor", [[-1.55, 0.05, z], [-2.12, 0.05 + (z > 0.4 ? 0.02 : 0.05), z], [-2.12, 0.27, z], [-1.6, 0.1, z]], 1))));
+  const out: Stroke[] = [];
+  /** Lines along and across a flat piece: stations of [x, half width, height]. */
+  const sheet = (stations: number[][], slices: number, weight = 1) => {
+    const [w, y] = [curve(stations, 1), curve(stations, 2)];
+    const [x0, x1] = [stations[stations.length - 1][0], stations[0][0]];
+    const at = (x: number, k: number): Vec3 => [x, y(x), w(x) * k];
+    for (const k of [1, 0.8, 0.6, 0.4]) {
+      for (const side of [k, -k]) out.push(line("floor", Array.from({ length: 41 }, (_, i) => at(lerp(x0, x1, i / 40), side)), (k === 1 ? 2.2 : 0.7) * weight));
+    }
+    for (let i = 0; i <= slices; i++) {
+      const x = lerp(x0, x1, i / slices);
+      out.push(line("floor", [at(x, -1), at(x, 0), at(x, 1)], (i === 0 ? 2 : 0.55) * weight));
+    }
+  };
+  // from the front: the bib, the wide floor between the wheels, the diffuser between the rear ones
+  sheet([[1.26, 0.04, 0.055], [1, 0.13, 0.055], [0.56, 0.28, 0.056]], 5, 0.8);
+  sheet([[0.56, 0.72, 0.1], [0.2, 0.745, 0.1], [-0.5, 0.73, 0.1], [-1.35, 0.69, 0.1]], 16);
+  sheet([[-1.39, 0.385, 0.13], [-1.6, 0.35, 0.165], [-1.97, 0.34, 0.235]], 6);
+  // the plank, down the middle
+  out.push(...mirror([line("floor", [[1.26, 0.034, 0.07], [1, 0.034, 0.12], [-0.4, 0.034, 0.12], [-1.33, 0.034, 0.05]], 1.6)]));
+  out.push(
+    ...mirror([
+      // the diffuser's walls
+      ...[0.12, 0.24, 0.35].map((z) => line("floor", [[-1.39, 0.105, z], [-1.97, 0.18 + z * 0.08, z], [-1.97, 0.235, z], [-1.6, 0.17, z]], 1)),
+      // the floor boards, behind the front wheels
+      line("floor", [[1.02, 0.13, 0.845], [1.02, 0.36, 0.845], [0.68, 0.36, 0.793], [0.42, 0.2, 0.742], [0.42, 0.13, 0.742], [0.68, 0.13, 0.793], [1.02, 0.13, 0.845]], 1.6),
+      line("floor", [[1.02, 0.245, 0.845], [0.68, 0.245, 0.793], [0.42, 0.165, 0.742]], 0.8),
+      line("floor", [[0.85, 0.13, 0.819], [0.85, 0.36, 0.819]], 0.8),
+      line("floor", [[0.56, 0.13, 0.77], [0.56, 0.285, 0.77]], 0.8),
+    ]),
+  );
   return out;
 }
 
@@ -310,36 +328,41 @@ function powerUnit(): Stroke[] {
 
 function driver(): Stroke[] {
   const out: Stroke[] = [];
+  const [x, y] = [0.08, 0.675];
   for (let i = 1; i < 6; i++) {
     const a = (i / 6) * Math.PI;
-    out.push(ring("survival-cell", [0.08, 0.715 + Math.cos(a) * 0.14, 0], Math.sin(a) * 0.13, "xz", 1.2));
+    out.push(ring("survival-cell", [x, y + Math.cos(a) * 0.135, 0], Math.sin(a) * 0.13, "xz", 1.2));
   }
-  out.push(ring("survival-cell", [0.08, 0.715, 0], 0.135, "xy", 1.6), ring("survival-cell", [0.08, 0.715, 0], 0.132, "yz", 1.3));
+  out.push(ring("survival-cell", [x, y, 0], 0.133, "xy", 1.6), ring("survival-cell", [x, y, 0], 0.13, "yz", 1.3));
   return out;
 }
+
+/** A mirror from above: [x, z]. */
+const MIRROR = [[0.655, 0.49], [0.58, 0.49], [0.515, 0.66], [0.59, 0.66], [0.655, 0.49]];
 
 export function carStrokes(): Stroke[] {
   const strokes: Stroke[] = [
     ...frontWing(),
     ...rearWing(),
     ...loft("nose", [
-      [2.72, 0, 0.055, 0.17, 0.235, 2.3],
-      [2.5, 0, 0.1, 0.185, 0.32, 2.4],
-      [2.1, 0, 0.145, 0.2, 0.445, 2.6],
-      [1.62, 0, 0.19, 0.215, 0.545, 2.8],
-    ], { hoops: 11, rails: 12 }),
+      [2.92, 0, 0.06, 0.18, 0.25, 2.3],
+      [2.7, 0, 0.1, 0.185, 0.335, 2.4],
+      [2.2, 0, 0.145, 0.235, 0.47, 2.6],
+      [1.62, 0, 0.19, 0.272, 0.56, 2.8],
+    ], { hoops: 12, rails: 12 }),
     ...loft("survival-cell", [
-      [1.62, 0, 0.19, 0.215, 0.545, 2.8],
-      [1.1, 0, 0.25, 0.16, 0.6, 3],
-      [0.7, 0, 0.3, 0.1, 0.63, 3.2],
-      [0.2, 0, 0.33, 0.08, 0.63, 3.4],
-      [-0.35, 0, 0.33, 0.08, 0.6, 3.4],
+      [1.62, 0, 0.19, 0.272, 0.56, 2.8],
+      [1.1, 0, 0.24, 0.255, 0.635, 3],
+      [0.74, 0, 0.285, 0.245, 0.665, 3.2],
+      [0.6, 0, 0.31, 0.135, 0.67, 3.3],
+      [0.2, 0, 0.33, 0.125, 0.66, 3.4],
+      [-0.35, 0, 0.33, 0.125, 0.62, 3.4],
     ], { hoops: 13, rails: 14 }),
     // cockpit opening
     ...[1, 1.08].map((k) =>
       line("survival-cell", Array.from({ length: 49 }, (_, i): Vec3 => {
         const a = (i / 48) * Math.PI * 2;
-        return [0.2 + Math.cos(a) * 0.42 * k, 0.645 + 0.012 * k, Math.sin(a) * 0.235 * k];
+        return [0.2 + Math.cos(a) * 0.42 * k, 0.665 + 0.012 * k, Math.sin(a) * 0.235 * k];
       }), 2),
     ),
     ...driver(),
@@ -349,8 +372,8 @@ export function carStrokes(): Stroke[] {
       [0.1, 0.51, 0.19, 0.28, 0.59, 3.6],
       [-0.4, 0.47, 0.21, 0.2, 0.55, 3],
       [-0.95, 0.35, 0.2, 0.13, 0.43, 2.6],
-      [-1.4, 0.23, 0.14, 0.12, 0.34, 2.4],
-      [-1.75, 0.15, 0.08, 0.14, 0.29, 2.2],
+      [-1.3, 0.19, 0.135, 0.12, 0.36, 2.4],
+      [-1.63, 0.16, 0.09, 0.13, 0.3, 2.2],
     ], { hoops: 12, rails: 12 })),
     // inlets and mirrors
     ...mirror([
@@ -359,18 +382,19 @@ export function carStrokes(): Stroke[] {
         const sq = (v: number) => Math.sign(v) * Math.abs(v) ** 0.5;
         return [0.385, 0.475 + sq(Math.sin(a)) * 0.075, 0.5 + sq(Math.cos(a)) * 0.13];
       }), 2.2),
-      ...box("survival-cell", [0.62, 0.68], [0.66, 0.72], [0.5, 0.66], 1.6),
-      line("survival-cell", [[0.65, 0.66, 0.54], [0.62, 0.6, 0.33]], 1.5),
+      ...[0.69, 0.75].map((y) => line("survival-cell", MIRROR.map(([x, z]): Vec3 => [x, y, z]), 1.6)),
+      ...MIRROR.slice(1).map(([x, z]) => line("survival-cell", [[x, 0.69, z], [x, 0.75, z]], 1.6)),
+      line("survival-cell", [[0.62, 0.695, 0.5], [0.62, 0.63, 0.33]], 1.5),
     ]),
     ...floor(),
     ...loft("engine-cover", [
       [-0.3, 0, 0.115, 0.62, 0.985, 2.3],
       [-0.6, 0, 0.17, 0.5, 0.96, 2.1],
       [-1.0, 0, 0.17, 0.42, 0.83, 1.9],
-      [-1.45, 0, 0.12, 0.38, 0.66, 1.8],
+      [-1.45, 0, 0.12, 0.38, 0.65, 1.8],
       [-1.95, 0, 0.07, 0.36, 0.52, 2],
     ], { hoops: 12, rails: 14 }),
-    line("engine-cover", [[-0.75, 0.93, 0], [-1.2, 0.86, 0], [-1.72, 0.8, 0], [-1.78, 0.6, 0]], 1.6),
+    line("engine-cover", [[-0.75, 0.95, 0], [-1.15, 0.91, 0], [-1.53, 0.855, 0], [-1.62, 0.57, 0]], 1.6),
     ...powerUnit(),
     // the fuel cell behind the driver, the gearbox behind the engine
     ...loft("fuel", [

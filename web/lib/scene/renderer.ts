@@ -232,7 +232,7 @@ export class Renderer {
   }
 
   private constructor(
-    private gl: WebGL2RenderingContext,
+    readonly gl: WebGL2RenderingContext,
     private cloud: PointCloud,
     entries: number,
     powerPart: number,

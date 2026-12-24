@@ -494,6 +494,14 @@ It's a conversation: follow-ups are sent with the earlier turns, and the page sh
 - **How it's built:** [`pitwall/atlas.py`](src/pitwall/atlas.py) writes the map to [`web/public/atlas.json`](web/public/atlas.json) (54 KB compressed) with `make atlas`, and the rules closest to each one to [`web/data/related.json`](web/data/related.json); run it again after the documents change, as a test checks. The drawing is plain WebGL2 in [`web/lib/scene/`](web/lib/scene/), with no 3D library. It loads from the CDN, so it's alive while the API wakes.
 - **For everyone:** the parts are also a list of buttons, motion can be paused and follows the system's reduced-motion setting, and without WebGL the page works as before.
 
+**The car in numbers** (`/car`): the sizes and masses the rules give, drawn on the car, and the boxes each part has to fit in.
+
+- **Read, not modelled.** Appendix C2 describes these boxes ("reference volumes") as instructions: a polygon with these corners, extruded to this height, trimmed with a plane through these three points. [`boxes.py`](src/pitwall/boxes.py) reads the steps from the regulation's text, and [`solids.py`](src/pitwall/solids.py) carries them out with a geometry kernel, [Manifold](https://github.com/elalish/manifold). That makes 41 boxes per season. Words it doesn't know stop the build.
+- **2026 into 2027:** what moves is worked out by comparing the finished solids, not the texts, and said in plain words ("It starts 300 mm further back").
+- **Every number has its rule.** [`measures.py`](src/pitwall/measures.py) takes a size from the sentence that sets it, or from the boxes where no sentence does (length, height). A number that is no longer found stops the build.
+- **Built ahead of time** by `make atlas` into [`web/public/car.json`](web/public/car.json) (52 KB compressed), so the page needs neither the API nor Manifold, which is a development dependency only. A test checks that the file is what the rules give.
+- **The car itself** is PitWall's own drawing. A test checks that its bodywork lies inside the 2026 boxes.
+
 **The start of a race** (`/start`): scrolling runs the clock from forty minutes before the formation lap to the lights.
 
 - **The grid:** one car's geometry, drawn 22 times by the graphics card in the places Art. B5.1.2 gives, with the people, the tyre blankets, the engines and the lights as the rules have them at each moment. What happens when is plain data and pure functions ([`steps.ts`](web/lib/start/steps.ts), [`story.ts`](web/lib/start/story.ts)); only [`renderer.ts`](web/lib/start/renderer.ts) draws, and only while something moves.
@@ -646,13 +654,15 @@ src/pitwall/
   share.py         links that carry an answer, and their signature
   prepared.py      answers the suggested questions ahead of time (make answers)
   atlas.py         builds the web app's map and closest rules from the index (make atlas)
+  boxes.py         reads the boxes a car has to fit in from the rules; solids.py builds them,
+                   measures.py finds the car's sizes and masses
   config.py        settings from env vars (pydantic-settings)
   limits.py        rate limiter and answer cache for the demo
   rephrased.py     whether two questions ask the same in other words
   tracing.py       Langfuse wrapper
   pricing.py       per-token prices and cost estimate
 web/               Next.js app: chat (/), regulations browser (/regulations), evals (/evals), the start
-                   of a race (/start), PitWall in other assistants (/connect), shared answers (/answer)
+                   of a race (/start), the car in numbers (/car), PitWall in other assistants (/connect), shared answers (/answer)
   data/            suggested questions, their prepared answers, eval results, each rule's closest rules,
                    the steps to the start
   lib/scene/       the 3D scene: car geometry, points, camera and motion, WebGL renderer
@@ -679,6 +689,7 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 **Extracting the regulations**
 
 - **Text colour is lost.** The FIA marks this issue's changes in pink and non-binding comments in green; PitWall can't tell them apart from binding text.
+- **Some parts of the car exist only as the FIA's CAD files**, such as the halo, so `/car` has no box for them, and the box of the energy recovery system is drawn without one of its cuts, as the page says. Where the rules only give limits for a plane, as for the cockpit, the page puts it halfway, or as far forward as it may go.
 - Figures and drawings are not parsed. A table whose first column is merged over several rows has blank cells under the first one, as in the PDF.
 - **"Now" is set by hand.** The 2026 rules are the default season, and stay so until their files are taken out of `data/sources.json`. Until then an answer without a year gives the 2026 rule and adds what 2027 changes.
 - A 2027 rule counts as the same one as in 2026 when at least half of its words are, in the same order. One that was rewritten more than that shows as removed and new, unless its heading gives it away.

@@ -62,7 +62,7 @@ test("the live regulations browser serves an article", async ({ page }) => {
 test("the live evals page shows its score, and links have a preview image", async ({ page, request }) => {
   await page.goto("/evals");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Right \d+ times out of \d+/);
-  for (const path of ["/", "/evals", "/start", "/connect", "/answer/halo"]) {
+  for (const path of ["/", "/evals", "/start", "/car", "/connect", "/answer/halo"]) {
     await page.goto(path);
     // absolute, and on this site: a chat app fetches it from outside
     const url = (await page.locator('meta[property="og:image"]').getAttribute("content"))!;

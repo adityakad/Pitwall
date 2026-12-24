@@ -346,6 +346,14 @@ export function Chat() {
               </Link>
             </li>
             <li className="to-start">
+              <Link href="/car">
+                <svg className="mini-box" viewBox="0 0 40 24" aria-hidden="true">
+                  <path d="M2 10 24 15 24 22 2 17ZM2 10 16 3 38 7 24 15M38 7V14L24 22" />
+                </svg>
+                The boxes a car has to fit in
+              </Link>
+            </li>
+            <li className="to-start">
               <Link href="/connect">
                 <span className="mini-wave" aria-hidden="true">
                   {[3, 7, 12, 5, 16, 9, 4, 13, 6].map((height, i) => (

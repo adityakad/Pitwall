@@ -17,6 +17,7 @@ export interface Destination {
 
 const PAGES: Destination[] = [
   { kind: "page", label: "What changes in 2027 and after", detail: "Every rule that changes, word by word", href: "/regulations/changes" },
+  { kind: "page", label: "The car in numbers", detail: "Its sizes, and the boxes it has to fit in", href: "/car" },
   { kind: "page", label: "Forty minutes to lights out", detail: "The start of a race, and your reaction time", href: "/start" },
   { kind: "page", label: "How often answers are right", detail: "Evals", href: "/evals" },
   { kind: "page", label: "Use PitWall in Claude, ChatGPT or your editor", detail: "The rules for other assistants, through MCP", href: "/connect" },

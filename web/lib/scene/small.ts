@@ -5,13 +5,23 @@ import { type Atlas, loadAtlas } from "../atlas";
 import { Engine } from "./engine";
 import { readLook } from "./look";
 import { buildPoints } from "./points";
-import { Renderer } from "./renderer";
+import { type Frame, type Look, Renderer } from "./renderer";
 
 const NO_PART = 99; // no glowing engine: colour marks what the page is about, and nothing else
+
+/** Something drawn over the points, on the same canvas. */
+export interface Layer {
+  setLook(look: Look, canvas: HTMLCanvasElement): void;
+  /** Moves on by `dt` seconds, and says whether it is still moving. */
+  advance(dt: number, still: boolean): boolean;
+  draw(view: Float32Array, frame: Frame, width: number, height: number, ratio: number): void;
+}
 
 export interface SmallScene {
   setup: (engine: Engine) => void; // what the picture opens on
   onReady: (engine: Engine, atlas: Atlas) => void; // drawn: from here on, changes are animated
+  layer?: (gl: WebGL2RenderingContext, engine: Engine) => Promise<Layer | null>;
+  opening?: boolean; // begin with the map gathering into the car, not on the finished picture
   onFrame?: (engine: Engine, atlas: Atlas, width: number, height: number) => void;
   onFail: () => void;
 }
@@ -34,15 +44,20 @@ export function startSmallScene(canvas: HTMLCanvasElement, options: SmallScene):
     engine.compact = true;
     engine.paused = true; // it moves when asked to, not by itself
     options.setup(engine);
+    const layer = options.layer && (await options.layer(renderer.gl, engine));
+    if (gone) return;
+    if (options.layer && !layer) return options.onFail();
     relook = () => {
-      renderer!.setLook(readLook(canvas));
+      const look = readLook(canvas);
+      renderer!.setLook(look);
+      layer?.setLook(look, canvas);
       engine.dirty = true;
     };
     relook();
     scheme.addEventListener("change", relook);
 
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    engine.still = true; // open on the finished picture
+    engine.still = still || !options.opening; // open on the finished picture
     let ready = false;
     let last = performance.now();
     let awake = 0; // seconds left to draw: nothing moves once the camera has settled
@@ -55,11 +70,13 @@ export function startSmallScene(canvas: HTMLCanvasElement, options: SmallScene):
       const { clientWidth, clientHeight } = canvas;
       if (engine.dirty || clientWidth !== width || clientHeight !== height) awake = 4;
       [width, height] = [clientWidth, clientHeight];
+      if (layer?.advance(dt, still)) awake = Math.max(awake, 0.5);
       if (!width || (awake -= dt) < 0) return;
       const state = engine.step(dt, width, height);
       engine.still = still;
       renderer!.setEntries(engine.levels(), engine.later);
-      renderer!.draw(state, width, height, ratio);
+      const view = renderer!.draw(state, width, height, ratio);
+      layer?.draw(view, state, width, height, ratio);
       options.onFrame?.(engine, atlas, width, height);
       if (!ready) options.onReady(engine, atlas);
       ready = true;
@@ -96,7 +113,7 @@ export interface Press {
 export function dragAndPick(
   press: { current: Press | null },
   engine: { current: Engine | null },
-  onPick: (hit: ReturnType<Engine["pick"]>) => void,
+  onPick: (hit: ReturnType<Engine["pick"]>, x: number, y: number) => void,
 ) {
   return {
     onPointerDown(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -114,7 +131,8 @@ export function dragAndPick(
       press.current = null;
       if (!p || p.moved) return;
       const box = e.currentTarget.getBoundingClientRect();
-      onPick(engine.current?.pick(e.clientX - box.left, e.clientY - box.top) ?? null);
+      const [x, y] = [e.clientX - box.left, e.clientY - box.top];
+      onPick(engine.current?.pick(x, y) ?? null, x, y);
     },
     onPointerCancel: () => void (press.current = null),
   };

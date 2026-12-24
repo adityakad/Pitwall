@@ -34,6 +34,7 @@ index: ## Embed the chunks and save the vectors in data/qdrant (or in Qdrant, if
 
 atlas: ## Rebuild what the web app shows of the rulebook without asking the API: map, wall, closest rules, examples
 	uv run --with scikit-learn python -m pitwall.atlas
+	uv run python -m pitwall.solids
 	WEB_APP_URL=https://pitwall-web-one.vercel.app uv run python -m pitwall.mcp_server web/data/connect.json
 
 answers: ## Answer the web app's suggested questions ahead of time (Gemini calls only for what changed)

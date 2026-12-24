@@ -3,6 +3,7 @@ import Link from "next/link";
 import { ChangesCar } from "@/components/ChangesCar";
 import { PitBoard } from "@/components/PitBoard";
 import { chapterName } from "@/lib/atlas";
+import { type CarFile, carHref } from "@/lib/car";
 import { type ChangedChapter, byChapter, changesHref, countByPart, filterFrom, matching, scopeOf, seasonsOf, tally } from "@/lib/changes";
 import {
   type ChangedEntry,
@@ -14,6 +15,7 @@ import {
 } from "@/lib/regulations";
 import { PARTS } from "@/lib/scene/parts";
 import { SECTIONS, sectionShort } from "@/lib/sections";
+import car from "@/public/car.json";
 
 export const metadata: Metadata = {
   title: "What changes in 2027 and after · PitWall",
@@ -40,6 +42,7 @@ export default async function ChangesPage({ searchParams }: Props) {
   const most = Math.max(...perPart.values());
   const published = documents.some((d) => d.later?.some((r) => r.season === season));
   const sections = SECTIONS.filter(({ key }) => all.some((c) => c.entry.document === key));
+  const boxes = (car as unknown as CarFile).seasons[season]?.boxes.some((b) => b.moved.length);
   const href = (next: Partial<typeof filter>) => changesHref({ season, ...next }, seasons);
 
   return (
@@ -67,7 +70,7 @@ export default async function ChangesPage({ searchParams }: Props) {
       </nav>
 
       <div className="changes-hero">
-        <ChangesCar ids={all.map((c) => c.entry.id)} season={season} seasons={seasons} part={filter.part} />
+        <ChangesCar ids={all.map((c) => c.entry.id)} season={season} seasons={seasons} part={filter.part} boxes={boxes ? carHref({ season, view: "boxes" }) : undefined} />
         <PitBoard numbers={numbers} season={season} />
       </div>
 

@@ -368,6 +368,9 @@ class Library:
     def parts(self, eid: str) -> list[Chunk]:
         return self._entries.get(eid, [])
 
+    def article_id(self, eid: str) -> str:
+        return self._entries[eid][0].article_id
+
     def text(self, eid: str) -> str:
         return join_parts([p.text for p in self._entries[eid]])
 

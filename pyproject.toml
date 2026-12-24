@@ -26,6 +26,7 @@ dev = [
     "pytest>=8.3",
     "httpx2>=2.18",  # required by fastapi.testclient
     "ruff>=0.8",
+    "manifold3d>=4.0.0",
 ]
 
 [build-system]

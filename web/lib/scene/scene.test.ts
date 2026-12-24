@@ -36,7 +36,7 @@ it("draws every part with finite curves inside the car's outline", () => {
   for (const { key } of PARTS) {
     const points = strokes.filter((s) => s.part === key).flatMap((s) => s.points);
     expect(points.length, key).toBeGreaterThan(0);
-    const bad = points.filter(([x, y, z]) => !(Math.abs(x) < 2.9 && y > -0.02 && y < 1.05 && Math.abs(z) < 0.97));
+    const bad = points.filter(([x, y, z]) => !(Math.abs(x) < 3 && y > -0.02 && y < 1.05 && Math.abs(z) < 0.97));
     expect(bad.slice(0, 3), key).toEqual([]);
   }
 });

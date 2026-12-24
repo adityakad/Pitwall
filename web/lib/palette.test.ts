@@ -54,6 +54,6 @@ describe("the palette", () => {
   });
 
   it("starts with pages and parts, also before the map file has loaded", () => {
-    expect(find(destinations(null), "").map((d) => d.kind)).toEqual(["page", "page", "page", "page", "page", "page", "part", "part"]);
+    expect(find(destinations(null), "").map((d) => d.kind)).toEqual([...Array(7).fill("page"), "part"]);
   });
 });

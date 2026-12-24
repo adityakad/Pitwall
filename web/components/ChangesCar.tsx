@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { changesHref } from "@/lib/changes";
@@ -7,9 +8,17 @@ import type { Engine } from "@/lib/scene/engine";
 import type { PartKey } from "@/lib/scene/parts";
 import { type Press, dragAndPick, startSmallScene } from "@/lib/scene/small";
 
+interface Props {
+  ids: string[];
+  season: number;
+  seasons: number[];
+  part?: PartKey;
+  boxes?: string; // where to see the boxes that change, if any do
+}
+
 /** The car made of rules, with the ones that change lit up. Picking a part lists its changes; the
  * links under the car do the same. */
-export function ChangesCar({ ids, season, seasons, part }: { ids: string[]; season: number; seasons: number[]; part?: PartKey }) {
+export function ChangesCar({ ids, season, seasons, part, boxes }: Props) {
   const router = useRouter();
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const engineRef = useRef<Engine | null>(null);
@@ -54,6 +63,12 @@ export function ChangesCar({ ids, season, seasons, part }: { ids: string[]; seas
       />
       <figcaption>
         Every point is a line of the rules. <span className="lit">Amber</span> is a rule that changes in {season}.
+        {boxes && (
+          <>
+            {" "}
+            <Link href={boxes}>See which of its sizes change</Link>
+          </>
+        )}
       </figcaption>
     </figure>
   );

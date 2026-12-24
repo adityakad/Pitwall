@@ -106,6 +106,17 @@ export function RulePlace({ id, place, closest }: { id: string; place: Place; cl
           "Its place on the map of the rulebook, where rules about similar things sit together."
         )}
       </p>
+      {view === "car" && place.boxes.length > 0 && (
+        <p className="place-note">
+          {place.boxes.length > 1 ? "The boxes its parts have to fit in" : "The box it has to fit in"}:{" "}
+          {place.boxes.map(({ name, href }, i) => (
+            <span key={href}>
+              {i > 0 && ", "}
+              <Link href={href}>{name}</Link>
+            </span>
+          ))}
+        </p>
+      )}
       {place.onCar && (
         <div className="place-switch" role="group" aria-label="Show this rule on">
           <button type="button" aria-pressed={view === "car"} onClick={() => look("car")}>

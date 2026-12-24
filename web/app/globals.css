@@ -456,6 +456,16 @@ kbd {
   color: var(--accent);
 }
 
+.mini-box {
+  flex: none;
+  width: 40px;
+  height: 24px;
+  fill: none;
+  stroke: var(--scene-blue);
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+
 .to-start .lights {
   flex: none;
   gap: 4px;
@@ -4604,5 +4614,396 @@ mark {
 
   .lights.out {
     display: none;
+  }
+}
+
+/* --- the car in numbers --------------------------------------------------------------- */
+
+.car-page .topbar {
+  position: relative;
+  z-index: 2;
+  background: linear-gradient(var(--bg) 40%, transparent);
+}
+
+.car-page main {
+  margin-top: calc(-1 * var(--topbar, 64px));
+}
+
+.car-page .page-footer {
+  position: relative;
+  z-index: 1;
+  background: var(--bg);
+}
+
+.car-page .page-footer p {
+  max-width: 60em;
+  margin: 0 0 8px;
+}
+
+/* the picture stays while the text beside it scrolls */
+.car-picture {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+}
+
+.car-picture canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+  touch-action: pan-y;
+}
+
+.car-picture canvas:active {
+  cursor: grabbing;
+}
+
+.car-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.car-labels span {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--bg) 84%, transparent);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 21px;
+  white-space: nowrap;
+  opacity: 0;
+}
+
+.car-labels small {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.car-labels .later {
+  background: var(--future-bg);
+  color: var(--future);
+}
+
+.car-labels .name {
+  background: var(--accent);
+  color: var(--bg);
+}
+
+.car-panel {
+  position: relative;
+  padding: 0 var(--gutter) 40px;
+}
+
+.car-panel h1 {
+  margin: 0 0 12px;
+  font-size: clamp(34px, 4.4vw, 54px);
+  font-weight: 800;
+  font-stretch: 125%;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.car-panel .lede {
+  margin: 0 0 18px;
+  font-size: 17px;
+}
+
+.car-switches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.car-switches .place-switch {
+  background: var(--bg);
+}
+
+.car-switches .place-switch button {
+  min-height: 34px;
+  font-size: 15px;
+}
+
+.car-top {
+  scroll-margin: 90px 0 40svh;
+}
+
+.car-later {
+  margin: 0 0 16px;
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  background: var(--future-bg);
+  color: var(--future);
+  font-size: 15px;
+}
+
+.car-measures,
+.car-boxes ul,
+.car-box .moved {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.car-measures li {
+  padding: 9px 0 8px;
+  border-top: 1px solid var(--line);
+}
+
+.car-measures button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: 16px;
+  text-align: left;
+}
+
+.car-measures button:not(:disabled):hover > span:first-child,
+.car-measures .picked button > span:first-child {
+  color: var(--accent);
+}
+
+.car-measures .value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.car-measures strong {
+  font-size: 21px;
+  font-weight: 750;
+  font-stretch: 112%;
+  letter-spacing: -0.01em;
+}
+
+.car-measures .later {
+  color: var(--future);
+}
+
+.car-measures p {
+  margin: 1px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.car-measures .note {
+  margin-top: 5px;
+  color: var(--text);
+  font-size: 15px;
+}
+
+.car-boxes > p {
+  margin: 0 0 14px;
+  color: var(--muted);
+}
+
+.car-boxes h2 {
+  margin: 14px 0 7px;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.car-boxes ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.car-boxes button {
+  padding: 5px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+  color: var(--text);
+  font-size: 14.5px;
+}
+
+.car-boxes button:hover,
+.car-boxes button:focus-visible {
+  border-color: var(--accent);
+}
+
+.car-boxes .later button {
+  border-color: transparent;
+  background: var(--future-bg);
+  color: var(--future);
+}
+
+.car-box .back {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.car-box .back:hover {
+  color: var(--text);
+}
+
+.car-box h2 {
+  margin: 10px 0 2px;
+  font-size: 28px;
+  font-weight: 750;
+  font-stretch: 112%;
+  line-height: 1.1;
+}
+
+.car-box .size {
+  margin: 0 0 6px;
+  font-size: 19px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.car-box p {
+  margin: 0 0 10px;
+}
+
+.car-box .moved {
+  margin-bottom: 12px;
+  padding: 9px 12px;
+  border-radius: var(--radius);
+  background: var(--future-bg);
+  color: var(--future);
+}
+
+.car-build {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.car-build .go,
+.car-build .keys button {
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--bg);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.car-build .keys {
+  display: flex;
+  gap: 8px;
+}
+
+.car-build .keys button {
+  min-width: 84px;
+}
+
+.car-build .keys button:not(:nth-child(2)) {
+  background: var(--bg);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+}
+
+.car-build .keys button:disabled {
+  color: var(--muted);
+  opacity: 0.6;
+}
+
+.car-build .count {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.car-build progress {
+  display: block;
+  width: 100%;
+  height: 3px;
+  margin: 6px 0 10px;
+  border: 0;
+  appearance: none;
+  background: var(--line);
+}
+
+.car-build progress::-webkit-progress-bar {
+  background: var(--line);
+}
+
+.car-build progress::-webkit-progress-value {
+  background: var(--accent);
+  transition: width 0.3s;
+}
+
+.car-build progress::-moz-progress-bar {
+  background: var(--accent);
+}
+
+.car-build .what {
+  min-height: 2.9em; /* the buttons stay where they are */
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.car-build .source {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 14.5px;
+}
+
+@media (min-width: 960px) {
+  .car-panel {
+    width: 430px;
+    min-height: 100svh;
+    padding: 108px 0 60px var(--gutter);
+  }
+
+  .car-stage:not(.car-flat) .car-panel {
+    margin-top: -100svh;
+  }
+
+  .car-panel::before {
+    /* the car may turn behind the text: keep it readable */
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 -90px 0 0;
+    background: linear-gradient(90deg, var(--bg) 72%, transparent);
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 959px) {
+  .car-picture {
+    z-index: 1;
+    height: 52svh;
+    background: var(--bg);
+    box-shadow: 0 1px 0 var(--line);
+  }
+
+  .car-panel {
+    padding-top: 18px;
+  }
+
+  .car-labels .minor,
+  .car-labels:has(.picked) span:not(.picked):not(.name) {
+    display: none;
+  }
+
+  .car-top {
+    scroll-margin: 54svh 0 34svh; /* below the picture, with room for the text */
+  }
+
+  .car-flat .car-panel {
+    padding-top: 84px;
   }
 }

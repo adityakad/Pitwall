@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { type APIRequestContext, type Page } from "@playwright/test";
+import type { EvalQuestion } from "../lib/evals";
 import { ask, expect, listening, test } from "./fixtures";
 
 test("an answer shows how it was found, written and checked", async ({ page }) => {
@@ -67,8 +69,9 @@ test("the evals page starts with what went wrong, and opens any question", async
   await page.getByRole("link", { name: "Evals" }).click();
   const asked = page.getByRole("list", { name: "Questions" }).getByRole("listitem");
   await expect(asked.first()).toBeVisible();
-  const wrong = await asked.count();
-  expect(wrong).toBeLessThan(20);
+  const { questions } = JSON.parse(readFileSync("data/evals.json", "utf8")) as { questions: EvalQuestion[] };
+  const wrong = questions.filter((q) => !["right", "refused"].includes(q.outcome)).length;
+  await expect(asked).toHaveCount(wrong);
 
   await asked.first().locator("summary").click();
   await expect(asked.first()).toContainText("The rule is in");
@@ -101,7 +104,7 @@ async function preview(page: Page, request: APIRequestContext, path: string) {
 
 test("a shared link shows a picture of its own", async ({ page, request }) => {
   const seen = new Map<string, Buffer>();
-  for (const path of ["/", "/evals", "/start", "/connect", "/answer/halo", "/answer/race-distance-2027", "/answer/no.answer"]) {
+  for (const path of ["/", "/evals", "/start", "/car", "/connect", "/answer/halo", "/answer/race-distance-2027", "/answer/no.answer"]) {
     seen.set(path, (await preview(page, request, path)).body);
   }
   expect(new Set([...seen.values()].map((b) => b.toString("base64"))).size).toBe(seen.size);
