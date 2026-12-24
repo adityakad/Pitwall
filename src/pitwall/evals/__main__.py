@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from pitwall.config import get_settings
-from pitwall.evals import planted, publish, ratings, rephrased
+from pitwall.evals import agreement, planted, publish, ratings, rephrased
 from pitwall.evals.dataset import load_questions
 from pitwall.evals.metrics import compute_metrics
 from pitwall.evals.records import EvalRecord
@@ -99,7 +99,17 @@ def main() -> None:
     judged.add_argument("--records", type=Path, default=EVALS / "runs" / "hybrid.jsonl")
     judged.add_argument("--each", type=int, default=15, help="answers for each kind of mistake")
     judged.add_argument("--rpm", type=float, default=14, help="max requests per minute")
+    for name, what in (
+        ("sample", "answers for a person to mark, without the judge's verdicts"),
+        ("agreement", "how often the judge agrees with evals/marks.jsonl"),
+    ):
+        person = sub.add_parser(name, help=what)
+        person.add_argument("--records", type=Path, default=EVALS / "runs" / "hybrid.jsonl")
     args = parser.parse_args()
+    if args.command == "sample":
+        return agreement.print_sample(args.records)
+    if args.command == "agreement":
+        return agreement.main(args.records)
     if args.command == "judge-check":
         return planted.main(args.records, args.each, args.rpm)
     if args.command == "rephrased":
