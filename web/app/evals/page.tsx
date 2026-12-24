@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { EvalQuestions } from "@/components/EvalQuestions";
+import { JudgeSeat } from "@/components/JudgeSeat";
 import { PageHeader } from "@/components/PageHeader";
 import { SameQuestion } from "@/components/SameQuestion";
 import { formatDay } from "@/lib/answerText";
 import { type Count, type EvalQuestion, type Run, bests, evals, percent, tally } from "@/lib/evals";
+import { caught, judge, kinds, planted, rounds } from "@/lib/judge";
 import { REPOSITORY } from "@/lib/site";
 
 const [right, counted] = tally(evals.questions);
@@ -231,6 +233,22 @@ function Decisions() {
         <SameQuestion />
       </article>
 
+      {kinds.length > 0 && (
+        <article id="judge">
+          <h3>The judge is tested too</h3>
+          <div>
+            <p>
+              Nearly all answers are right, so a judge that approves everything would look good as well. That is
+              why code plants a mistake in answers that passed, and the same judge, {judge}, marks them again.
+              It found {caught} of {planted}. Take its seat: some of these answers have a mistake planted in
+              them, and some are as PitWall wrote them.
+            </p>
+          </div>
+          <JudgeSeat rounds={rounds} />
+          <Caught />
+        </article>
+      )}
+
       <article>
         <h3>Next year&apos;s rules are compared by code</h3>
         <div>
@@ -272,6 +290,26 @@ function Bars({ caption, rows }: { caption: string; rows: { name: string; everyd
             </td>
             <td>
               <strong>{row.rulebook}</strong> of 85
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** How many planted mistakes of each kind the judge found. */
+function Caught() {
+  return (
+    <table className="ways caught">
+      <caption>Planted mistakes that the judge found</caption>
+      <tbody>
+        {kinds.map((k) => (
+          <tr key={k.kind}>
+            <th scope="row">{k.name}</th>
+            <td className="bar">
+              <span style={{ width: `${(k.caught / k.of) * 100}%` }} />
+              <strong>{k.caught}</strong> of {k.of}
             </td>
           </tr>
         ))}

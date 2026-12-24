@@ -38,6 +38,11 @@ PAGE_PATH = Path("web/data/judge.json")
 Kind = Literal["number", "opposite", "extra", "later", "missing"]
 FOR_JUDGE: tuple[Kind, ...] = ("number", "opposite", "extra", "later")
 
+# what visitors get to judge: how many of each, and how much there is to read at most
+ROUNDS: dict[Kind, int] = {"number": 2, "opposite": 2, "extra": 1, "later": 1}
+UNTOUCHED = 3
+LONGEST = 700
+
 _OPPOSITES = (
     ("may not", "may"),
     ("must not", "may"),
@@ -154,7 +159,10 @@ def choose(
         for r in right:
             if found == each:
                 break
-            rules = "\n".join(h.chunk.text for h in cited(r))
+            shown = {h.chunk.chunk_id: h.chunk.text for h in cited(r)}
+            if not {c.chunk_id for c in r.citations} <= shown.keys():
+                continue  # the judge would miss a rule, and doubt the answer for that
+            rules = "\n".join(shown.values())
             if (made := plant(r, kind, rules)) is None:
                 continue
             answer, mistake = made
@@ -203,7 +211,69 @@ def reuse(planted: Sequence[Planted], saved: Iterable[Planted]) -> None:
             p.caught, p.said = old.caught, old.said
 
 
-def page(planted: Sequence[Planted], model: str, date: str) -> dict:
+def _changed(before: str, after: str) -> tuple[int, int, str]:
+    """Which part of `after` differs, in whole words, and what stood there."""
+    old, new = before.split(" "), after.split(" ")
+    start = 0
+    while start < min(len(old), len(new)) and old[start] == new[start]:
+        start += 1
+    end = 0
+    while end < min(len(old), len(new)) - start and old[-1 - end] == new[-1 - end]:
+        end += 1
+    if start + end == len(new) and start:
+        start -= 1  # "may not" became "may": the word that is left shows it
+    left = len(" ".join(new[:start])) + (start > 0)
+    changed = " ".join(new[start : len(new) - end])
+    return left, left + len(changed), " ".join(old[start : len(old) - end])
+
+
+def rounds(
+    planted: Sequence[Planted],
+    records: dict[str, EvalRecord],
+    cited: Callable[[EvalRecord], Sequence[RetrievedChunk]],
+) -> list[dict]:
+    """A few short ones for the page, where visitors take the judge's seat: some with a mistake,
+    some as PitWall wrote them. A mistake that the judge didn't see comes first."""
+
+    def length(r: EvalRecord) -> int:
+        return len(r.answer or "") + sum(len(h.chunk.text) for h in cited(r))
+
+    def show(r: EvalRecord, answer: str, **more: object) -> dict:
+        used.add(r.id)
+        rules = [
+            {
+                "article": h.chunk.article_id,
+                "title": h.chunk.title,
+                "from": h.chunk.applies_from,
+                "text": h.chunk.text,
+            }
+            for h in cited(r)
+        ]
+        return {"id": r.id, "question": r.question, "rules": rules, "answer": answer} | more
+
+    used: set[str] = set()
+    readable = {
+        r.id: r
+        for r in sorted(records.values(), key=length)
+        if r.in_scope and r.judge and outcome(r) == "right" and length(r) <= LONGEST
+        # a table is hard to read as plain text
+        if cited(r) and not any("|" in h.chunk.text for h in cited(r))
+    }
+    out = []
+    for kind, count in ROUNDS.items():
+        fits = [p for p in planted if p.kind == kind and p.caught is not None and p.id in readable]
+        fits.sort(key=lambda p: (p.caught, list(readable).index(p.id)))
+        for p in [p for p in fits if p.id not in used][:count]:
+            r = records[p.id]
+            start, end, was = _changed(r.answer or "", p.answer)
+            out.append(show(r, p.answer, planted=[start, end], was=was, caught=p.caught))
+    rest = [r for r in readable.values() if r.id not in used]  # short to long: take some of each
+    for r in rest[:: max(1, len(rest) // UNTOUCHED)][:UNTOUCHED]:
+        out.append(show(r, r.answer or ""))
+    return sorted(out, key=lambda x: sha256(f"round {x['id']}".encode()).hexdigest())
+
+
+def page(planted: Sequence[Planted], model: str, date: str, rounds: Sequence[dict] = ()) -> dict:
     """For the evals page: how many of each kind were caught, and those that weren't."""
     kinds = []
     for kind in dict.fromkeys(p.kind for p in planted):
@@ -217,7 +287,13 @@ def page(planted: Sequence[Planted], model: str, date: str) -> dict:
                 "missed": [{"id": p.id, "mistake": p.mistake} for p in rows if not p.caught],
             }
         )
-    return {"date": date, "judge": model, "version": JUDGE_VERSION, "kinds": kinds}
+    return {
+        "date": date,
+        "judge": model,
+        "version": JUDGE_VERSION,
+        "kinds": kinds,
+        "rounds": list(rounds),
+    }
 
 
 def main(records_path: Path, each: int, rpm: float) -> None:
@@ -265,7 +341,8 @@ def main(records_path: Path, each: int, rpm: float) -> None:
             sys.exit("daily LLM quota reached; what is checked is saved, re-run later to resume")
         raise
     save()
-    result = page(planted, judge.model, f"{datetime.now(UTC):%Y-%m-%d}")
+    seats = rounds(planted, records, cited)
+    result = page(planted, judge.model, f"{datetime.now(UTC):%Y-%m-%d}", seats)
     PAGE_PATH.write_text(json.dumps(result, indent=1, ensure_ascii=False) + "\n")
     for k in result["kinds"]:
         print(f"{k['kind']:9} {k['caught']} of {k['of']}   e.g. {k['example']}")
