@@ -21,11 +21,22 @@ class RetrievedChunk(BaseModel):
         default_factory=dict,
         description="Place in each stage's list, best first: {'bm25': 4, 'vector': 1, 'rrf': 1}.",
     )
-    added: Literal["named", "related", "other_year"] | None = Field(
+    added: Literal["named", "related", "meaning", "other_year"] | None = Field(
         default=None,
         description="Not here for its place in the results: the question names the article, or it "
         "is read with one that was found (see NamedArticles and Context).",
     )
+
+    abbreviations: dict[str, str] = Field(
+        default_factory=dict,
+        description="Those its text uses, by the rulebook's own names: {'TTCS': 'Total Time "
+        "Classified Session'}. Set by Context.",
+    )
+
+    @property
+    def found(self) -> bool:
+        """By the search or by its number in the question, not because another one needs it."""
+        return self.added in (None, "named")
 
 
 class Retriever(Protocol):

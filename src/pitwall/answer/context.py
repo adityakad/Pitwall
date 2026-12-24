@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
 
+from pitwall.answer.meanings import Meanings
 from pitwall.ingest.changes import family_of
 from pitwall.ingest.chunker import join_parts
 from pitwall.ingest.models import Chunk
@@ -12,6 +13,8 @@ from pitwall.retrieval.base import RetrievedChunk
 
 TOP = 4  # results important enough to be completed
 MAX_NEIGHBOURS = 2
+EXPLAINED = 2  # results whose terms are explained
+MAX_MEANINGS = 2
 MAX_PARTS = 3  # longer articles (big tables) are only read by the part that was found
 
 
@@ -21,9 +24,12 @@ def mentions(text: str, article_id: str) -> bool:
 
 class Context:
     """Adds what search leaves out but an answer needs: the rest of a long article, the articles
-    next to a found one that build on it, and the other years' text of an article that changes."""
+    next to a found one that build on it, what its terms mean, and the other years' text of an
+    article that changes."""
 
     def __init__(self, chunks: Iterable[Chunk] = ()) -> None:
+        chunks = list(chunks)
+        self._meanings = Meanings(chunks)
         self._versions: dict[str, list[Chunk]] = defaultdict(list)
         self._parts: dict[str, list[Chunk]] = defaultdict(list)
         sections: dict[tuple[str, str], list[Chunk]] = defaultdict(list)
@@ -45,7 +51,11 @@ class Context:
                 ]
 
     def complete(self, hits: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
-        return self._add_versions(self._add_neighbours(self._whole_articles(hits)))
+        hits = self._add_neighbours(self._whole_articles(hits))
+        return [
+            h.model_copy(update={"abbreviations": self._meanings.abbreviations(h.chunk)})
+            for h in self._add_versions(self._add_meanings(hits))
+        ]
 
     def _whole(self, chunk: Chunk) -> Chunk:
         """The whole article, if it was split for searching into a few parts."""
@@ -92,6 +102,24 @@ class Context:
                 if added < MAX_NEIGHBOURS and family_of(other) not in present:
                     present.add(family_of(other))
                     out.append(RetrievedChunk(chunk=other, score=hit.score, added="related"))
+                    added += 1
+        return out
+
+    def _add_meanings(self, hits: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
+        """Art. D7.1.1 wants the accounts "by the Full Year Reporting Deadline"; that this is
+        31 March stands in an appendix. Each meaning comes right after the text that needs it."""
+        out: list[RetrievedChunk] = []
+        present = {entry_id(h.chunk) for h in hits}
+        found = [h for h in hits if h.found][:EXPLAINED]
+        added = 0
+        for hit in hits:
+            out.append(hit)
+            if not any(hit is h for h in found):
+                continue
+            for meaning in self._meanings.of(hit.chunk).values():
+                if added < MAX_MEANINGS and entry_id(meaning) not in present:
+                    present.add(entry_id(meaning))
+                    out.append(RetrievedChunk(chunk=meaning, score=hit.score, added="meaning"))
                     added += 1
         return out
 
@@ -182,7 +210,15 @@ _REFERENCE = re.compile(r"\b(Art(?:icle)?\.?\s+)([A-F]\d+(?:\.\d+)*)")
 _VERSION = re.compile(r"\s*,\s*(?:from |in )?20\d\d")
 # the clause after an article's number, to the end of the reference: "a", ".a", " a.", " (o)", "b.i"
 _CLAUSE = r"(\.?(?:\s?(?:\([a-z]\)|[a-z])\.?(?:[ivx]+\.?)?)?)(?=[),;])"
-_EMPTY_BRACKETS = re.compile(r"\s*\((?:Art(?:icle)?\.?)?\s*\)")
+_EMPTY_BRACKETS = re.compile(r"\s*\((?:Art(?:icle)?\.?)?\s*(?:,\s*20\d\d version)?\s*\)")
+
+
+def read_out_rows(answer: str) -> str:
+    """The model sometimes copies a table row as it was shown: "| Soft: 8 | Hard: 2 |". Readers
+    get "Soft: 8; Hard: 2"."""
+    answer = re.sub(r"(^|[:.;(])\s*\|\s*", r"\1 ", answer)  # the bar that opens the row
+    answer = re.sub(r"\s*\|\s*(?=$|[(.;])", " ", answer)  # and the one that ends it
+    return re.sub(r"\s*\|\s*", "; ", answer).strip()
 
 
 def name_articles(answer: str, cited: Sequence[Chunk]) -> str:
@@ -199,10 +235,16 @@ def name_articles(answer: str, cited: Sequence[Chunk]) -> str:
 
 def name_versions(answer: str, cited: Sequence[Chunk]) -> str:
     """Say which year's text a reference means when the only version cited is a future one:
-    "(Art. B2.5.2)" -> "(Art. B2.5.2, 2027 version)"."""
+    "(Art. B2.5.2)" -> "(Art. B2.5.2, 2027 version)". And don't name a year whose rulebook no
+    longer has the rule: there is no 2027 version of what 2027 removes."""
     years: dict[str, set[int | None]] = defaultdict(set)
     for chunk in cited:
         years[chunk.article_id].add(chunk.applies_from)
+    for chunk in cited:
+        for gone in (c.year for c in chunk.changes if c.kind == "removed" and not c.merged_into):
+            if gone not in years[chunk.article_id]:  # its number can be another rule by then
+                unreal = rf"(\b{re.escape(chunk.article_id)}), {gone} version\b"
+                answer = re.sub(unreal, r"\1", answer)
 
     def label(match: re.Match) -> str:
         versions = years.get(match.group(2), {None})
@@ -216,6 +258,17 @@ def name_versions(answer: str, cited: Sequence[Chunk]) -> str:
     labelled = _REFERENCE.sub(label, answer)
     # the clause letter, if any, stays with the article: "B8.2.3{2027}.a)" -> "B8.2.3.a, 2027 ...)"
     return re.sub(r"\{(\d{4})\}" + _CLAUSE, r"\2, \1 version", labelled)
+
+
+def name_abbreviations(answer: str, passages: Sequence[RetrievedChunk]) -> str:
+    """An abbreviation spelled out must get the rulebook's name for it: "Timed Track Competition
+    Session (TTCS)" has the right initials and is made up."""
+    for short, full in {k: v for h in passages for k, v in h.abbreviations.items()}.items():
+        name = full.partition(" (such as")[0]
+        initials = r"\s+".join(rf"{letter}[\w-]*" for letter in short if letter.isalpha())
+        if len(name.split()) == len(re.sub(r"\W", "", short)):
+            answer = re.sub(rf"\b{initials}(s?) \({short}\1\)", rf"{name}\1 ({short}\1)", answer)
+    return answer
 
 
 def check_references(answer: str, passages: Sequence[Chunk]) -> str:

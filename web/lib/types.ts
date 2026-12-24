@@ -38,7 +38,7 @@ export interface ReadPassage {
   applies_from: number | null;
   ranks: Record<string, number>;
   scores: Record<string, number>;
-  added: string | null; // "related" or "other_year": not among the best results itself
+  added: string | null; // "related", "meaning" or "other_year": not among the best results itself
 }
 
 export type RefusalReason = "no_relevant_text" | "not_supported" | "unverified_citations" | "deleted_rule";

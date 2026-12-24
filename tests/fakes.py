@@ -46,7 +46,7 @@ class OverlapReranker:
 def make_chunk(article_id: str, text: str, title: str | None = None, **kw) -> Chunk:
     return Chunk(
         chunk_id=kw.pop("chunk_id", f"sporting:{article_id}"),
-        document="sporting",
+        document=kw.pop("document", "sporting"),
         document_title=kw.pop("document_title", "2026 F1 Regulations - Section B [Sporting]"),
         issue=kw.pop("issue", "Issue 09"),
         article_id=article_id,

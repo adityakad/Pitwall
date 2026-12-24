@@ -8,8 +8,10 @@ from pitwall.answer.context import (
     Context,
     check_references,
     drop_unbacked_changes,
+    name_abbreviations,
     name_articles,
     name_versions,
+    read_out_rows,
     unbacked_years,
 )
 from pitwall.answer.prompt import build_prompt
@@ -56,6 +58,95 @@ def ids(found: list[RetrievedChunk]) -> list[str]:
 
 def test_the_article_that_adds_to_a_limit_comes_with_it():
     assert ids(Context(CHUNKS).complete(hits("B8.2.2"))) == ["B8.2.2", "B8.2.3"]
+
+
+def _accounts():
+    def rule(article_id: str, text: str, term: str = ""):
+        chunk_id = f"financial:{article_id}" + (f":{term}" if term else "")
+        title = term.replace("-", " ").title() if term else None
+        return make_chunk(article_id, text, title, chunk_id=chunk_id, document="financial")
+
+    return [
+        rule("D7.1.1", "D7.1.1 By the Reporting Deadline, an F1 Team must submit its accounts."),
+        rule("D10.3.3", "D10.3.3 A Material Breach arises when costs exceed the Cost Cap by 2%."),
+        rule("D10.3.4", "D10.3.4 A Material Breach brings a deduction of points."),
+        rule("D10.4.1", "D10.4.1 The Panel hears an F1 Team."),
+        rule("Appendix D1", "“Reporting Deadline” means 31 March.", "reporting-deadline"),
+        rule(
+            "Appendix D1",
+            "“Material Breach” has the meaning set out in Article D10.3.3.",
+            "material-breach",
+        ),
+        rule("Appendix D1", "“Panel” means the panel of Article 12 in Section A1.", "panel"),
+    ]
+
+
+def test_what_a_term_means_comes_with_the_rule_when_it_holds_a_number():
+    rules = _accounts()
+    context = Context(rules)
+
+    def read(*positions: int) -> list[str]:
+        return [h.chunk.chunk_id for h in context.complete([hit(rules[p]) for p in positions])]
+
+    deadline = "financial:Appendix D1:reporting-deadline"
+    assert read(0) == ["financial:D7.1.1", deadline]
+    assert read(2) == ["financial:D10.3.4", "financial:D10.3.3"]  # the article that defines it
+    assert read(2, 1) == ["financial:D10.3.4", "financial:D10.3.3"]  # found already
+    assert read(3) == ["financial:D10.4.1"]  # an article's number tells nothing
+    assert read(3, 1, 0) == ["financial:D10.4.1", "financial:D10.3.3", "financial:D7.1.1"]
+
+    prompt = build_prompt("When are the accounts due?", context.complete([hit(rules[0])]))
+    assert "PASSAGE 2: Article Appendix D1 (Reporting Deadline)" in prompt
+    assert "says what a term in PASSAGE 1 means" in prompt
+
+
+def _sessions():
+    ttcs = (
+        "“Total Time Classified Session” (or “TTCS”) is a session of several laps. Total Time "
+        "Classified Sessions include, but are not limited to, the Sprint and the Race."
+    )
+    return [
+        make_chunk("B1.6.4", "B1.6.4 During a TTCS, a Stop-and-Go Penalty. The MGU-K stays on."),
+        make_chunk("Appendix B1", ttcs, chunk_id="sporting:Appendix B1:ttcs"),
+        make_chunk(
+            "Appendix C1",
+            "“Motor Generator Unit - Kinetic” (“MGU-K”): the electric motor.",
+            chunk_id="technical:Appendix C1:mgu-k",
+            document="technical",
+        ),
+    ]
+
+
+def test_abbreviations_are_given_by_the_rulebooks_names():
+    rules = _sessions()
+    found = Context(rules).complete([hit(rules[0])])
+    assert found[0].abbreviations == {
+        "TTCS": "Total Time Classified Session (such as the Sprint and the Race)",
+        "MGU-K": "Motor Generator Unit - Kinetic",
+    }
+    prompt = build_prompt("What if the pit lane is closed?", found)
+    assert "TTCS: Total Time Classified Session (such as the Sprint and the Race)." in prompt
+    assert "Abbreviations" not in build_prompt("Limits?", hits("B8.2.1"))
+
+
+def test_a_made_up_name_for_an_abbreviation_is_put_right():
+    rules = _sessions()
+    found = Context(rules).complete([hit(rules[0])])
+    said = "In a Timed Track Competition Session (TTCS), a Stop-and-Go Penalty."
+    right = "In a Total Time Classified Session (TTCS), a Stop-and-Go Penalty."
+    assert name_abbreviations(said, found) == right
+    assert name_abbreviations(right, found) == right
+    kinetic = "The Motor Generator Unit - Kinetic (MGU-K) or the electric motor (MGU-K)."
+    assert name_abbreviations(kinetic, found) == kinetic
+
+
+def test_a_term_that_many_rules_use_is_not_explained():
+    rules = _accounts()
+    many = [
+        make_chunk(f"D8.1.{n}", f"D8.1.{n} Before the Reporting Deadline.", document="financial")
+        for n in range(1, 12)
+    ]
+    assert len(Context([*rules, *many]).complete([hit(rules[0])])) == 1
 
 
 def test_other_years_text_comes_with_an_article_both_ways():
@@ -333,6 +424,13 @@ def test_reference_to_a_future_text_says_which_year():
     assert name_versions("(Art. B2.5.2 and B2.5.3)", [future]) == "(Art. B2.5.2 and B2.5.3)"
 
 
+def test_a_removed_rule_has_no_version_for_the_year_it_is_gone():
+    removed, namesake = MOVED_UP["B8.3.2"], MOVED_UP["B8.3.2@2027"]
+    said = "From 2027 this is not in the rulebook (Art. B8.3.2, 2027 version)."
+    assert name_versions(said, [removed]) == "From 2027 this is not in the rulebook (Art. B8.3.2)."
+    assert name_versions(said, [removed, namesake]) == said
+
+
 def test_reference_stays_plain_when_the_current_rule_is_cited_too():
     both = [BY_ID["B2.5.2"], BY_ID["B2.5.2@2027"]]
     assert name_versions("305km (Art. B2.5.2).", both) == "305km (Art. B2.5.2)."
@@ -387,3 +485,19 @@ def test_an_answer_says_how_each_article_was_found():
     assert found.scores.keys() == found.ranks.keys()
     related = [p for p in response.read if p.added == "related"]
     assert all(p.ranks == {} and p.scores == {} for p in related)  # no search to credit
+
+
+def test_a_copied_table_row_is_read_out():
+    row = "Each driver gets: | Tyres: Soft | Standard: 8 | Alternative: 6 | (Art. B6.2.4)."
+    assert read_out_rows(row) == (
+        "Each driver gets: Tyres: Soft; Standard: 8; Alternative: 6 (Art. B6.2.4)."
+    )
+    assert read_out_rows("Soft tyres | Standard: 8 (Art. B6.2.4).") == (
+        "Soft tyres; Standard: 8 (Art. B6.2.4)."
+    )
+    assert read_out_rows("Two: one (Art. B6.2.4).") == "Two: one (Art. B6.2.4)."
+
+
+def test_brackets_left_empty_by_an_unknown_article_go_with_their_year():
+    said = "The price becomes 20.75 million (Art. B9.9.9, 2029 version)."
+    assert check_references(said, [BY_ID["B8.2.1"]]) == "The price becomes 20.75 million."

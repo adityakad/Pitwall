@@ -32,13 +32,19 @@ def normalise(text: str) -> str:
     return _CUT_AT_HYPHEN.sub("-", text)
 
 
+def _comparable(text: str) -> str:
+    """The PDF cuts "FIA-nominated" at its hyphen by the end of a line, and the model sometimes
+    writes "FIAnominated". Hyphens between letters don't count; those between digits do."""
+    return re.sub(r"(?<=[a-z])-(?=[a-z])", "", normalise(text))
+
+
 def quote_in_text(quote: str, text: str) -> bool:
     """True if the quote (whitespace, case and typographic quotes ignored) is in the text.
 
     Ellipses are tolerated by requiring every fragment to appear, in order.
     """
-    haystack = normalise(text)
-    fragments = [normalise(f) for f in _ELLIPSIS.split(quote.strip(" \"'")) if f.strip()]
+    haystack = _comparable(text)
+    fragments = [_comparable(f) for f in _ELLIPSIS.split(quote.strip(" \"'")) if f.strip()]
     if not fragments or sum(len(f) for f in fragments) < MIN_QUOTE_CHARS:
         return False
     pos = 0

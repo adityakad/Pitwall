@@ -86,8 +86,8 @@ class ReadPassage(BaseModel):
     added: str | None = Field(
         default=None,
         description="Set when it isn't here for its place in the results: 'named' (the question "
-        "names it), 'related' (it adds to or limits one that was found) or 'other_year' (that "
-        "article's text for another season).",
+        "names it), 'related' (it adds to or limits one that was found), 'meaning' (it says what "
+        "a term in one of them means) or 'other_year' (that article's text for another season).",
     )
 
 

@@ -137,7 +137,7 @@ Tests on the real PDFs check the counts, the renumbered rules and the numbers sh
 The first version read only the Sporting and Technical Regulations, and refused "What is the cost cap?". Reading the other four took it from 14,764 lines to 25,538, on the same free host. Both were measured before the change was kept:
 
 - **Search.** On the 131 older questions that the rules answer, hit@5 went from 98.5% to 96.9%: two questions lost their article to rules from the new sections. On the 30 about the new sections it was 86.7% at first. The people who ask say *budget cap*, *salaries* and *summer break*; the rules say *Cost Cap*, *Consideration* and *Shutdown Period*. With those in the [glossary](src/pitwall/retrieval/glossary.py), it is 96.7%. The questions were written and committed before that.
-- **Tried and left out:** weighting whole sections, a keyword index per section, and the section's name in the indexed text. None did better overall.
+- **Tried and left out:** weighting whole sections, a keyword index per section, the section's name in the indexed text, and one place per article in the results. None did better overall, or by one question at most.
 - **Memory.** With all that text the app needed 538 MB, more than the free host's 512. The rules are now loaded once, for search and for the browser, Qdrant holds only ids beside its vectors, and those are read from a file in small batches ([`vector.py`](src/pitwall/retrieval/vector.py)). It peaks at 414 MB (27 of them are the MCP server), less than the 435 MB it took with two sections.
 - **Definitions stay at home.** The general and financial rules define everyday words such as "Control" for their own use, so a term is only explained with a definition that applies to the section it appears in ([`annotations.py`](src/pitwall/annotations.py)).
 
@@ -174,7 +174,9 @@ Models run locally through [fastembed](https://github.com/qdrant/fastembed) (ONN
 
 ### Answering and refusals
 
-`POST /ask {"question": "..."}` retrieves the top 6 chunks, adds the rest of long articles, their versions for other years and up to two articles that add to or limit them, asks Gemini (temperature 0, structured JSON output) for an answer with a verbatim quote per citation, then checks it before returning.
+`POST /ask {"question": "..."}` retrieves the top 6 chunks, adds the rest of long articles, their versions for other years, up to two articles that add to or limit them, and up to two definitions that hold a date, amount or percentage the rule leaves out ([`meanings.py`](src/pitwall/answer/meanings.py)). It asks Gemini (temperature 0, structured JSON output) for an answer with a verbatim quote per citation, then checks it before returning.
+
+**Abbreviations are named in code.** The rules are full of them, and the model spelled one out from its initials: a TTCS became a "Timed Track Competition Session". It is a Total Time Classified Session. No quote could show the mistake, and the judge missed it. So the model is told the rulebook's own names, and a wrong one in the answer is put right.
 
 A real response (`hybrid`, answered by the second model), abridged:
 

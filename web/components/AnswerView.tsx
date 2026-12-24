@@ -6,6 +6,7 @@ import {
   formatDay,
   formatSeconds,
   groupCitations,
+  points,
   referencedCard,
   segments,
 } from "@/lib/answerText";
@@ -50,6 +51,28 @@ export function AnswerView({
   onAskAgain?: () => void; // for an answer that was written for another wording
 }) {
   const articles = groupCitations(response.citations);
+  const { lead, rest } = points(response.answer);
+
+  /** A text whose article numbers lead to their quotes below. */
+  const linked = (text: string) =>
+    segments(text).map((seg, i) => {
+      const card = seg.kind === "article" && referencedCard(articles, seg.articleId, seg.year);
+      if (!card) return <span key={i}>{seg.text}</span>;
+      const id = citationAnchor(messageId, card.article_id, card.applies_from);
+      return (
+        <a
+          key={i}
+          href={`#${id}`}
+          className="ref"
+          onClick={(e) => {
+            e.preventDefault();
+            jumpTo(id);
+          }}
+        >
+          {seg.text}
+        </a>
+      );
+    });
 
   const meta = [
     response.prepared_on
@@ -83,27 +106,16 @@ export function AnswerView({
           {REFUSAL_LABELS[response.refusal_reason ?? ""] ?? "No answer"}
         </p>
       )}
-      <p className="answer-text">
-        {segments(response.answer).map((seg, i) => {
-          if (seg.kind === "text") return <span key={i}>{seg.text}</span>;
-          const card = referencedCard(articles, seg.articleId, seg.year);
-          if (!card) return <span key={i}>{seg.text}</span>;
-          const id = citationAnchor(messageId, card.article_id, card.applies_from);
-          return (
-            <a
-              key={i}
-              href={`#${id}`}
-              className="ref"
-              onClick={(e) => {
-                e.preventDefault();
-                jumpTo(id);
-              }}
-            >
-              {seg.text}
-            </a>
-          );
-        })}
-      </p>
+      <div className="answer-body">
+        <p className="answer-text">{linked(lead)}</p>
+        {rest.length > 0 && (
+          <ul className="answer-points">
+            {rest.map((point, i) => (
+              <li key={i}>{linked(point)}</li>
+            ))}
+          </ul>
+        )}
+      </div>
       {articles.length > 0 && (
         <ul className="citations" aria-label="Cited articles">
           {articles.map((article) => (

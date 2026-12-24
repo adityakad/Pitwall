@@ -171,7 +171,14 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - The regulations have a front page that shows [the whole rulebook](https://pitwall-web-one.vercel.app/regulations): one block for each of 2,436 rules, coloured by what becomes of it in 2027.
 - Before it answers, the model lists what limits, extends or lifts the rule, so that exceptions aren't left out.
 
-**Still to do:** the full eval of the answers, before this goes live.
+**The first full eval wasn't good enough to go live** (24 December): 139 of the 152 older questions were right, against 140 before, and 21 of the 28 new ones. Reading every miss showed why, and led to these changes:
+
+- *Exceptions had crowded out the rule.* Asked how a virtual safety car is announced, the answer left out the light panels. The instructions now want the direct answer first and the whole rule before its exceptions.
+- *Terms were repeated instead of explained.* The accounts are due "by the Full Year Reporting Deadline", and that this is 31 March stands in an appendix the model never saw. A definition with a date, an amount or a percentage in it now comes with the rule that uses it.
+- *Made-up names.* The model called a TTCS a "Timed Track Competition Session"; it is a Total Time Classified Session. Neither the quote check nor the judge noticed. The model now gets the rulebook's own names, and code corrects one that is spelled out wrongly.
+- Answers became longer, so the web app shows the direct answer first and the other points under it, one a line.
+
+**Still to do:** the full eval again with these changes, before this goes live.
 
 **Done when:** the new questions reach the same scores as the old ones, and the old ones don't drop.
 

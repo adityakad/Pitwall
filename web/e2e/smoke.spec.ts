@@ -14,7 +14,7 @@ test("the live site answers a question with a verified citation, and shares it",
   await expect(cards.first()).toBeVisible();
   await expect(page.locator(".refusal-label")).toHaveCount(0);
   await expect(cards.locator(".article-id")).toContainText(["Art. C2.3.3"]);
-  await expect(page.locator(".answer-text")).toContainText(/3[,. ]?400\s?mm|3\.4\s?m/);
+  await expect(page.locator(".answer-body")).toContainText(/3[,. ]?400\s?mm|3\.4\s?m/);
 
   // No button here means the API has no SHARE_SECRET.
   await page.getByRole("button", { name: "Share answer" }).click();
@@ -30,7 +30,7 @@ test("the live site answers a suggested question at once", async ({ page }) => {
   await page.goto("/");
   await listening(page);
   await page.getByRole("button", { name: "How long is the race in 2027?" }).click();
-  await expect(page.locator(".answer-text")).toContainText("290", { timeout: 1000 });
+  await expect(page.locator(".answer-body")).toContainText("290", { timeout: 1000 });
   await page.goto("/answer/halo");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("What tests must the secondary roll structure pass?");
 });

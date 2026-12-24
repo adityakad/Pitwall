@@ -826,6 +826,33 @@ kbd {
   overflow-wrap: anywhere;
 }
 
+/* what follows the direct answer: one point a line, each with its article */
+.answer-points {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.answer-points li {
+  position: relative;
+  padding-left: 18px;
+  font-size: 16px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.answer-points li::before {
+  content: "";
+  position: absolute;
+  top: 0.75em;
+  left: 0;
+  width: 9px;
+  height: 2px;
+  background: var(--cited);
+}
+
 .refused .answer-text {
   color: var(--muted);
 }
@@ -2341,7 +2368,7 @@ kbd {
 }
 
 /* An answer that has just arrived: the lights go out, then each quote is ticked off. */
-.fresh .answer-text,
+.fresh .answer-body,
 .fresh .citation {
   animation: arrive 0.5s 0.25s backwards ease-out;
 }

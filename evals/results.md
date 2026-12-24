@@ -1,36 +1,25 @@
 # Eval results
 
-Generated 2026-12-23 15:41 UTC from commit `5b7c8d2`.
-Dataset: `evals/questions.jsonl` (all: 152 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `gemini-3.1-flash-lite`.
+Generated 2026-12-24 08:24 UTC from commit `6423056`.
+Dataset: `evals/questions.jsonl` (all: 180 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `gemini-3.1-flash-lite`.
 Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).
 
 | Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Completeness | Refusal acc. | False changes | p50 latency | Avg tokens in / out | Est. cost / 1k questions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `hybrid` | 98.5% | 0.855 | 96.9% | 98.5% | 98.4% | 93.0% | 100.0% | 0 | 1.4 s | 3758 / 241 | $1.73 |
+| `hybrid` | 96.9% | 0.826 | 95.0% | 98.8% | 97.5% | 91.2% | 100.0% | 0 | 1.9 s | 3560 / 319 | $1.87 |
 
-**What this measured.** Every question was asked with both seasons' rulebooks. 150 of the 152 answers are the ones from the run before (`04a1cb5`), because nothing sent to the model had changed; `n003` and the new `n017` were asked now. What is new is the check for what an answer leaves out. In the run before, three answers were first wrongly refused or incomplete (`n008`, `e028`, `e035`) and asked again after the fixes.
+**What this measured.** A version that never went live. It was the first to read all six sections and to look for exceptions before it answers. Of the 152 older questions 139 were right, against 140 on the live version; of the 28 new ones 21. The exceptions came at a price: a few answers gave them and cut the rule itself short. After the run, code was changed so that a quote of "FIA-nominated" is found without its hyphen, a removed rule is no longer said to have a 2027 version, and a copied table row is read out; `t082`, `n016` and `s037` were asked again for that. The other 177 answers are from one pass.
 
-131 in-scope and 21 out-of-scope questions per setup.
+161 in-scope and 19 out-of-scope questions per setup.
 
 ## By kind of question
 
 | Setup | Questions | In + out of scope | Hit@5 | Citation acc. | Answer rate | Faithfulness | Completeness | Refusal acc. |
 |---|---|---|---|---|---|---|---|---|
-| `hybrid` | rulebook's words | 85 + 15 | 98.8% | 98.8% | 100.0% | 97.6% | 92.9% | 100.0% |
-| `hybrid` | everyday words | 31 + 4 | 96.8% | 93.5% | 96.8% | 100.0% | 93.3% | 100.0% |
-| `hybrid` | about 2027 | 15 + 2 | 100.0% | 93.3% | 93.3% | 100.0% | 92.9% | 100.0% |
-
-## Search alone, same version
-
-Hit@5 by kind of question; no LLM calls.
-
-| Setup | Rulebook's words | Everyday words | About 2027 | All 131 | MRR@5 |
-|---|---|---|---|---|---|
-| `bm25` | 80 / 85 | 24 / 31 | 14 / 15 | 90.1% | 0.740 |
-| `vector` | 81 / 85 | 26 / 31 | 13 / 15 | 91.6% | 0.796 |
-| `hybrid`, without the glossary | 83 / 85 | 21 / 31 | 14 / 15 | 90.1% | 0.797 |
-| `hybrid` (deployed) | **84 / 85** | **30 / 31** | **15 / 15** | **98.5%** | **0.855** |
-| `hybrid_rerank` | 83 / 85 | 28 / 31 | **15 / 15** | 96.2% | 0.853 |
+| `hybrid` | rulebook's words | 85 + 12 | 96.5% | 96.5% | 98.8% | 98.8% | 92.9% | 100.0% |
+| `hybrid` | everyday words | 31 + 4 | 96.8% | 90.3% | 96.8% | 96.7% | 93.3% | 100.0% |
+| `hybrid` | about 2027 | 16 + 1 | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
+| `hybrid` | general, financial and operational | 29 + 2 | 96.6% | 93.1% | 100.0% | 93.1% | 79.3% | 100.0% |
 
 **Definitions** (in-scope = questions the regulations answer; out-of-scope = the ones they don't)
 
@@ -53,31 +42,45 @@ Hit@5 by kind of question; no LLM calls.
 
 **Retrieval misses (no expected article in top 5)**
 
+- `s012` Can a team appeal a grid penalty given for exceeding the power unit allocation? expected B1.9.7; got B8.2.8, E4.1.1, E9.1.1, E9.1.1, E9.3.1
+- `s030` How are teams told that a Virtual Safety Car has been deployed in a race? expected B5.12.1; got B5.13.2, B5.12, Appendix A1, B5.13.1, B7.2.4
 - `s052` How many demonstration events can a team run with a current car? expected B11.7.1; got B11.7.2, B11.2.7, B11.2.7, B11.2.7, B11.6.1
 - `e010` How much space is there between cars lined up on the grid? expected B5.1.2; got B2.3.4, B2.5.4, B2.5.4, B2.3.4, B5.10.2
+- `r026` Can a team's F1 staff share an office with its other businesses in 2027? expected F6.1.1@2027, F6.2.1@2027, F6.2.10@2027; got A5.7.3, A5.7.3, C17.1.4, A5.7.3, F6.2.7
 
 **Citation misses**
 
-- `s052` How many demonstration events can a team run with a current car? expected B11.7.1; got B11.6.1, B11.7.2
+- `s012` Can a team appeal a grid penalty given for exceeding the power unit allocation? expected B1.9.7; got refused
+- `s032` What happens around the track when the Safety Car is deployed? expected B5.13.1; got B5.13.2, B5.13.4, B5.13.6
+- `s052` How many demonstration events can a team run with a current car? expected B11.7.1; got B11.7.2, B11.6.1
 - `e013` How many sets of intermediates does each driver get on a sprint weekend? expected B6.2.4; got B6.3.4, B6.3.9
+- `e016` How much battery energy can be recovered per lap? expected C5.2.10; got C5.2.18
 - `e022` How much fuel has to be left in the tank for testing? expected C6.5.2; got refused
-- `n016` Can PU-ANC components be swapped between sealed elements without a penalty in 2027? expected B8.2.4; got refused
+- `r018` Which costs can a power unit manufacturer leave out of its cost cap for staff bonuses? expected E3.1.1; got Appendix E1
+- `r026` Can a team's F1 staff share an office with its other businesses in 2027? expected F6.1.1@2027, F6.2.1@2027, F6.2.10@2027; got F6.2.7
 
 **Judged not fully supported**
 
-- `s052` How many demonstration events can a team run with a current car? expected B11.7.1; got B11.6.1, B11.7.2 (unsupported: Article B11.6.1 refers to 'PE' (Promotional Events), not 'DE' (Demonstration Events). The provided passages do not state the number of demonstration events permitted.)
-- `t058` What manufacturing tolerance is accepted when checking bodywork against the CAD model? expected C3.3.2; got C3.3.2 (partially_supported: The answer contains a typo, stating the tolerance is 'q 3hm' instead of '±3mm' as specified in the passage.)
+- `s034` Can drivers overtake after a red flag suspends the race? expected B5.14.2; got B5.14.2, B5.15.3 (partially_supported: While the cited articles are accurate, the answer fails to clarify that the overtaking permissions in B5.15.3 apply specifically to the 'resumption procedure' (as stated in the title of B5.15.3) rather than the period immediately following the red flag suspension signal.)
+- `e028` Do the red flag rules on overtaking change in 2027? expected B5.14.2; got B5.14.2 (partially_supported: The passage only specifies that the rule regarding the addition of suspension time to the maximum time period is removed in 2027; it does not state that the rules regarding overtaking change.)
+- `r018` Which costs can a power unit manufacturer leave out of its cost cap for staff bonuses? expected E3.1.1; got Appendix E1 (unsupported: The provided passage defines what 'Employee Bonus Costs' means but does not state that these costs are excluded from the cost cap.)
+- `r025` How many test benches can a power unit manufacturer use? expected F5.1.9; got F5.1.9, F5.1.5, F5.1.7 (partially_supported: The claim that a manufacturer may have one additional ES Test Bench is redundant and misleading because the ES Test Bench is already included in the maximum limits defined in Article F5.1.9, which the answer correctly lists earlier.)
 
 **Left something out**
 
-- `s007` What penalty does a driver get for entering the pit lane during a race while it is closed? Not stated: no penalty if the driver came in for essential and entirely evident repairs
 - `s019` How soon after qualifying must the cars be covered and ready for FIA seals? Not stated: one car per team may get up to two hours more, for marketing
+- `s027` How is the start of the race signalled? Not stated: the start is given when they go out
+- `s030` How are teams told that a Virtual Safety Car has been deployed in a race? Not stated: the light panels show VSC
+- `s032` What happens around the track when the Safety Car is deployed? Not stated: the message SAFETY CAR DEPLOYED; the light panels show SC; waved yellow flags and SC boards at the marshal posts; the Safety Car joins the track with its orange lights on
 - `s037` How many sets of soft tyres does each driver get at a standard weekend? Not stated: seven at a standard weekend with ICTT
-- `s045` How many operational personnel can a team have at the circuit? Not stated: no limit from 45 minutes before the formation lap until 15 minutes after the race start
-- `t058` What manufacturing tolerance is accepted when checking bodywork against the CAD model? Not stated: ±3 mm
-- `t060` What is the smallest radius of curvature allowed on the front wing outboard footplate? Not stated: 50 mm for concave radii that are visible from below or outboard of Y=825
-- `e013` How many sets of intermediates does each driver get on a sprint weekend? Not stated: a sixth only if intermediates were used in FP1, Sprint Qualifying or the Sprint
+- `s056` Is the race distance changing in future seasons? Not stated: from 2028 it is 305 km again
+- `e016` How much battery energy can be recovered per lap? Not stated: 8.5 MJ; up to 0.5 MJ more under conditions; the limit may be lower at some Competitions
 - `e028` Do the red flag rules on overtaking change in 2027? Not stated: overtaking stays forbidden: that doesn't change
-- `n011` Can parts listed as EXC in Appendix C4 be changed without a penalty in 2027? Not stated: under FIA supervision if a seal has to be broken; only by parts that are homologated
+- `r010` How much can an engine manufacturer charge a customer team for its power units? Not stated: additional goods or services are charged on top
+- `r014` Can a team lose championship points for breaking the cost cap? Not stated: a Material Overspend Breach, 2% or more over, brings a deduction of Constructors' Championship points
+- `r015` When must teams hand in their cost cap accounts for the full year? Not stated: 31 March
+- `r018` Which costs can a power unit manufacturer leave out of its cost cap for staff bonuses? Not stated: the lower of two amounts; 20% of the Total Fixed Employee Remuneration; 9 million US dollars
+- `r024` How many hours may a manufacturer run its engine on the test bench in 2027? Not stated: extra hours can be granted under ADUO
+- `r026` Can a team's F1 staff share an office with its other businesses in 2027? Not stated: no, the Restricted F1 Workforce and the Restricted Non-F1 Workforce may not share working space
 
 </details>

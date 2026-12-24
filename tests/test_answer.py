@@ -126,6 +126,8 @@ def test_compound_word_cut_by_a_line_break_still_matches():
     text = "Two samples must be submitted to the FIA-\nnominated laboratory for analysis."
     assert quote_in_text("submitted to the FIA-nominated laboratory", text)
     assert quote_in_text("submitted to the FIA-\nnominated laboratory", text)
+    assert quote_in_text("submitted to the FIAnominated laboratory", text)
+    assert not quote_in_text("Articles 56 and 7 apply here", "Articles 5-6 and 7 apply here")
 
 
 # --- answer flow ------------------------------------------------------------------

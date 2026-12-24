@@ -124,6 +124,7 @@ function Search({ response, onHover }: { response: AskResponse; onHover: (entryI
 
 const ADDED: Record<string, string> = {
   related: "adds to one above",
+  meaning: "what a term above means",
   other_year: "same rule, other season",
   named: "named in the question",
 };

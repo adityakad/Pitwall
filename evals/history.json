@@ -25,7 +25,8 @@
    "false_changes": null
   },
   "everyday": null,
-  "next_season": null
+  "next_season": null,
+  "other_sections": null
  },
  {
   "date": "2026-12-22",
@@ -50,7 +51,8 @@
    ],
    "false_changes": null
   },
-  "next_season": null
+  "next_season": null,
+  "other_sections": null
  },
  {
   "date": "2026-12-22",
@@ -97,7 +99,8 @@
    ],
    "false_changes": 0
   },
-  "next_season": null
+  "next_season": null,
+  "other_sections": null
  },
  {
   "date": "2026-12-23",
@@ -163,7 +166,8 @@
     2
    ],
    "false_changes": 0
-  }
+  },
+  "other_sections": null
  },
  {
   "date": "2026-12-23",
@@ -232,6 +236,105 @@
    "complete": [
     13,
     14
+   ],
+   "refused": [
+    2,
+    2
+   ],
+   "false_changes": 0
+  },
+  "other_sections": null
+ },
+ {
+  "date": "2026-12-24",
+  "commit": "6423056",
+  "name": "All six sections",
+  "changed": "28 new questions. Reads the general, financial and operational rules too, and looks for exceptions. Never went live: it lost the main rule in a few answers.",
+  "rulebook": {
+   "found": [
+    82,
+    85
+   ],
+   "cited": [
+    82,
+    85
+   ],
+   "faithful": [
+    83,
+    84
+   ],
+   "complete": [
+    78,
+    84
+   ],
+   "refused": [
+    12,
+    12
+   ],
+   "false_changes": 0
+  },
+  "everyday": {
+   "found": [
+    30,
+    31
+   ],
+   "cited": [
+    28,
+    31
+   ],
+   "faithful": [
+    29,
+    30
+   ],
+   "complete": [
+    28,
+    30
+   ],
+   "refused": [
+    4,
+    4
+   ],
+   "false_changes": 0
+  },
+  "next_season": {
+   "found": [
+    16,
+    16
+   ],
+   "cited": [
+    16,
+    16
+   ],
+   "faithful": [
+    16,
+    16
+   ],
+   "complete": [
+    16,
+    16
+   ],
+   "refused": [
+    1,
+    1
+   ],
+   "false_changes": 0
+  },
+  "other_sections": {
+   "found": [
+    28,
+    29
+   ],
+   "cited": [
+    27,
+    29
+   ],
+   "faithful": [
+    27,
+    29
+   ],
+   "complete": [
+    23,
+    29
    ],
    "refused": [
     2,

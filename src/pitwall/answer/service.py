@@ -9,8 +9,10 @@ from pitwall.answer.context import (
     Context,
     check_references,
     drop_unbacked_changes,
+    name_abbreviations,
     name_articles,
     name_versions,
+    read_out_rows,
 )
 from pitwall.answer.generator import Generation, Generator
 from pitwall.answer.models import AskResponse, Citation, ReadPassage, Turn, Usage
@@ -214,6 +216,7 @@ class Answerer:
             text, dropped = drop_unbacked_changes(
                 llm.answer, [by_id[c.chunk_id] for c in citations]
             )
+            text = name_abbreviations(read_out_rows(text), hits)
             text = check_references(text, list(by_id.values()))
             cited = [by_id[c.chunk_id] for c in citations]
             text = name_versions(name_articles(text, cited), cited)

@@ -11,7 +11,7 @@ export type Segment =
 // The model sometimes adds the clause: "Art. B1.6.2.b.i" and "Art. B8.2.2 f." link to the whole
 // article. A year names which version is meant: "2027 version", "from 2027", "in 2027".
 const REFERENCE =
-  /\bArt(?:icle)?s?\.?\s+((?:Appendix\s+)?[A-F]\d+(?:\.\d+)*)(?:\.?[a-z]\b\.?|\.[a-z]{1,4}\b|\s[a-z]\b\.?(?=[,;)]))*(?:,\s*(?:from\s+|in\s+)?(\d{4})(?:\s+version)?)?/g;
+  /\bArt(?:icle)?s?\.?\s+((?:Appendix\s+)?[A-F]\d+(?:\.\d+)*)(?:\.?[a-z]\b\.?|\.[a-z]{1,4}\b|\s[a-z]\b\.?(?:\s?[ivx]{1,4}\b\.?)?(?=[,;)]))*(?:,\s*(?:from\s+|in\s+)?(\d{4})(?:\s+version)?)?/g;
 
 export function segments(answer: string): Segment[] {
   const out: Segment[] = [];
@@ -29,6 +29,29 @@ export function segments(answer: string): Segment[] {
   }
   if (last < answer.length) out.push({ kind: "text", text: answer.slice(last) });
   return out;
+}
+
+// a full stop after one of these doesn't end a sentence
+const SHORTENED = /(?:^|[\s(])(?:Arts?|No|Nos|approx|incl|max|min|vs)\.$/;
+
+/** "Forty minutes (Art. B5.2.2). From 2027 ..." -> its sentences. */
+export function sentences(answer: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  for (const match of answer.matchAll(/[.!?][”")]*\s+(?=[“"(]?[A-Z0-9])/g)) {
+    const end = match.index + match[0].trimEnd().length;
+    if (SHORTENED.test(answer.slice(start, end))) continue;
+    out.push(answer.slice(start, end));
+    start = match.index + match[0].length;
+  }
+  if (start < answer.length) out.push(answer.slice(start).trimEnd());
+  return out;
+}
+
+/** The direct answer, and the points that follow it when there are enough to list. */
+export function points(answer: string): { lead: string; rest: string[] } {
+  const [lead, ...rest] = sentences(answer);
+  return rest.length < 2 ? { lead: answer, rest: [] } : { lead, rest };
 }
 
 /** DOM id of a citation card, shared by the reference link and the card. */

@@ -5,8 +5,10 @@ import {
   formatCost,
   groupCitations,
   pagesLabel,
+  points,
   referencedCard,
   segments,
+  sentences,
 } from "./answerText";
 
 describe("segments", () => {
@@ -47,6 +49,8 @@ it("reads which version a reference means, however it is written", () => {
   expect(read("290km (Art. B2.5.2, 2027 version).")).toEqual([["Art. B2.5.2, 2027 version", "B2.5.2", 2027]]);
   expect(read("290km (Art. B2.5.2, in 2027).")).toEqual([["Art. B2.5.2, in 2027", "B2.5.2", 2027]]);
   expect(read("Two (Art. B8.2.2 f.).")).toEqual([["Art. B8.2.2 f.", "B8.2.2", null]]);
+  expect(read("One second (Art. B5.7.2 b.i).")).toEqual([["Art. B5.7.2 b.i", "B5.7.2", null]]);
+  expect(read("Later (Art. B5.7.2 b. ii.).")).toEqual([["Art. B5.7.2 b. ii.", "B5.7.2", null]]);
   expect(read("Two (Art. B8.2.2f, 2027 version).")).toEqual([["Art. B8.2.2f, 2027 version", "B8.2.2", 2027]]);
   // words after a reference are not clauses
   expect(read("Art. B1.7.1 allows a change.")).toEqual([["Art. B1.7.1", "B1.7.1", null]]);
@@ -82,4 +86,28 @@ it("formats costs", () => {
   expect(formatCost(0.001115)).toBe("$0.0011");
   expect(formatCost(0.25)).toBe("$0.250");
   expect(formatCost(null)).toBeNull();
+});
+
+describe("points", () => {
+  it("splits an answer into sentences, not at the stops inside a reference", () => {
+    expect(
+      sentences(
+        'Five lights signal it (Art. B5.7.2 a.). See Art. B5.7.2 b. and Article C3.1. "SC" is shown! 24 hours later it ends.',
+      ),
+    ).toEqual([
+      "Five lights signal it (Art. B5.7.2 a.).",
+      "See Art. B5.7.2 b. and Article C3.1.",
+      '"SC" is shown!',
+      "24 hours later it ends.",
+    ]);
+    expect(sentences("Car No. 5 (Art. C4.1).")).toEqual(["Car No. 5 (Art. C4.1)."]);
+  });
+
+  it("lists what follows the direct answer when there is enough of it", () => {
+    expect(points("724kg. Plus tyres.")).toEqual({ lead: "724kg. Plus tyres.", rest: [] });
+    expect(points("724kg. Plus tyres. More in heat.")).toEqual({
+      lead: "724kg.",
+      rest: ["Plus tyres.", "More in heat."],
+    });
+  });
 });
