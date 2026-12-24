@@ -3,6 +3,7 @@
 Every variable is documented in .env.example. No secret has a default value.
 """
 
+import re
 from functools import lru_cache
 from pathlib import Path
 
@@ -85,6 +86,16 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [o.strip().rstrip("/") for o in self.cors_origins.split(",") if o.strip()]
+
+    def trusts_origin(self, origin: str) -> bool:
+        """Whether a website's visitors may call the API from their browser."""
+        pattern = self.cors_origin_regex
+        return origin in self.cors_origin_list or bool(pattern and re.fullmatch(pattern, origin))
+
+    @property
+    def connect_page(self) -> str | None:
+        """The web app's page on using PitWall from another assistant."""
+        return f"{self.web_app_url.rstrip('/')}/connect" if self.web_app_url else None
 
     @property
     def raw_dir(self) -> Path:

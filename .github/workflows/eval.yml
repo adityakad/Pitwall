@@ -16,6 +16,7 @@ on:
       - "!src/pitwall/evals/publish.py"
       - "!src/pitwall/ingest/updates.py"
       - "!src/pitwall/limits.py"
+      - "!src/pitwall/mcp_server.py"
       - "!src/pitwall/prepared.py"
       - "!src/pitwall/share.py"
       - "!src/pitwall/tracing.py"

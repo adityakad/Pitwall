@@ -399,6 +399,14 @@ def test_an_article_number_means_the_rule_that_has_it_that_season(two_seasons):
     assert two_seasons._article("B8.2.3", 2027) is None
 
 
+def test_rules_by_number_for_a_season(two_seasons):
+    assert two_seasons.rules("B8.2.2", 2026) == ["sporting:B8.2.2"]
+    assert two_seasons.rules("b8.2.2", 2027) == ["sporting:B8.2.2@2027"]
+    assert two_seasons.rules("B8.2.3", 2027) == []
+    assert two_seasons.rules("B8", 2028) == ["sporting:B8.2.1", "sporting:B8.2.2@2027"]
+    assert two_seasons.rules("B8.2.20", 2026) == []
+
+
 def test_changes_list_removed_and_renumbered_rules(two_seasons):
     found = {c.entry.id: c for c in two_seasons.changes()}
     gone = found["sporting:B8.2.2"]

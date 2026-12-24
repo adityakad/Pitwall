@@ -4,6 +4,7 @@
 - `POST /ask` (one JSON answer) and `POST /ask/stream` (progress events, then the answer)
 - `GET /shared/{token}`: the answer carried by a share link
 - `GET /regulations...`: documents, contents, entries, changes and search for the browser
+- `POST /mcp`: the rules for other AI assistants (see pitwall.mcp_server)
 """
 
 import asyncio
@@ -40,6 +41,8 @@ from pitwall.library import (
     entry_id,
 )
 from pitwall.limits import AnswerCache, RateLimiter
+from pitwall.mcp_server import MCP_HEADERS, Rulebook, make_server
+from pitwall.mcp_server import route as mcp_route
 from pitwall.memory import release_unused_memory
 from pitwall.prepared import servable
 from pitwall.share import MAX_TOKEN_CHARS, SharedAnswer, make_token, read_token
@@ -174,6 +177,18 @@ def get_library() -> Library:
         raise HTTPException(status_code=503, detail=f"Regulations not loaded: {exc}") from exc
 
 
+@lru_cache
+def _rulebook() -> Rulebook:
+    """What other assistants get: the same rules and the same search as here."""
+    retriever = _answerer().retriever
+    return Rulebook(
+        _library(), lambda query, k: retriever.search(query, k=k), get_settings().web_app_url
+    )
+
+
+assistants = make_server(lambda: _rulebook())
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     logging.basicConfig(
@@ -194,7 +209,8 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         )
     except (NotConfiguredError, FileNotFoundError) as exc:
         logger.error("not ready: %s", exc)
-    yield
+    async with assistants.session_manager.run():
+        yield
     get_tracer().shutdown()  # flush buffered spans before the process exits
 
 
@@ -218,12 +234,15 @@ def add_cors(target: FastAPI, settings: Settings) -> None:
             allow_origins=settings.cors_origin_list,
             allow_origin_regex=settings.cors_origin_regex,
             allow_methods=["GET", "POST"],
-            allow_headers=["Content-Type"],
+            allow_headers=["Content-Type", *MCP_HEADERS],
             max_age=600,
         )
 
 
 add_cors(app, get_settings())
+app.router.routes.append(
+    mcp_route(assistants, get_settings().trusts_origin, get_settings().connect_page)
+)
 
 
 @app.get("/", include_in_schema=False)

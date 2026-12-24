@@ -505,8 +505,27 @@ class Library:
         eid = self._numbers.get(max(published, default=None), {}).get(article)
         if eid is None:
             return None
-        in_force = [s for s in self.seasons(eid) if s.year <= year]
-        return in_force[-1].entry_id if in_force else eid
+        return self.in_force(eid, year)
+
+    def rules(self, number: str, year: int) -> list[str]:
+        """The rule with this number in `year`'s rulebook, as it reads that year. For a heading
+        ("B5", "C3.10"), every rule under it, in reading order. A number can be another rule's in
+        another season, and a rule can have gone by then: its last entry says so."""
+        wanted = number.upper()
+        entries = [(self._entries[eid][0].article_id.upper(), eid) for eid in self.rulebook(year)]
+        whole = [eid for name, eid in entries if name == wanted and not _is_definition(eid)]
+        found = whole or [e for name, e in entries if name.startswith(f"{wanted}.")]
+        return [self.in_force(eid, year) for eid in found]
+
+    def rulebook(self, year: int) -> list[str]:
+        """Every entry of the newest rulebooks published for `year` or before it."""
+        published = max((s for _, s in self._editions if s <= year), default=None)
+        return [e for seasons in self._order.values() for e in seasons.get(published, ())]
+
+    def in_force(self, eid: str, year: int) -> str:
+        """The entry with a rule's text in `year`."""
+        until = [s for s in self.seasons(eid) if s.year <= year]
+        return until[-1].entry_id if until else eid
 
     def find_article(self, query: str) -> list[EntrySummary]:
         """Article id lookup ("B1.7.1", "Art. c3.10"), current rules first, in reading order.
