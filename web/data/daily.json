@@ -1,0 +1,845 @@
+{
+  "since": "2026-12-18",
+  "questions": [
+    {
+      "id": "reverse-pit-lane",
+      "question": "A driver stops a metre past the pit box. May they reverse back into it?",
+      "choices": [
+        "Yes, if a mechanic waves them back",
+        "Only in the last ten laps",
+        "No, not under the car's own power"
+      ],
+      "right": 2,
+      "word": "NO",
+      "entry": "sporting:B1.6.3",
+      "quote": "At no time may an F1 Car be reversed in the Pit Lane under its own power.",
+      "why": "The mechanics have to push it back by hand. That costs far more time than the metre did."
+    },
+    {
+      "id": "steering-wheel",
+      "question": "A driver parks a broken car and walks away. What must they leave in it?",
+      "choices": [
+        "Their gloves",
+        "The steering wheel",
+        "The headrest, on the seat"
+      ],
+      "right": 1,
+      "word": "THE WHEEL",
+      "entry": "sporting:B1.8.8",
+      "quote": "A driver who abandons an F1 Car must leave it in neutral or with the clutch disengaged, with the ERS shut down and with the steering wheel in place.",
+      "why": "They have to take it off to get out, and put it back before they go."
+    },
+    {
+      "id": "race-2027",
+      "question": "How far must a race go in 2027, at least?",
+      "choices": [
+        "More than 260 km",
+        "More than 290 km",
+        "More than 305 km"
+      ],
+      "right": 1,
+      "word": "290 KM",
+      "entry": "sporting:B2.5.2@2027",
+      "quote": "shall be equal to the least number of complete laps which exceed a distance of 290km",
+      "why": "It was 305 km in 2026, and the approved 2028 rules go back to that. Monaco stays shorter, at 260 km."
+    },
+    {
+      "id": "climb-out",
+      "question": "How quickly must a driver be able to get out of the car?",
+      "choices": [
+        "Within 7 seconds",
+        "Within 15 seconds",
+        "Within 30 seconds"
+      ],
+      "right": 0,
+      "word": "7 SEC",
+      "entry": "technical:C12.5.1",
+      "quote": "the driver must be able to remove the steering wheel and get out of the car within 7 seconds and then replace the steering wheel in a total of 12 seconds.",
+      "why": "That starts strapped in, with the steering wheel on."
+    },
+    {
+      "id": "number-17",
+      "question": "Which of these numbers may no driver race with?",
+      "choices": [
+        "7",
+        "13",
+        "17"
+      ],
+      "right": 2,
+      "word": "17",
+      "entry": "general:A2.4.5",
+      "quote": "Competition Numbers shall be 1 to 99 (inclusive), with the exception of 17.",
+      "why": "It is the only number between 1 and 99 that the rules leave out."
+    },
+    {
+      "id": "done-up",
+      "question": "How must the top three wear their race suits on the podium?",
+      "choices": [
+        "Zipped up to the neck",
+        "Open to the waist",
+        "However they like"
+      ],
+      "right": 0,
+      "word": "DONE UP",
+      "entry": "sporting:B10.2.2",
+      "quote": "must remain attired only in their Driving Suits, ‘done up’ to the neck, not opened to the waist.",
+      "why": "It holds for the ceremony and for the interviews after it."
+    },
+    {
+      "id": "single-tyre",
+      "question": "A dry race, and a driver finishes it on one kind of tyre. What happens?",
+      "choices": [
+        "Ten seconds are added",
+        "They lose half their points",
+        "They are disqualified"
+      ],
+      "right": 2,
+      "word": "OUT",
+      "entry": "sporting:B6.3.6",
+      "quote": "failure to comply with these requirements will result in the disqualification of the relevant driver from the Race results.",
+      "why": "In a dry race everyone has to use two kinds. If the race is stopped and can't go on, it costs 30 seconds instead."
+    },
+    {
+      "id": "dog",
+      "question": "Can you take your dog into the paddock?",
+      "choices": [
+        "Yes, on a lead",
+        "No, animals are forbidden",
+        "Yes, with a team pass"
+      ],
+      "right": 1,
+      "word": "NO",
+      "entry": "sporting:B1.5.7",
+      "quote": "Animals, except those which may have been expressly authorised by the FIA for use by security services, are forbidden on the track, in the Pit Lane, in the paddock or in any spectator area.",
+      "why": "The stands are out too. Only the security services may bring animals, and only with the FIA's leave."
+    },
+    {
+      "id": "drivers-per-team",
+      "question": "How many different drivers may one team use in the races of a season?",
+      "choices": [
+        "Two",
+        "Three",
+        "Four"
+      ],
+      "right": 2,
+      "word": "4",
+      "entry": "sporting:B1.7.1",
+      "quote": "each Competitor will be permitted to use a maximum of four (4) drivers in Races, and any new driver may score points in the Championship.",
+      "why": "A driver who comes in halfway can score from the first race."
+    },
+    {
+      "id": "sprint-win",
+      "question": "How many points is winning a sprint worth?",
+      "choices": [
+        "8",
+        "10",
+        "12"
+      ],
+      "right": 0,
+      "word": "8",
+      "entry": "general:A2.2.2",
+      "quote": "| 1st | 8 | | 2nd | 7 | | 3rd | 6 | | 4th | 5 | | 5th | 4 | | 6th | 3 | | 7th | 2 | | 8th | 1 |",
+      "why": "The first eight score, one point less for each place, if at least half of the sprint was driven."
+    },
+    {
+      "id": "out-and-in",
+      "question": "A driver stops on the track in qualifying, climbs out, then gets back in. May they go on?",
+      "choices": [
+        "Yes, if the car still runs",
+        "Yes, after a safety check",
+        "No, they are out of the session"
+      ],
+      "right": 2,
+      "word": "NO",
+      "entry": "sporting:B1.8.9",
+      "quote": "any F1 Car abandoned on the circuit by its driver, even temporarily, shall be considered as withdrawn from the session.",
+      "why": "The words that count are \"even temporarily\"."
+    },
+    {
+      "id": "yellow-camera",
+      "question": "Two cars of a team look alike. One has the camera above the driver in a bright colour. Which?",
+      "choices": [
+        "Bright yellow",
+        "Bright orange",
+        "Bright pink"
+      ],
+      "right": 0,
+      "word": "YELLOW",
+      "entry": "general:A2.3.4",
+      "quote": "the on-board camera of the other car must be predominantly fluorescent yellow.",
+      "why": "The other car keeps the camera as it is delivered, so you can tell the two apart on track."
+    },
+    {
+      "id": "race-hours",
+      "question": "It rains and the race drags on. After how many hours does it have to wind up?",
+      "choices": [
+        "Two",
+        "Three",
+        "Four"
+      ],
+      "right": 0,
+      "word": "2 HOURS",
+      "entry": "sporting:B2.5.3",
+      "quote": "Should two hours elapse from the start signal before the scheduled Race distance is completed, the leader will be shown the end-of-session signal when they cross the Control Line at the end of the lap following the lap during which the two (2) hour period ended",
+      "why": "The leader finishes that lap, drives one more, and gets the chequered flag. The rule goes on to say how stops count."
+    },
+    {
+      "id": "pit-speed",
+      "question": "How fast may you drive in the pit lane?",
+      "choices": [
+        "80 km/h",
+        "100 km/h",
+        "120 km/h"
+      ],
+      "right": 0,
+      "word": "80 KM/H",
+      "entry": "sporting:B1.6.3",
+      "quote": "A speed limit of 80km/h will be imposed in the Pit Lane during the whole Competition.",
+      "why": "In practice, every km/h too many costs the team 100 euros, up to 1,000. In the race it costs the driver time."
+    },
+    {
+      "id": "white-line",
+      "question": "One wheel is on the white line, the other three are over the kerb. Is the car off the track?",
+      "choices": [
+        "Yes, three wheels are enough",
+        "No, the white line is still track",
+        "Yes, unless it's braking"
+      ],
+      "right": 1,
+      "word": "NO",
+      "entry": "sporting:B1.8.6",
+      "quote": "Drivers will be judged to have left the track if no part of the F1 Car remains in contact with it and, for the avoidance of doubt, any white lines defining the track edges are considered to be part of the track but the kerbs are not.",
+      "why": "The line belongs to the track and the kerb doesn't. One wheel on the line is enough."
+    },
+    {
+      "id": "trophy-weight",
+      "question": "How heavy may a trophy on the podium be, at most?",
+      "choices": [
+        "5 kg",
+        "10 kg",
+        "20 kg"
+      ],
+      "right": 0,
+      "word": "5 KG",
+      "entry": "sporting:Appendix B4",
+      "quote": "The maximum weight per trophy must not exceed 5kg.",
+      "why": "The winner's has to be 50 to 65 cm high."
+    },
+    {
+      "id": "electric-2027",
+      "question": "How much electric power may the cars use to drive in 2027?",
+      "choices": [
+        "350 kW",
+        "375 kW",
+        "400 kW"
+      ],
+      "right": 1,
+      "word": "375 KW",
+      "entry": "technical:C5.2.7@2027",
+      "quote": "The absolute electrical DC power of the ERS-K may not exceed 375kW.",
+      "why": "It was 350 kW in 2026, and 400 kW is approved for 2028."
+    },
+    {
+      "id": "fewest-races",
+      "question": "How few races are still enough for a World Championship?",
+      "choices": [
+        "Eight",
+        "Twelve",
+        "Sixteen"
+      ],
+      "right": 0,
+      "word": "8",
+      "entry": "general:A2.1.2",
+      "quote": "The maximum number of Competitions in the Championship is 24 and the minimum number is eight.",
+      "why": "At the other end, 24 is the most a season may have."
+    },
+    {
+      "id": "vsc-ending",
+      "question": "The message says \"VSC ENDING\". When may the drivers race again?",
+      "choices": [
+        "At once",
+        "10 to 15 seconds later",
+        "After one more lap"
+      ],
+      "right": 1,
+      "word": "10–15 S",
+      "entry": "sporting:B5.12.4",
+      "quote": "the message “VSC ENDING” will be sent to all Competitors and, at any time between 10 and 15 seconds later, “VSC” on the FIA light panels will change to green and drivers may continue the session or continue racing immediately.",
+      "why": "Nobody knows the exact moment, so nobody can time it."
+    },
+    {
+      "id": "dry-ice",
+      "question": "A hot race. May a team cool its driver with dry ice?",
+      "choices": [
+        "Yes",
+        "Only above 31 °C",
+        "No"
+      ],
+      "right": 2,
+      "word": "NO",
+      "entry": "technical:C14.6.3",
+      "quote": "Solid CO2 (dry ice) must not be used in the driver cooling system.",
+      "why": "The car may have a cooling system for the driver, but not this kind."
+    },
+    {
+      "id": "level-on-points",
+      "question": "Two drivers end the season level on points. What decides the title?",
+      "choices": [
+        "The last race",
+        "Who won more races",
+        "Who beat the other more often"
+      ],
+      "right": 1,
+      "word": "WINS",
+      "entry": "general:A2.1.4",
+      "quote": "The holder of the greatest number of first places in a race.",
+      "why": "If that is level too, second places count, then third places, and so on."
+    },
+    {
+      "id": "driver-mass",
+      "question": "A light driver gets ballast. What must the two weigh together, at least?",
+      "choices": [
+        "62 kg",
+        "72 kg",
+        "82 kg"
+      ],
+      "right": 2,
+      "word": "82 KG",
+      "entry": "technical:C4.5.2",
+      "quote": "The reference Mass of the Driver plus the mass of any Driver Ballast must not be less than 82kg at any time during the Competition.",
+      "why": "So a light driver has no advantage from it."
+    },
+    {
+      "id": "third-light",
+      "question": "Five red lights come on one by one. From which one on must every car stand still?",
+      "choices": [
+        "The first",
+        "The third",
+        "The fifth"
+      ],
+      "right": 1,
+      "word": "THIRD",
+      "entry": "sporting:B5.11.1",
+      "quote": "Stationary in their allocated grid position for the period after the third red light is illuminated and before the start signal is given by extinguishing all red lights",
+      "why": "Whoever still rolls after that has made a false start."
+    },
+    {
+      "id": "salaries",
+      "question": "Do the drivers' salaries count towards a team's cost cap?",
+      "choices": [
+        "No",
+        "Yes",
+        "Only the first driver's"
+      ],
+      "right": 0,
+      "word": "NO",
+      "entry": "financial:D5.1.1",
+      "quote": "all costs of Consideration provided to an F1 Driver, or to a Connected Party of that F1 Driver, in exchange for that F1 Driver providing the services of an F1 Driver",
+      "why": "This is one of the costs the article takes out of the cap. The three best-paid others in the team are taken out as well."
+    },
+    {
+      "id": "missing-wheel",
+      "question": "The five-minute signal sounds on the grid and one wheel isn't on yet. What does it cost?",
+      "choices": [
+        "Nothing, if it's on by the start",
+        "Five places on the grid",
+        "A stop-and-go penalty"
+      ],
+      "right": 2,
+      "word": "STOP & GO",
+      "entry": "sporting:B5.5.3",
+      "quote": "A Stop-and-Go Penalty will be imposed on any driver whose F1 Car did not have all its wheels fully fitted at the five (5) minute signal.",
+      "why": "That is ten seconds standing in the pit lane, plus the way in and out."
+    },
+    {
+      "id": "engine-size",
+      "question": "How big is the engine of a Formula 1 car?",
+      "choices": [
+        "1.6 litres",
+        "2.4 litres",
+        "3 litres"
+      ],
+      "right": 0,
+      "word": "1.6 L",
+      "entry": "technical:C5.1.2",
+      "quote": "Engine cubic capacity must be 1600cc (+0/−10cc).",
+      "why": "It may be ten cubic centimetres smaller, but not one bigger."
+    },
+    {
+      "id": "winner-celebrates",
+      "question": "The race is over. Who may celebrate out on the track before parking the car?",
+      "choices": [
+        "The top three",
+        "Everyone in the points",
+        "Only the winner"
+      ],
+      "right": 2,
+      "word": "WINNER",
+      "entry": "sporting:B5.16.3",
+      "quote": "An exception to Article B1.5.2 and to the above will be made for the winning driver of the Race who may perform an act of celebration before reaching parc fermé",
+      "why": "It has to be safe, leave the car legal and not hold up the podium. Everyone else drives straight in."
+    },
+    {
+      "id": "penalty-box",
+      "question": "A driver serves a five-second penalty at a pit stop. When may the mechanics start work?",
+      "choices": [
+        "As soon as the car stops",
+        "After the five seconds",
+        "Not at that stop"
+      ],
+      "right": 1,
+      "word": "AFTER",
+      "entry": "sporting:B1.9.6",
+      "quote": "it may not be worked on until the F1 Car has been stationary for the duration of the penalty.",
+      "why": "First the five seconds, hands off. Then the tyres."
+    },
+    {
+      "id": "gears",
+      "question": "How many forward gears must the car have?",
+      "choices": [
+        "Six",
+        "Seven",
+        "Eight"
+      ],
+      "right": 2,
+      "word": "8",
+      "entry": "technical:C9.6.1",
+      "quote": "The number of forward gear ratios must be 8.",
+      "why": "No more and no fewer."
+    },
+    {
+      "id": "wind-tunnel-model",
+      "question": "A team tests a model of its car in the wind tunnel. How big may it be?",
+      "choices": [
+        "Full size",
+        "At most 60% of full size",
+        "At most 40% of full size"
+      ],
+      "right": 1,
+      "word": "60%",
+      "entry": "operational:F4.3.2",
+      "quote": "No RWTT may be carried out using a scale model and RATG which is greater than 60% of full size",
+      "why": "RWTT is testing in a wind tunnel. The air may not blow faster than 50 metres a second either."
+    },
+    {
+      "id": "penalty-points",
+      "question": "How many penalty points cost a driver a race?",
+      "choices": [
+        "6",
+        "9",
+        "12"
+      ],
+      "right": 2,
+      "word": "12",
+      "entry": "general:A3.3.1",
+      "quote": "If an F1 Driver accrues 12 penalty points on their Super Licence, they will be suspended for the next Competition, following which 12 points will be removed from their Super Licence.",
+      "why": "Each point goes away by itself after twelve months."
+    },
+    {
+      "id": "podium-carpet",
+      "question": "What colour should the carpet on the podium be?",
+      "choices": [
+        "Red",
+        "Green or dark blue",
+        "Black and white"
+      ],
+      "right": 1,
+      "word": "NOT RED",
+      "entry": "sporting:Appendix B4",
+      "quote": "The podium and steps should be covered in green or dark blue carpet.",
+      "why": "The same appendix says where the flags hang and that music plays when the champagne sprays."
+    },
+    {
+      "id": "safety-car-gap",
+      "question": "How much room may you leave to the car in front, behind the Safety Car?",
+      "choices": [
+        "Five car lengths",
+        "Ten car lengths",
+        "Twenty-five car lengths"
+      ],
+      "right": 1,
+      "word": "10 CARS",
+      "entry": "sporting:B5.13.2",
+      "quote": "All F1 Cars must reduce speed and form up in a queue behind the Safety Car no more than the maximum allowable gap of ten (10) car lengths apart.",
+      "why": "In poor visibility the Race Director may allow twenty."
+    },
+    {
+      "id": "reverse-gear",
+      "question": "Does a Formula 1 car need a reverse gear?",
+      "choices": [
+        "No, it would be dead weight",
+        "Yes, and it has to work at any time",
+        "Only for testing"
+      ],
+      "right": 1,
+      "word": "YES",
+      "entry": "technical:C9.7",
+      "quote": "All cars must be able to be driven in reverse by the driver at any time during the Competition.",
+      "why": "In the pit lane, though, a driver may never use it."
+    },
+    {
+      "id": "monaco",
+      "question": "Monaco is the shortest race. How far does it go, at least?",
+      "choices": [
+        "More than 200 km",
+        "More than 230 km",
+        "More than 260 km"
+      ],
+      "right": 2,
+      "word": "260 KM",
+      "entry": "sporting:B2.5.2",
+      "quote": "The distance of the Race in Monaco shall be equal to the least number of complete laps which exceed a distance of 260km.",
+      "why": "It is the only race the rules name."
+    },
+    {
+      "id": "brake-water",
+      "question": "May a team cool its brakes with water?",
+      "choices": [
+        "Yes, on two circuits a year",
+        "No",
+        "Yes, but only the rear ones"
+      ],
+      "right": 1,
+      "word": "NO",
+      "entry": "technical:C11.5",
+      "quote": "Liquid cooling of the brakes is forbidden.",
+      "why": "So the air has to do it."
+    },
+    {
+      "id": "no-refuelling",
+      "question": "A car runs low on fuel in the race. What may the team do at the pit stop?",
+      "choices": [
+        "Add fuel, but slowly",
+        "Add at most five litres",
+        "Nothing: no fuel in a race"
+      ],
+      "right": 2,
+      "word": "NOTHING",
+      "entry": "technical:C6.4.4",
+      "quote": "Fuel may not be added to nor removed from a car during a Race.",
+      "why": "What is in the tank at the start has to last."
+    },
+    {
+      "id": "fuel-sample",
+      "question": "How much fuel must be left in the car, so that the FIA can test it?",
+      "choices": [
+        "0.7 litres",
+        "3 litres",
+        "7 litres"
+      ],
+      "right": 0,
+      "word": "0.7 L",
+      "entry": "technical:C6.5.2",
+      "quote": "F1 Teams must ensure that a 0.70 litre sample of fuel may be taken from the car at any time during the Competition.",
+      "why": "About a small bottle of water."
+    },
+    {
+      "id": "official-language",
+      "question": "A team writes to the FIA. In which language?",
+      "choices": [
+        "English",
+        "French",
+        "Either of the two"
+      ],
+      "right": 0,
+      "word": "ENGLISH",
+      "entry": "general:A9.6",
+      "quote": "All correspondence, documentation, and information submitted to the FIA shall be in English.",
+      "why": "If two versions of the rules disagree, the English one counts as well."
+    },
+    {
+      "id": "cylinders",
+      "question": "What kind of engine do the rules ask for?",
+      "choices": [
+        "A V6",
+        "A V8",
+        "Four cylinders in a row"
+      ],
+      "right": 0,
+      "word": "V6",
+      "entry": "technical:C5.1.3",
+      "quote": "All engines must have six cylinders arranged in a 90° “V” configuration",
+      "why": "All six have to be the same size."
+    },
+    {
+      "id": "front-wing-2027",
+      "question": "The front wing flips between two positions. How quickly must it do that in 2027?",
+      "choices": [
+        "Within 300 ms",
+        "Within 600 ms",
+        "Within 900 ms"
+      ],
+      "right": 0,
+      "word": "300 MS",
+      "entry": "technical:C3.10.10@2027",
+      "quote": "have a maximum transition time between the two fixed positions that does not exceed 300ms",
+      "why": "In 2026 it had 400 ms."
+    },
+    {
+      "id": "overtake-again",
+      "question": "The Safety Car drives into the pits. From where may you overtake again?",
+      "choices": [
+        "At once",
+        "From the first corner",
+        "From the finish line"
+      ],
+      "right": 2,
+      "word": "THE LINE",
+      "entry": "sporting:B5.13.2",
+      "quote": "no driver may overtake another F1 Car on the track, including the Safety Car, until they pass the Control Line for the first time after the Safety Car has entered the Pit Entry Road to return to the Pit Lane.",
+      "why": "\"Control Line\" is the rules' name for it. The article lists a few exceptions, such as a car that slows with a problem."
+    },
+    {
+      "id": "both-liveries",
+      "question": "May a team paint its two cars differently?",
+      "choices": [
+        "Yes, one each",
+        "Only at its home race",
+        "No, they must look much the same"
+      ],
+      "right": 2,
+      "word": "NO",
+      "entry": "general:A2.3.2",
+      "quote": "Both F1 Cars entered by an F1 Team must be presented in substantially the same livery at every Competition in a Championship.",
+      "why": "A real change of colours during the season needs a yes from the FIA and the Commercial Rights Holder."
+    },
+    {
+      "id": "stewards",
+      "question": "How many stewards judge a race weekend, at most?",
+      "choices": [
+        "Two",
+        "Four",
+        "Seven"
+      ],
+      "right": 1,
+      "word": "4",
+      "entry": "sporting:B1.3.1",
+      "quote": "A minimum of three and a maximum of four stewards, one of whom will be appointed chair.",
+      "why": "Three is the fewest."
+    },
+    {
+      "id": "drink",
+      "question": "How much drink may the driver have on board, at most?",
+      "choices": [
+        "0.3 litres",
+        "0.7 litres",
+        "1.5 litres"
+      ],
+      "right": 2,
+      "word": "1.5 L",
+      "entry": "technical:C14.8",
+      "quote": "The system must have a capacity of between 1 litre and 1.5 litres",
+      "why": "A drink system isn't optional: every car must have one."
+    },
+    {
+      "id": "overspend",
+      "question": "A team goes over its cost cap. Up to how much is that still called \"minor\"?",
+      "choices": [
+        "Less than 2%",
+        "Less than 5%",
+        "Less than 10%"
+      ],
+      "right": 0,
+      "word": "2%",
+      "entry": "financial:D10.3.1",
+      "quote": "an F1 Team submits its Full Year Reporting Documentation and Relevant Costs reported therein exceed the Cost Cap by less than 2%",
+      "why": "From 2% on it is a \"material\" breach, which always costs points in the Constructors' Championship."
+    },
+    {
+      "id": "rookies",
+      "question": "How often must each car be handed to a rookie for a practice session?",
+      "choices": [
+        "Never",
+        "Twice a season",
+        "At every race"
+      ],
+      "right": 1,
+      "word": "TWICE",
+      "entry": "sporting:B1.7.3",
+      "quote": "for FP1 or FP2 at two (2) Competitions of the Championship, for each F1 Car entered in the Championship, each Competitor must use a driver who has not participated in more than two (2) Championship Races in their career.",
+      "why": "A rookie here is a driver with two races or fewer."
+    },
+    {
+      "id": "tyre-blankets",
+      "question": "A new set of tyres waits for the pit stop. May it sit in the pit lane in its blankets?",
+      "choices": [
+        "No, the blankets come off first",
+        "Yes, until the car arrives",
+        "Only when it's cold"
+      ],
+      "right": 0,
+      "word": "NO",
+      "entry": "sporting:B5.1.5",
+      "quote": "tyre blankets are not permitted in the Pit Lane at any time during a TTCS and must be removed before the tyres are carried to the pit stop area.",
+      "why": "\"TTCS\" is the rules' word for a race or a sprint. A stopped race is the exception."
+    },
+    {
+      "id": "cost-cap",
+      "question": "How much may a team spend in a season with 24 races, before adjustments?",
+      "choices": [
+        "215 million dollars",
+        "320 million dollars",
+        "450 million dollars"
+      ],
+      "right": 0,
+      "word": "$215M",
+      "entry": "financial:D4.1.2",
+      "quote": "in the event that 24 Competitions or fewer take place in the Full Year Financial Regulations Reporting Period, US Dollars 215,000,000 adjusted, if applicable, for Indexation",
+      "why": "Each race above 24 adds a little. Drivers' pay and some other costs don't count."
+    },
+    {
+      "id": "wheelbase",
+      "question": "How far apart may the front and rear axles be?",
+      "choices": [
+        "At most 2.6 metres",
+        "At most 3 metres",
+        "At most 3.4 metres"
+      ],
+      "right": 2,
+      "word": "3.4 M",
+      "entry": "technical:C2.3.3",
+      "quote": "The distance between the planes XF = 0 and XR = 0 must be less than or equal to 3400mm at Legality Setup.",
+      "why": "The two planes are the rules' way of saying front axle and rear axle."
+    },
+    {
+      "id": "red-flag",
+      "question": "The red flag is out. May you overtake a slow car on the way to the pits?",
+      "choices": [
+        "Yes, if it lets you by",
+        "No",
+        "Yes, on the straights"
+      ],
+      "right": 1,
+      "word": "NO",
+      "entry": "sporting:B5.14.2",
+      "quote": "Overtaking is forbidden.",
+      "why": "Everyone drives slowly into the pit lane, and the exit closes."
+    },
+    {
+      "id": "summer-break",
+      "question": "How long must a team's factory shut down in summer?",
+      "choices": [
+        "14 days",
+        "21 days",
+        "28 days"
+      ],
+      "right": 0,
+      "word": "14 DAYS",
+      "entry": "operational:F3.1.1",
+      "quote": "The first period of fourteen (14) consecutive calendar days during the months of July and/or August.",
+      "why": "The wind tunnel stands still as well, with few exceptions. When two races are only 17 days apart, 13 days will do."
+    },
+    {
+      "id": "reprimands",
+      "question": "How many reprimands cost a driver ten places on the grid?",
+      "choices": [
+        "Five",
+        "Seven",
+        "Nine"
+      ],
+      "right": 0,
+      "word": "5",
+      "entry": "sporting:B1.9.5",
+      "quote": "Any driver who receives five (5) reprimands, at least four (4) of which being imposed for a driving infringement, in the same Championship will upon the imposition of the fifth be given a ten (10) grid place penalty for the Race at that Competition.",
+      "why": "Four of them have to be for driving."
+    },
+    {
+      "id": "automatic-gears",
+      "question": "May the car change gear by itself?",
+      "choices": [
+        "No, the driver has to",
+        "Yes",
+        "Only up, not down"
+      ],
+      "right": 0,
+      "word": "NO",
+      "entry": "technical:C9.8.1",
+      "quote": "Automatic gear changes are considered a driver aid and are therefore not permitted.",
+      "why": "The driver decides each change."
+    },
+    {
+      "id": "knocked-out",
+      "question": "22 cars go into qualifying. How many are out after the first part?",
+      "choices": [
+        "Four",
+        "Five",
+        "Six"
+      ],
+      "right": 2,
+      "word": "6",
+      "entry": "sporting:B2.4.2",
+      "quote": "at the end of this period the slowest six (6) F1 Cars will be prohibited from taking any further part in the session.",
+      "why": "That leaves sixteen, whose times are then deleted."
+    },
+    {
+      "id": "appeal-2027",
+      "question": "A team wants to appeal a decision in 2027. What fee does it pay and never get back?",
+      "choices": [
+        "€5,000",
+        "€12,000",
+        "€30,000"
+      ],
+      "right": 2,
+      "word": "€30,000",
+      "entry": "general:A7.5.4@2027",
+      "quote": "a non-refundable administrative fee of € 30,000 (for F1 Teams, PU Manufacturers, and F1 Drivers)",
+      "why": "It was €5,000 in 2026. A deposit of €20,000 comes on top."
+    },
+    {
+      "id": "grid-gap",
+      "question": "How far is it from one row of the grid to the next?",
+      "choices": [
+        "8 metres",
+        "12 metres",
+        "16 metres"
+      ],
+      "right": 2,
+      "word": "16 M",
+      "entry": "sporting:B5.1.2",
+      "quote": "The layout of the Grid will be in a staggered 1 x 1 formation and the rows on the Grid will be separated by 16 metres.",
+      "why": "That is about three car lengths."
+    },
+    {
+      "id": "traction-control",
+      "question": "The wheels spin when a driver accelerates. May the car stop that by itself?",
+      "choices": [
+        "Yes, below 100 km/h",
+        "No",
+        "Yes, in the wet"
+      ],
+      "right": 1,
+      "word": "NO",
+      "entry": "technical:C9.1.2",
+      "quote": "No car may be equipped with a system or device which is capable of preventing the driven wheels from spinning under power",
+      "why": "This is traction control. Even a system that only warns the driver is banned."
+    },
+    {
+      "id": "team-size",
+      "question": "How many people may work on a team's cars at a race weekend?",
+      "choices": [
+        "60",
+        "90",
+        "120"
+      ],
+      "right": 0,
+      "word": "60",
+      "entry": "sporting:B9.2.1",
+      "quote": "each Competitor may not have more than a total of sixty (60) “Operational Personnel” who are associated in any way with the operation of the F1 Cars within the confines of the circuit.",
+      "why": "That is for both cars together. Only from 45 minutes before the race until a quarter of an hour into it may there be more."
+    },
+    {
+      "id": "number-one",
+      "question": "Who may race with the number 1?",
+      "choices": [
+        "Whoever won the last race",
+        "The reigning champion",
+        "The first to ask for it"
+      ],
+      "right": 1,
+      "word": "CHAMPION",
+      "entry": "general:A2.4.2",
+      "quote": "The reigning World Champion Driver may use the number one.",
+      "why": "They don't have to. Their old number is kept for them."
+    }
+  ]
+}

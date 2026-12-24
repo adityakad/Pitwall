@@ -204,9 +204,10 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - The boxes the car has to fit in. Appendix C2 describes 41 of them in words: draw this shape, pull it into a block, cut it with that plane. PitWall reads those steps and carries them out, for both seasons, and shows each box being built. A step it doesn't know is an error, not a guess. Comparing the finished solids gives what 2027 moves, such as a floor that starts 300 mm further back.
 - The car of the front page is redrawn to fit those boxes, and a test holds it to them. It was up to 158 mm outside before, at the rear wing.
 
+- A daily question (`/daily`) with three choices. The 25,538 lines of the rules stand as a question mark, pass the map of the rulebook, where the article that settles it lights up, and spell the answer. Sixty questions are ready, each with a quote that a test finds in the PDFs. The last seven days can be played, and a day can be sent to a friend without giving the answer away.
+
 **Next**
 
-- A daily question on the rules, with the article that settles it.
 - One movement from page to page: the car, the map and the grid turn into each other instead of loading anew.
 
 ## Rules for every phase

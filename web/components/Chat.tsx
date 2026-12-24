@@ -340,6 +340,14 @@ export function Chat() {
               </li>
             ))}
             <li className="to-start first">
+              <Link href="/daily">
+                <span className="mini-mark" aria-hidden="true">
+                  ?
+                </span>
+                Today&apos;s question: three choices, one rule
+              </Link>
+            </li>
+            <li className="to-start">
               <Link href="/start">
                 <StartLights lit={5} />
                 Forty minutes to lights out: take the start

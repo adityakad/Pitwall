@@ -502,6 +502,13 @@ It's a conversation: follow-ups are sent with the earlier turns, and the page sh
 - **Built ahead of time** by `make atlas` into [`web/public/car.json`](web/public/car.json) (52 KB compressed), so the page needs neither the API nor Manifold, which is a development dependency only. A test checks that the file is what the rules give.
 - **The car itself** is PitWall's own drawing. A test checks that its bodywork lies inside the 2026 boxes.
 
+**The daily question** (`/daily`): one question a day, three choices, and the article that settles it.
+
+- **The picture is the rulebook.** Its 25,538 lines stand as a question mark. After a choice they fly out to the map of the rules, where the article lights up, and come together again as the answer ([`swarm.ts`](web/lib/daily/swarm.ts)). The article's own lines form the row of lights below. The letters are drawn once on a hidden canvas and sampled ([`letters.ts`](web/lib/daily/letters.ts)), so any word works. Everything in the picture is in the text too, and without WebGL the letters are text.
+- **Sixty questions** in [`daily.json`](web/data/daily.json), written with an AI assistant and read against the rules, not generated live: no API, no Gemini. A test checks every quote against the PDFs, of both seasons when the question names no year. After sixty days they start again.
+- **The day** changes at midnight UTC, on the server. Only that day's question reaches the browser, and a later day's address is a 404. What a visitor answered stays in their browser.
+- **A shared day** (`/daily/2026-12-24`) has its own preview image, with the question and the choices but not the answer.
+
 **The start of a race** (`/start`): scrolling runs the clock from forty minutes before the formation lap to the lights.
 
 - **The grid:** one car's geometry, drawn 22 times by the graphics card in the places Art. B5.1.2 gives, with the people, the tyre blankets, the engines and the lights as the rules have them at each moment. What happens when is plain data and pure functions ([`steps.ts`](web/lib/start/steps.ts), [`story.ts`](web/lib/start/story.ts)); only [`renderer.ts`](web/lib/start/renderer.ts) draws, and only while something moves.
@@ -662,11 +669,13 @@ src/pitwall/
   tracing.py       Langfuse wrapper
   pricing.py       per-token prices and cost estimate
 web/               Next.js app: chat (/), regulations browser (/regulations), evals (/evals), the start
-                   of a race (/start), the car in numbers (/car), PitWall in other assistants (/connect), shared answers (/answer)
+                   of a race (/start), the car in numbers (/car), the daily question (/daily), PitWall in other
+                   assistants (/connect), shared answers (/answer)
   data/            suggested questions, their prepared answers, eval results, each rule's closest rules,
-                   the steps to the start
+                   the steps to the start, the daily questions
   lib/scene/       the 3D scene: car geometry, points, camera and motion, WebGL renderer
   lib/start/       the start page: clock, grid, lights, renderer
+  lib/daily/       the daily question: calendar, letters made of points, their flight
   lib/preview/     preview images for links
   e2e/             Playwright tests, mock API, live smoke test, demo recorder
 tests/             unit tests (fakes for models and Gemini); integration tests marked

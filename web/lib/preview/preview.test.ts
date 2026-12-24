@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { questionMark } from "./daily";
 import { drawable, headline } from "./image";
 import { mapPicture } from "./map";
 
@@ -21,4 +22,15 @@ it("lights the cited articles near the centre of the map", () => {
   expect(Math.hypot(spots[0].x - 910, spots[0].y - 300)).toBeLessThan(150);
   expect(svg.match(/#b98cff/g)).toHaveLength(2);
   expect(mapPicture([], view).spots).toEqual([]);
+});
+
+it("draws the daily question mark from its outline: a hook, a gap and a dot", () => {
+  const svg = questionMark(500, 2000);
+  const spots = [...svg.matchAll(/cx="([\d.]+)" cy="([\d.]+)"/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  expect(spots).toHaveLength(2000);
+  expect(spots.every(([x, y]) => x > 20 && x < 480 && y > 20 && y < 480)).toBe(true);
+  const rows = Array.from({ length: 50 }, (_, i) => spots.filter(([, y]) => y >= i * 10 && y < i * 10 + 10).length);
+  const bottom = rows.findLastIndex((n) => n > 0);
+  const gap = rows.slice(bottom - 18, bottom - 6);
+  expect(Math.min(...gap)).toBeLessThan(Math.max(...rows) / 6); // between hook and dot
 });

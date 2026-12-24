@@ -356,14 +356,33 @@ def test_prepared_answers_quote_the_current_issue(parsed):
         assert quotes_hold(saved.response, lambda eid: parts.get(eid, [])), saved.slug
 
 
-@needs_pdfs
-@pytest.mark.parametrize("year", [2026, 2027])
-def test_the_start_quotes_the_current_issue(parsed, year):
-    """The page about the start of a race: what it quotes, and the numbers its texts rest on."""
+def printed(parsed, year: int) -> dict[str, list[str]]:
+    """The texts of each article in the rulebooks of one season."""
     parts: dict[str, list[str]] = {}
     for key in KEYS:
         for chunk in parsed[key, year][1]:
             parts.setdefault(entry_id(chunk).split("@")[0], []).append(chunk.text)
+    return parts
+
+
+@needs_pdfs
+@pytest.mark.parametrize("year", [2026, 2027])
+def test_the_daily_questions_quote_the_current_issue(parsed, year):
+    """A question that names no year must be settled by the same words in both seasons."""
+    parts = printed(parsed, year)
+    daily = json.loads((RAW.parents[1] / "web/data/daily.json").read_text(encoding="utf-8"))
+    for question in daily["questions"]:
+        entry, _, season = question["entry"].partition("@")
+        if season and int(season) != year:
+            continue
+        assert quote_in_text(question["quote"], "\n".join(parts[entry])), question["id"]
+
+
+@needs_pdfs
+@pytest.mark.parametrize("year", [2026, 2027])
+def test_the_start_quotes_the_current_issue(parsed, year):
+    """The page about the start of a race: what it quotes, and the numbers its texts rest on."""
+    parts = printed(parsed, year)
     start = json.loads((RAW.parents[1] / "web/data/start.json").read_text(encoding="utf-8"))
     for step in [*start["steps"], start["falseStart"]]:
         text = "\n".join(parts[step["entry"]])

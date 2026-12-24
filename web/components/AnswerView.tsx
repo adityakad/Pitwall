@@ -11,6 +11,7 @@ import {
   segments,
 } from "@/lib/answerText";
 import type { Verdict } from "@/lib/api";
+import { shareHref } from "@/lib/shared";
 import type { AskResponse } from "@/lib/types";
 import { DeletedRuleCard } from "./DeletedRuleCard";
 import { CitationCard } from "./CitationCard";
@@ -134,7 +135,7 @@ export function AnswerView({
       {(meta.length > 0 || response.share) && (
         <div className="meta">
           {response.share && (
-            <ShareButton token={response.share} question={response.standalone_question ?? response.question} />
+            <ShareButton href={shareHref(response.share)} title={response.standalone_question ?? response.question} />
           )}
           <span>{meta.join(" · ")}</span>
         </div>
