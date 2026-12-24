@@ -123,6 +123,42 @@ class Tracer:
             req.timings_ms[name] = _elapsed_ms(start)
             _current.reset(token)
 
+    def file(self, name: str, seed: str, content: dict[str, Any]) -> str | None:
+        """A trace for something that has none, to hang a score on. The same seed gives the same
+        trace. Returns its id, or None without Langfuse."""
+        if self.client is None:
+            return None
+        try:
+            trace_id = self.client.create_trace_id(seed=seed)
+            with self.client.start_as_current_observation(
+                name=name,
+                trace_context={"trace_id": trace_id},
+                input=content.get("question"),
+                output=content,
+            ):
+                return trace_id
+        except Exception:
+            logger.warning("langfuse trace failed", exc_info=True)
+            return None
+
+    def rate(self, trace_id: str, *, name: str, right: bool, score_id: str, **fields: Any) -> bool:
+        """A yes or no about a finished trace. The same score id replaces the earlier verdict."""
+        if self.client is None:
+            return False
+        try:
+            self.client.create_score(
+                trace_id=trace_id,
+                name=name,
+                value=int(right),
+                data_type="BOOLEAN",
+                score_id=score_id,
+                **fields,
+            )
+            return True
+        except Exception:
+            logger.warning("langfuse score failed", exc_info=True)
+            return False
+
     def shutdown(self) -> None:
         """Send buffered spans; call once when the process stops."""
         if self.client is not None:

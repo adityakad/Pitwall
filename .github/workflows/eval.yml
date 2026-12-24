@@ -14,6 +14,8 @@ on:
       - "!src/pitwall/atlas.py"
       - "!src/pitwall/wall.py"
       - "!src/pitwall/evals/publish.py"
+      - "!src/pitwall/evals/ratings.py"
+      - "!src/pitwall/feedback.py"
       - "!src/pitwall/ingest/updates.py"
       - "!src/pitwall/limits.py"
       - "!src/pitwall/mcp_server.py"

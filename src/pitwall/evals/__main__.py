@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from pitwall.config import get_settings
-from pitwall.evals import publish
+from pitwall.evals import publish, ratings
 from pitwall.evals.dataset import load_questions
 from pitwall.evals.metrics import compute_metrics
 from pitwall.evals.records import EvalRecord
@@ -16,6 +16,7 @@ from pitwall.evals.report import render
 from pitwall.evals.runner import QuotaExhaustedError, Throttle, run_setup
 from pitwall.evals.thresholds import check, load_thresholds
 from pitwall.retrieval import SETUPS, RetrievalComponents
+from pitwall.tracing import make_tracer
 
 EVALS = Path("evals")
 # One overloaded call used to fail the whole gate: give such questions two more chances.
@@ -49,6 +50,23 @@ def _publish(args: argparse.Namespace) -> None:
     print(f"{publish.PAGE_PATH}: {len(page['questions'])} questions, {len(runs)} runs")
 
 
+def _ratings(args: argparse.Namespace) -> None:
+    client = make_tracer(get_settings()).client
+    if client is None:
+        sys.exit("Set LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY to read the ratings.")
+    found = ratings.wrong_answers(client)
+    lines = ratings.drafts(found, load_questions(EVALS / "questions.jsonl", "all"))
+    for line in lines:
+        visitors = line["visitors"]
+        why = ", ".join(visitors["why"] + visitors["notes"]) or "no reason given"
+        print(f"{line['id']}  {visitors['said_wrong']}x  {line['question']}  ({why})")
+    if lines:
+        ratings.write(args.out, lines)
+    tested = len(found) - len(lines)
+    print(f"{len(lines)} drafts in {args.out}" if lines else "nothing new", end="")
+    print(f"; {tested} are test questions already" if tested else "")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="python -m pitwall.evals")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -74,9 +92,13 @@ def main() -> None:
     pub.add_argument("--commit", default=None, help="default: the current one")
     pub.add_argument("--date", default=None, help="default: when the run's records were written")
     pub.add_argument("--records", type=Path, default=EVALS / "runs" / "hybrid.jsonl")
+    rated = sub.add_parser("ratings", help="draft questions from answers visitors called wrong")
+    rated.add_argument("--out", type=Path, default=ratings.CANDIDATES_PATH)
     args = parser.parse_args()
     if args.command == "publish":
         return _publish(args)
+    if args.command == "ratings":
+        return _ratings(args)
     thresholds = load_thresholds(args.check) if args.check else None  # fail fast on a bad file
 
     settings = get_settings()

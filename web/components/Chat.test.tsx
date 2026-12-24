@@ -186,6 +186,46 @@ it("says so when questions are kept", async () => {
   expect(await screen.findByText(/Questions are kept, without who asked them/)).toBeTruthy();
 });
 
+it("asks whether an answer was right only when that is kept", async () => {
+  const sent: { url: string; body: unknown }[] = [];
+  let keeps = false;
+  let down = true;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/health")) return jsonResponse({ status: "ok", records_questions: keeps }, 200);
+      if (url.endsWith("/feedback")) {
+        sent.push({ url, body: JSON.parse(init!.body as string) });
+        return down ? jsonResponse({ detail: "The rating couldn't be saved." }, 502) : new Response(null, { status: 204 });
+      }
+      return streamResponse(sseBody([{ event: "answer", data: answer({ share: "a.b" }) }]));
+    }),
+  );
+  const without = render(<Chat />);
+  ask("When is the pit lane exit opened?");
+  await screen.findByRole("list", { name: "Cited articles" });
+  expect(screen.queryByText("Was this right?")).toBeNull();
+  without.unmount();
+
+  keeps = true;
+  localStorage.clear();
+  window.history.replaceState(null, "", "/");
+  render(<Chat />);
+  ask("When is the pit lane exit opened?");
+  fireEvent.click(await screen.findByRole("button", { name: "Yes" }));
+  expect(await screen.findByText("The rating couldn't be saved.")).toBeTruthy();
+  down = false;
+  fireEvent.click(screen.getByRole("button", { name: "No" }));
+  expect(await screen.findByText("What was wrong?")).toBeTruthy();
+  expect(sent.map((s) => s.body)).toEqual([
+    { share: "a.b", right: true, reason: null, note: "" },
+    { share: "a.b", right: false, reason: null, note: "" },
+  ]);
+  fireEvent.click(screen.getByRole("button", { name: "Yes" })); // a second thought
+  expect(await screen.findByText("Thanks.")).toBeTruthy();
+  expect(screen.queryByText("What was wrong?")).toBeNull();
+});
+
 it("asks about a part of the car", async () => {
   const calls = mockApi(() => streamResponse(sseBody([{ event: "answer", data: answer() }])));
   render(<Chat />);

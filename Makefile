@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-publish eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-demo web-e2e atlas answers
+.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-publish eval-ratings eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-demo web-e2e atlas answers
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -47,6 +47,9 @@ eval: ## Full eval (all setups and questions, answers + judge) -> evals/results.
 
 eval-publish: ## Put the last full eval on the web app's evals page: make eval-publish NAME="..." CHANGED="..."
 	uv run python -m pitwall.evals publish --name "$(NAME)" --changed "$(CHANGED)"
+
+eval-ratings: ## Draft eval questions from the answers visitors marked as wrong (reads Langfuse)
+	uv run python -m pitwall.evals ratings
 
 eval-ci: ## CI subset on the deployed setup; fails below evals/thresholds.json
 	uv run python -m pitwall.evals run --subset ci --setups hybrid --check evals/thresholds.json $(EVAL_ARGS)

@@ -3,7 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError, checkHealth, streamAsk } from "@/lib/api";
+import { ApiError, type Verdict, checkHealth, streamAsk } from "@/lib/api";
 import { RULE_LINES } from "@/lib/atlas";
 import { EXAMPLES, loadPrepared, preparedAnswer } from "@/lib/prepared";
 import { PARTS, type PartKey } from "@/lib/scene/parts";
@@ -212,6 +212,14 @@ export function Chat() {
     void send(question.content, trimmed);
   }
 
+  function judge(messageId: string, verdict: Verdict) {
+    if (!active) return;
+    update(active.id, (c) => ({
+      ...c,
+      messages: c.messages.map((m) => (m.id === messageId && m.role === "assistant" ? { ...m, verdict } : m)),
+    }));
+  }
+
   function startNew() {
     abortRef.current?.abort();
     open(null);
@@ -268,6 +276,8 @@ export function Chat() {
                       fresh={m.id === freshId}
                       hovered={hovered}
                       onHover={setHovered}
+                      verdict={m.verdict}
+                      onVerdict={recorded ? (verdict) => judge(m.id, verdict) : undefined}
                     />
                   ) : m.error ? (
                     <div className="error" role="alert">

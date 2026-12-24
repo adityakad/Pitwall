@@ -31,3 +31,5 @@ data/qdrant/
 
 # Eval outputs that are not committed (CI subset reports)
 evals/results-ci.md
+# Drafts from visitors' ratings: their words stay out of the repo until a person has checked them
+evals/candidates.jsonl

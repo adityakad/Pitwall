@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Stre
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from pitwall import __version__
+from pitwall import __version__, feedback
 from pitwall.answer import Answerer, AskRequest, AskResponse, Turn
 from pitwall.answer.generator import is_quota_error
 from pitwall.config import Settings, get_settings
@@ -44,7 +44,7 @@ from pitwall.limits import AnswerCache, RateLimiter
 from pitwall.mcp_server import MCP_HEADERS, Rulebook, make_server
 from pitwall.mcp_server import route as mcp_route
 from pitwall.memory import release_unused_memory
-from pitwall.prepared import servable
+from pitwall.prepared import named, servable
 from pitwall.share import MAX_TOKEN_CHARS, SharedAnswer, make_token, read_token
 from pitwall.tracing import Tracer, make_tracer
 
@@ -94,6 +94,12 @@ def get_tracer() -> Tracer:
 def get_limiter() -> RateLimiter:
     s = get_settings()
     return RateLimiter(s.rate_limit_per_minute, s.rate_limit_per_day, s.daily_request_cap)
+
+
+@lru_cache
+def get_rating_limiter() -> RateLimiter:
+    """A rating costs no Gemini call, but it shouldn't fill the tracing quota either."""
+    return RateLimiter(per_minute=10, per_day=100, daily_cap=1000)
 
 
 def prepared_answers() -> list[AskResponse]:
@@ -396,6 +402,48 @@ def shared(
         raise HTTPException(status_code=404, detail="This isn't a link PitWall made.")
     response.headers["Cache-Control"] = BROWSE_CACHE
     return answer
+
+
+def _given(share: str, secret: str, library: Library) -> SharedAnswer | None:
+    """The answer a rating is about, if PitWall gave it."""
+    if "." in share:
+        return read_token(share, secret, library.parts)
+    prepared = named(get_settings().prepared_answers_path, share)
+    return prepared and SharedAnswer(
+        question=prepared.question,
+        answer=prepared.answer,
+        refused=prepared.refused,
+        citations=prepared.citations,
+        answered_on=prepared.prepared_on,
+    )
+
+
+@app.post(
+    "/feedback",
+    status_code=204,
+    responses={
+        400: {"description": "Not an answer PitWall gave"},
+        404: {"description": "Ratings aren't kept here: no tracing, or no SHARE_SECRET"},
+        429: {"description": "Too many ratings"},
+    },
+)
+def rate(
+    rating: feedback.Rating, http: Request, library: Annotated[Library, Depends(get_library)]
+) -> None:
+    """Say whether an answer was right. It is kept with the answer's trace, without who said it;
+    a second rating of the same answer replaces the first."""
+    secret, tracer = get_settings().share_secret, get_tracer()
+    if not (secret and tracer.enabled):
+        raise HTTPException(status_code=404, detail="Ratings aren't kept here.")
+    key = secret.get_secret_value()
+    answer = _given(rating.share, key, library)
+    if answer is None:
+        raise HTTPException(status_code=400, detail="This isn't an answer PitWall gave.")
+    client = http.client.host if http.client else "unknown"
+    if get_rating_limiter().check(client) is not None:
+        raise HTTPException(status_code=429, detail="That's a lot of ratings. Try again later.")
+    if not feedback.keep(tracer, rating, answer, feedback.rating_id(key, client, rating.share)):
+        raise HTTPException(status_code=502, detail="The rating couldn't be saved.")
 
 
 # --- regulations browser --------------------------------------------------------------

@@ -34,6 +34,7 @@ class SharedAnswer(BaseModel):
     outdated: bool = Field(
         default=False, description="A quote is no longer in the regulations as published now."
     )
+    trace_id: str | None = Field(default=None, exclude=True)  # ours, to file a rating under
 
 
 def _encode(data: bytes) -> str:
@@ -61,6 +62,8 @@ def make_token(response: AskResponse, secret: str, today: date | None = None) ->
         content["r"] = response.refusal_reason
     if response.deleted:
         content["x"] = response.deleted.model_dump()
+    if response.trace_id:
+        content["t"] = _encode(bytes.fromhex(response.trace_id))
     packed = json.dumps(content, ensure_ascii=False, separators=(",", ":")).encode()
     body = _encode(zlib.compress(packed, level=9, wbits=-15))
     token = f"{body}.{_sign(secret, body)}"
@@ -103,6 +106,7 @@ def read_token(
         citations=citations,
         answered_on=content["d"],
         outdated=outdated,
+        trace_id=_decode(content["t"]).hex() if "t" in content else None,
     )
 
 

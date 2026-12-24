@@ -16,6 +16,32 @@ test("an answer shows how it was found, written and checked", async ({ page }) =
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Right \d+ times out of \d+/);
 });
 
+test("an answer can be called wrong, with a reason, and it stays marked", async ({ page }) => {
+  await page.goto("/");
+  await ask(page);
+  const rating = page.getByRole("group", { name: "Was this right?" });
+  const sent = () => page.waitForRequest((r) => r.url().endsWith("/feedback") && r.method() === "POST");
+  const [no] = await Promise.all([sent(), rating.getByRole("button", { name: "No" }).click()]);
+  expect(no.postDataJSON()).toMatchObject({ right: false, reason: null });
+  await page.getByRole("radio", { name: "It leaves something out" }).check();
+  await page.getByLabel("What should it say?").fill("The formation lap");
+  const [why] = await Promise.all([sent(), page.locator(".rating").getByRole("button", { name: "Send" }).click()]);
+  expect(why.postDataJSON()).toMatchObject({ right: false, reason: "incomplete", note: "The formation lap" });
+  await expect(page.locator(".rating")).toContainText("Thanks. Once checked, this becomes a test question.");
+
+  await page.reload();
+  await expect(rating.getByRole("button", { name: "No" })).toHaveAttribute("aria-pressed", "true");
+});
+
+test("a suggested question's answer can be rated too", async ({ page }) => {
+  await page.goto("/");
+  await listening(page);
+  await page.getByRole("button", { name: "How long is the race in 2027?" }).click();
+  const rating = page.getByRole("group", { name: "Was this right?" });
+  await rating.getByRole("button", { name: "Yes" }).click();
+  await expect(rating).toContainText("Thanks.");
+});
+
 test("a prepared answer opened from its link shows the same", async ({ page }) => {
   await page.goto("/answer/halo");
   await page.getByText("How this was answered").click();

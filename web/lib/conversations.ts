@@ -13,6 +13,7 @@ export interface AssistantMessage {
   role: "assistant";
   response?: AskResponse;
   error?: { status: number; detail: string };
+  verdict?: "right" | "wrong"; // what the visitor said of it
 }
 
 export type Message = UserMessage | AssistantMessage;

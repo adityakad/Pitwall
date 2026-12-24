@@ -31,6 +31,7 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 - **An answer is a link.** Share one and the link itself carries it: nothing is stored, and a signature proves PitWall wrote it ([Shared answers](#shared-answers)).
 - **Suggested questions answer at once.** The free host sleeps when nobody visits, so the 20 questions the page suggests are answered ahead of time by the same pipeline and shipped with the web app ([Prepared answers](#prepared-answers)).
 - **CI runs the evals.** Every relevant push answers a 34-question subset with live Gemini calls and fails below a threshold in [`evals/thresholds.json`](evals/thresholds.json) ([CI](#ci)).
+- **Visitors mark its homework.** "Was this right?" under each answer is kept with that answer's trace, and a wrong one becomes a draft of an eval question ([Observability](#observability)).
 - **Tracing and cost per request.** Each request is a Langfuse trace with per-stage spans, token counts and an estimated cost ([Observability](#observability)).
 
 What comes next, and the audit behind it: [`docs/ROADMAP.md`](docs/ROADMAP.md).
@@ -248,6 +249,7 @@ Citations whose quote isn't in the cited passage are dropped even when others su
 | `GET /regulations/changes/numbers` | the numbers people know (race distance, motor power, …) in each season, read from the rules' own text |
 | `GET /regulations/search?q=` | an exact article id first ("B1.7.1", "Art. C3.10"), then hybrid retrieval; no LLM call |
 | `GET /shared/{token}` | the answer a share link carries |
+| `POST /feedback` | whether an answer was right, kept with its trace ([Observability](#observability)) |
 | `POST /mcp` | the rules as tools for other AI assistants ([below](#use-it-from-another-assistant)) |
 | `GET /health` | ready or not, and why |
 
@@ -397,6 +399,12 @@ ask                         question in; answer, refusal reason, cited ids out
 ```
 
 Each trace also gets an `outcome` score: `answered`, or why PitWall refused (`not_supported`, `deleted_rule` and so on). Filtering on anything but `answered` lists what people ask that it can't answer yet, which is where new eval questions should come from. `/health` reports `records_questions` while tracing is on, and the web app then says under the question box that questions are kept.
+
+**Was this right?** While tracing is on, each answer in the chat asks. The verdict becomes a `right` score (1 or 0) on that answer's own trace, with the reason and the visitor's words, so a wrong answer can be followed back to the passages the model read ([`feedback.py`](src/pitwall/feedback.py)).
+
+- **Only real answers can be rated.** The request brings the answer's signed copy, the same one a [share link](#shared-answers) carries. Ratings have limits of their own.
+- **Who said it isn't kept.** The score's id is a keyed hash of the address and the answer, so that a second click corrects the first instead of counting twice.
+- **Wrong answers become test questions.** `make eval-ratings` reads them from Langfuse, the ones most often marked first, leaves out what is tested already, and drafts the rest in `evals/candidates.jsonl`. That file isn't committed: a visitor can be wrong too, so a person checks the rule before a draft moves to [`questions.jsonl`](evals/questions.jsonl).
 
 Langfuse shows each span's latency. The generation span carries token counts and a cost estimate, so Langfuse's cost dashboards work without configuring model prices there. Spans are opened through [`tracing.py`](src/pitwall/tracing.py), a thin wrapper over the Langfuse SDK. It uses a context variable, so the retrievers add spans without a tracer being passed through them. Tracing can never fail a request: a Langfuse error is logged and the request carries on untraced. Without keys the same spans still time themselves.
 
@@ -602,8 +610,9 @@ src/pitwall/
   answer/          context, prompt, Gemini generator, follow-up rewrite, quote and change checks
   evals/           dataset, runner, metrics, LLM judge, report, threshold check, data for the evals page
   static/          the original single-page UI (/ redirects to the web app when WEB_APP_URL is set)
-  api.py           FastAPI app: /ask, /ask/stream, /regulations, /shared, /mcp, /health
+  api.py           FastAPI app: /ask, /ask/stream, /regulations, /shared, /feedback, /mcp, /health
   mcp_server.py    the rules as tools for other AI assistants
+  feedback.py      visitors' verdicts on answers, kept with their traces
   library.py       regulations browser: documents, contents, entries, seasons, article lookup
   annotations.py   defined terms and article numbers found in a text
   excerpts.py      a few words around each edit; headlines.py: the numbers people know, per season
@@ -668,7 +677,7 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 
 - **Cost figures are estimates.** The `gemini-3.5-flash-lite` price comes from third-party listings (Google's pricing page wasn't reachable when it was added), and prices change: check them against [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing) and override with `MODEL_PRICES`. `output_tokens` includes any thinking tokens (`GEMINI_THINKING_BUDGET` caps them).
 - **A shared answer can't be taken back.** Anyone with the link can read the question and answer in it. Changing `SHARE_SECRET` stops all links at once, not one of them.
-- **With tracing on, questions and answers are stored in the Langfuse project**, without the visitor's address, and the web app says so. The request log never includes the question text.
+- **With tracing on, questions, answers and visitors' ratings are stored in the Langfuse project**, without the visitor's address, and the web app says so. The request log never includes the question text.
 
 ## Licence
 

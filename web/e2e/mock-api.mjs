@@ -394,12 +394,18 @@ const server = createServer(async (req, res) => {
       res.writeHead(204, CORS);
       return res.end();
     }
-    if (path === "/health") return json(res, 200, { status: "ok", version: "mock", retrieval_setup: "hybrid", detail: null });
+    if (path === "/health") return json(res, 200, { status: "ok", version: "mock", retrieval_setup: "hybrid", detail: null, records_questions: true });
     if (path === "/mcp" && req.method === "POST") return await assistants(req, res);
     if (path === "/ask/stream" && req.method === "POST") return await askStream(req, res);
     if (path === "/regulations") return json(res, 200, DOCUMENTS);
     if (path === "/regulations/changes") return json(res, 200, CHANGES);
     if (path === "/regulations/changes/numbers") return json(res, 200, NUMBERS);
+    if (path === "/feedback" && req.method === "POST") {
+      const { share } = await readJson(req);
+      if (share !== SHARED_TOKEN && share !== "race-distance-2027") return json(res, 400, { detail: "This isn't an answer PitWall gave." });
+      res.writeHead(204, CORS);
+      return res.end();
+    }
     if (path === `/shared/${SHARED_TOKEN}`) return json(res, 200, shared());
     if (path === "/regulations/search") return json(res, 200, search(url.searchParams.get("q") ?? ""));
     const contents = path.match(/^\/regulations\/([^/]+)\/contents$/);

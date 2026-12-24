@@ -971,6 +971,102 @@ kbd {
   color: var(--muted);
 }
 
+/* --- was this right? ------------------------------------------------------------------ */
+
+.rating {
+  margin-top: 14px;
+  font-size: 14px;
+}
+
+.rating-ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.rating-ask > span:first-child {
+  margin-right: 4px;
+  font-weight: 600;
+}
+
+.rating button {
+  padding: 5px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  font-weight: 600;
+}
+
+.rating button:not(:disabled):hover {
+  border-color: var(--text);
+}
+
+.rating button[aria-pressed="true"] {
+  border-color: var(--verified);
+  background: var(--verified-bg);
+}
+
+.rating button[aria-pressed="true"]:last-of-type {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.rating button:disabled {
+  color: var(--muted);
+}
+
+.rating [role="status"] {
+  margin-left: 4px;
+  color: var(--muted);
+}
+
+.rating .problem {
+  color: var(--accent);
+}
+
+.rating-why {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 8px;
+  margin-top: 12px;
+}
+
+.rating-why fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  flex-basis: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.rating-why legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.rating-why input[type="radio"] {
+  margin: 0 7px 0 0;
+  accent-color: var(--accent);
+}
+
+.rating-note {
+  flex: 1 1 220px;
+}
+
+.rating-note input {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+}
+
 /* --- how this was answered ------------------------------------------------------------ */
 
 .how {

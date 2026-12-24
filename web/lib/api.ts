@@ -87,6 +87,28 @@ export async function streamAsk(
   throw new ApiError(0, "The answer stream ended early. Please retry.");
 }
 
+export type Verdict = "right" | "wrong";
+export type Reason = "wrong_rule" | "wrong_fact" | "incomplete" | "should_answer" | "other";
+
+/** POST /feedback: whether an answer was right. `share` proves that PitWall gave it. */
+export async function rateAnswer(
+  share: string,
+  verdict: Verdict,
+  details: { reason?: Reason | null; note?: string } = {},
+): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}/feedback`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ share, right: verdict === "right", reason: details.reason ?? null, note: details.note ?? "" }),
+    });
+  } catch {
+    throw new ApiError(0, "That couldn't be saved. Check your connection and try again.");
+  }
+  if (!response.ok) throw await errorFrom(response);
+}
+
 export interface Health {
   status: string;
   records_questions?: boolean; // tracing is on: the page says so

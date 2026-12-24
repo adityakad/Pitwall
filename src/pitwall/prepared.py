@@ -81,6 +81,11 @@ def servable(path: Path, find_parts: Callable[[str], list[Chunk]]) -> list[AskRe
     return good
 
 
+def named(path: Path, slug: str) -> AskResponse | None:
+    """A saved answer by the name that its page has on the web app: /answer/{slug}."""
+    return next((a.response for a in load_saved(path) if a.slug == slug), None)
+
+
 def problem(question: Suggested, response: AskResponse) -> str | None:
     """Why an answer isn't good enough to be shown to everyone, or None."""
     if response.refused != question.refused:

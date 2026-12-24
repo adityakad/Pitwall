@@ -9,10 +9,12 @@ import {
   referencedCard,
   segments,
 } from "@/lib/answerText";
+import type { Verdict } from "@/lib/api";
 import type { AskResponse } from "@/lib/types";
 import { DeletedRuleCard } from "./DeletedRuleCard";
 import { CitationCard } from "./CitationCard";
 import { HowAnswered } from "./HowAnswered";
+import { Rating } from "./Rating";
 import { ShareButton } from "./ShareButton";
 import { StartLights } from "./StartLights";
 
@@ -33,6 +35,8 @@ export function AnswerView({
   hovered = null,
   onHover = () => {},
   outdated = false,
+  verdict,
+  onVerdict,
 }: {
   response: AskResponse;
   messageId: string;
@@ -40,6 +44,8 @@ export function AnswerView({
   hovered?: string | null; // entry id pointed at on the map
   onHover?: (entryId: string | null) => void;
   outdated?: boolean; // shared before the regulations were updated: the quotes may be gone
+  verdict?: Verdict;
+  onVerdict?: (verdict: Verdict) => void; // left out: no "Was this right?"
 }) {
   const articles = groupCitations(response.citations);
 
@@ -108,6 +114,9 @@ export function AnswerView({
           )}
           <span>{meta.join(" · ")}</span>
         </div>
+      )}
+      {onVerdict && response.share && (
+        <Rating share={response.share} refused={response.refused} verdict={verdict} onVerdict={onVerdict} />
       )}
       <HowAnswered response={response} onHover={onHover} />
     </div>
