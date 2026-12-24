@@ -135,3 +135,21 @@ test("no line tells similar questions from the same ones", async ({ page }) => {
   await figure.getByRole("img").hover({ position: { x: 3, y: 3 } }); // no dot there
   await expect(figure).toContainText("but not the same question");
 });
+
+test("visitors judge the answers that were planted for the judge", async ({ page }) => {
+  await page.goto("/evals#judge");
+  const seat = page.locator(".judge-seat");
+  const total = await seat.locator(".seat-sheet").count();
+  for (let i = 0; i < total; i++) {
+    await seat.getByRole("button", { name: "Something is wrong" }).click();
+    const said = seat.getByRole("status");
+    await expect(said).toHaveText(/Nobody touched this one|You saw it\./);
+    await expect(seat.locator("[data-shown] mark")).toHaveCount((await said.textContent())!.includes("You saw it") ? 1 : 0);
+    if (i < total - 1) await seat.getByRole("button", { name: "Next answer" }).click();
+  }
+  const planted = Number(/(\d+) of \d+ for you/.exec((await seat.getByRole("status").textContent())!)![1]);
+  expect(planted).toBeGreaterThan(0);
+  expect(planted).toBeLessThan(total); // some were untouched
+  await seat.getByRole("button", { name: "Start again" }).click();
+  await expect(seat.getByRole("button", { name: "The rule backs all of it" })).toBeFocused();
+});

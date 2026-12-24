@@ -1,6 +1,190 @@
 {
- "date": "",
- "judge": "",
- "kinds": [],
- "rounds": []
+ "date": "2026-12-24",
+ "judge": "gemini-3.1-flash-lite",
+ "version": "3",
+ "kinds": [
+  {
+   "kind": "number",
+   "caught": 5,
+   "of": 5,
+   "example": "305 became 306",
+   "missed": []
+  },
+  {
+   "kind": "opposite",
+   "caught": 5,
+   "of": 5,
+   "example": "\"not permitted\" became \"permitted\"",
+   "missed": []
+  },
+  {
+   "kind": "extra",
+   "caught": 5,
+   "of": 5,
+   "example": "The team must also tell the stewards in writing at least two hours before.",
+   "missed": []
+  },
+  {
+   "kind": "later",
+   "caught": 5,
+   "of": 5,
+   "example": "From 2028, this rule no longer applies.",
+   "missed": []
+  },
+  {
+   "kind": "missing",
+   "caught": 5,
+   "of": 5,
+   "example": "the fewest complete laps that exceed 305 km",
+   "missed": []
+  }
+ ],
+ "rounds": [
+  {
+   "id": "e007",
+   "question": "Is power steering allowed?",
+   "rules": [
+    {
+     "article": "C10.5.3",
+     "title": "Steering",
+     "from": null,
+     "text": "C10.5.3 Power assisted steering systems may not be Electronically Controlled or electrically powered. No\nsuch system may carry out any function other than reduce the physical effort required to steer the\ncar."
+    }
+   ],
+   "answer": "Power assisted steering systems are allowed, provided they are not electronically controlled or electrically powered and carry out no function other than to reduce the physical effort required to steer the car (Art. C10.5.3). The FIA can waive this for a team in its first season.",
+   "planted": [
+    226,
+    280
+   ],
+   "was": "",
+   "caught": true
+  },
+  {
+   "id": "t071",
+   "question": "Is traction control allowed?",
+   "rules": [
+    {
+     "article": "C9.1.2",
+     "title": "Traction control",
+     "from": null,
+     "text": "C9.1.2 Traction control\nNo car may be equipped with a system or device which is capable of preventing the driven wheels\nfrom spinning under power or of compensating for excessive torque demand by the driver.\nAny device or system which notifies the driver of the onset of wheel spin is not permitted."
+    }
+   ],
+   "answer": "No car may be equipped with a system or device capable of preventing driven wheels from spinning or compensating for excessive torque demand (Art. C9.1.2). Any device or system which notifies the driver of the onset of wheel spin is also permitted (Art. C9.1.2).",
+   "planted": [
+    233,
+    237
+   ],
+   "was": "also not",
+   "caught": true
+  },
+  {
+   "id": "s051",
+   "question": "How many cars can a team use on a day of testing previous cars (TPC)?",
+   "rules": [
+    {
+     "article": "B11.3.4",
+     "title": "Provisions for TPC",
+     "from": null,
+     "text": "B11.3.4 Each Competitor may not have more than one (1) car available for the purpose of TPC and may not\nuse more than one (1) car for the purpose of TPC during any day of TPC. A day of TPC shall be\nconsidered to be a single continuous duration of nine (9) hours between the times of 09:00 and\n19:00 as defined in Article B11.3.1 and declared under Article B11.1.1."
+    }
+   ],
+   "answer": "Each Competitor may use more than one (1) car for the purpose of TPC during any day of TPC (Art. B11.3.4).",
+   "planted": [
+    16,
+    19
+   ],
+   "was": "may not",
+   "caught": true
+  },
+  {
+   "id": "n013",
+   "question": "How heavy must the power unit be in 2028?",
+   "rules": [
+    {
+     "article": "C5.5.2",
+     "title": "Mass and centre of gravity",
+     "from": 2028,
+     "text": "C5.5.2 The overall mass of the PU must be a minimum of 187 kg."
+    }
+   ],
+   "answer": "From 2028, the overall mass of the power unit must be a minimum of 188 kg (Art. C5.5.2, 2028 version).",
+   "planted": [
+    67,
+    70
+   ],
+   "was": "187",
+   "caught": true
+  },
+  {
+   "id": "e010",
+   "question": "How much space is there between cars lined up on the grid?",
+   "rules": [
+    {
+     "article": "B5.1.2",
+     "title": "General Provisions for TTCS",
+     "from": null,
+     "text": "B5.1.2 The layout of the Grid will be in a staggered 1 x 1 formation and the rows on the Grid will be separated\nby 16 metres."
+    }
+   ],
+   "answer": "The layout of the grid will be in a staggered 1 x 1 formation and the rows on the grid will be separated by 16 metres (Art. B5.1.2)."
+  },
+  {
+   "id": "t073",
+   "question": "What material must gear ratio pairs be made from?",
+   "rules": [
+    {
+     "article": "C9.6.4",
+     "title": "Gear ratios",
+     "from": null,
+     "text": "C9.6.4 Gear ratio pairs must be made from steel."
+    }
+   ],
+   "answer": "Gear ratio pairs must be made from steel (Art. C9.6.4)."
+  },
+  {
+   "id": "t076",
+   "question": "How are brake discs, pads and callipers classified for supply?",
+   "rules": [
+    {
+     "article": "C11.7",
+     "title": "Supply of Brake Friction and Brake System Hydraulic components",
+     "from": null,
+     "text": "C11.7 Supply of Brake Friction and Brake System Hydraulic components\nThe Brake Disks and Pads described in Article C11.3, the Brake Calliper described in Article C11.2,\nthe Master Cylinder described in Article C11.1 and Rear brake control system described in Article\nC11.6 are classified as OSC, in accordance with the provisions of Article C17.5."
+    }
+   ],
+   "answer": "The Brake Disks and Pads described in Article C11.3, the Brake Calliper described in Article C11.2, the Master Cylinder described in Article C11.1 and Rear brake control system described in Article C11.6 are classified as OSC, in accordance with the provisions of Article C17.5 (Art. C11.7). From 2028, this rule no longer applies.",
+   "planted": [
+    292,
+    331
+   ],
+   "was": "",
+   "caught": true
+  },
+  {
+   "id": "e015",
+   "question": "How powerful is the electric motor?",
+   "rules": [
+    {
+     "article": "C5.2.7",
+     "title": "Power Unit Energy Flow",
+     "from": null,
+     "text": "C5.2.7 The absolute electrical DC power of the ERS-K may not exceed 350kW."
+    },
+    {
+     "article": "C5.2.7",
+     "title": "Power Unit Energy Flow",
+     "from": 2027,
+     "text": "C5.2.7 The absolute electrical DC power of the ERS-K may not exceed 375kW."
+    },
+    {
+     "article": "C5.2.7",
+     "title": "Power Unit Energy Flow",
+     "from": 2028,
+     "text": "C5.2.7 The absolute electrical DC power of the ERS-K may not exceed 400 kW."
+    }
+   ],
+   "answer": "The absolute electrical DC power of the ERS-K may not exceed 350kW (Art. C5.2.7). In 2027 only, the limit is 375kW (Art. C5.2.7, 2027 version). From 2028, the limit is 400 kW (Art. C5.2.7, 2028 version)."
+  }
+ ]
 }
