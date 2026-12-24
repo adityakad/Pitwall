@@ -4,13 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Atlas, labelFor, loadAtlas, regions } from "@/lib/atlas";
+import { air, arrive } from "@/lib/flight/flight";
 import { entryHref } from "@/lib/regulations";
 import { Engine, WIDE, columnWidth } from "@/lib/scene/engine";
 import { placeLabels } from "@/lib/scene/labels";
 import { readLook } from "@/lib/scene/look";
 import { questionAbout } from "@/lib/prepared";
 import { PARTS, type PartKey } from "@/lib/scene/parts";
-import { buildPoints } from "@/lib/scene/points";
+import { pointsOf } from "@/lib/scene/points";
 import { Renderer } from "@/lib/scene/renderer";
 
 export interface SceneProps {
@@ -32,6 +33,9 @@ const TOUR: PartKey[] = ["power-unit", "front-wing", "halo", "floor", "rear-wing
 const TOUR_STARTS = 5200;
 const TOUR_STEP = 6000;
 const PAUSED_KEY = "pitwall:motion-paused";
+
+/** What the mask in the styles lets through while the text stands beside the car. */
+const besideText = (x: number) => 0.12 + 0.88 * Math.min(1, Math.max(0, (x - 0.38) / 0.14));
 
 const reducedMotion = () => window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
 
@@ -70,6 +74,9 @@ export default function Scene(props: SceneProps) {
   showRef.current = show;
   const partRef = useRef(part);
   partRef.current = part;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+  const told = useRef(false); // the engine knows what the page shows
 
   // --- set up once, then draw every frame ---------------------------------------------------
   useEffect(() => {
@@ -81,7 +88,7 @@ export default function Scene(props: SceneProps) {
 
     void loadAtlas().then((loaded) => {
       if (gone) return;
-      const cloud = loaded && buildPoints(loaded);
+      const cloud = loaded && pointsOf(loaded);
       renderer = loaded && cloud && Renderer.create(canvas, cloud, loaded.entries.length, PARTS.findIndex((p) => p.key === "power-unit"));
       if (!loaded || !cloud || !renderer) return onUnavailable();
       const engine = new Engine(loaded, cloud);
@@ -105,8 +112,12 @@ export default function Scene(props: SceneProps) {
       let slow = 0;
       let ratio = Math.min(window.devicePixelRatio || 1, 2);
       let [width, height] = [0, 0];
+      let opened = false;
+      let held = false; // drawn, but the lines are still on their way from the page before
+      const picture = () => renderer!.picture(modeRef.current === "car" && width >= WIDE ? besideText : undefined);
       const frame = (now: number) => {
         raf = requestAnimationFrame(frame);
+        if (held || !told.current) return void (last = now);
         const dt = Math.min(0.05, (now - last) / 1000);
         // a device that can't keep up gets fewer pixels, not fewer frames
         slow = now - last > 34 ? slow + 1 : Math.max(0, slow - 0.25);
@@ -119,9 +130,16 @@ export default function Scene(props: SceneProps) {
         const resized = clientWidth !== width || clientHeight !== height;
         [width, height] = [clientWidth, clientHeight];
         if (!width || (engine.still && !engine.dirty && !resized)) return;
-        const state = engine.step(dt, width, height);
+        const landing = !opened && air.coming;
+        const state = landing ? engine.settle(width, height) : engine.step(dt, width, height);
         renderer!.setEntries(engine.levels(), engine.later);
         renderer!.draw(state, width, height, ratio);
+        if (!opened) cleanups.push(air.offer(canvas, picture));
+        opened = true;
+        if (landing) {
+          held = true;
+          return arrive(canvas, picture(), () => (held = false));
+        }
         overlay(engine, width, height);
       };
       raf = requestAnimationFrame(frame);
@@ -208,6 +226,7 @@ export default function Scene(props: SceneProps) {
   const looked = picked ?? touring;
   useEffect(() => engineRef.current?.setPart(looked, true), [looked, atlas]);
   useEffect(() => engineRef.current?.setPart(part, false), [part, atlas]);
+  useEffect(() => void (told.current = !!atlas), [atlas]);
 
   // Until someone takes over, the car introduces its parts one by one.
   useEffect(() => {
@@ -261,7 +280,7 @@ export default function Scene(props: SceneProps) {
   const rules = part && atlas?.parts.get(part);
 
   return (
-    <div className={`scene scene-${mode}${settled ? " settled" : ""}`}>
+    <div className={`scene scene-${mode}${settled ? " settled" : ""}`} data-scene>
       <canvas
         ref={canvasRef}
         aria-hidden="true"

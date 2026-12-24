@@ -26,7 +26,10 @@ import { SiteNav } from "./SiteNav";
 import { StartLights } from "./StartLights";
 import { UrlRequest } from "./UrlRequest";
 
-const Scene = dynamic(() => import("./Scene"), { ssr: false });
+const Scene = dynamic(() => import("./Scene"), {
+  ssr: false,
+  loading: () => <div className="scene" data-scene />, // the lines wait for it: lib/flight
+});
 
 type Health = "checking" | "ok" | "waking";
 

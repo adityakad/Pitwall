@@ -2,9 +2,10 @@
 // in it moves. The front page runs its own loop (components/Scene.tsx).
 
 import { type Atlas, loadAtlas } from "../atlas";
+import { air, arrive } from "../flight/flight";
 import { Engine } from "./engine";
 import { readLook } from "./look";
-import { buildPoints } from "./points";
+import { pointsOf } from "./points";
 import { type Frame, type Look, Renderer } from "./renderer";
 
 const NO_PART = 99; // no glowing engine: colour marks what the page is about, and nothing else
@@ -14,6 +15,8 @@ export interface Layer {
   setLook(look: Look, canvas: HTMLCanvasElement): void;
   /** Moves on by `dt` seconds, and says whether it is still moving. */
   advance(dt: number, still: boolean): boolean;
+  /** The car came from another page, and is whole. */
+  landed?(): void;
   draw(view: Float32Array, frame: Frame, width: number, height: number, ratio: number): void;
 }
 
@@ -32,12 +35,13 @@ export function startSmallScene(canvas: HTMLCanvasElement, options: SmallScene):
   let gone = false;
   let renderer: Renderer | null = null;
   let relook = () => {};
+  let withdraw = () => {};
   const scheme = window.matchMedia("(prefers-color-scheme: dark)");
 
   async function begin() {
     const atlas = await loadAtlas();
     if (gone) return;
-    const cloud = atlas && buildPoints(atlas);
+    const cloud = atlas && pointsOf(atlas);
     renderer = cloud && Renderer.create(canvas, cloud, atlas.entries.length, NO_PART);
     if (!atlas || !cloud || !renderer) return options.onFail();
     const engine = new Engine(atlas, cloud);
@@ -59,12 +63,14 @@ export function startSmallScene(canvas: HTMLCanvasElement, options: SmallScene):
     const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     engine.still = still || !options.opening; // open on the finished picture
     let ready = false;
+    let held = false; // drawn, but the lines are still on their way from the page before
     let last = performance.now();
     let awake = 0; // seconds left to draw: nothing moves once the camera has settled
     let [width, height] = [0, 0];
     const ratio = Math.min(window.devicePixelRatio || 1, 2);
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
+      if (held) return;
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const { clientWidth, clientHeight } = canvas;
@@ -72,11 +78,23 @@ export function startSmallScene(canvas: HTMLCanvasElement, options: SmallScene):
       [width, height] = [clientWidth, clientHeight];
       if (layer?.advance(dt, still)) awake = Math.max(awake, 0.5);
       if (!width || (awake -= dt) < 0) return;
-      const state = engine.step(dt, width, height);
+      const landing = !ready && air.coming;
+      const state = landing ? engine.settle(width, height) : engine.step(dt, width, height);
       engine.still = still;
       renderer!.setEntries(engine.levels(), engine.later);
       const view = renderer!.draw(state, width, height, ratio);
       layer?.draw(view, state, width, height, ratio);
+      if (!ready) withdraw = air.offer(canvas, () => renderer!.picture());
+      if (landing) {
+        held = true;
+        ready = true;
+        return arrive(canvas, renderer!.picture(), () => {
+          held = false;
+          awake = 4;
+          layer?.landed?.();
+          options.onReady(engine, atlas);
+        });
+      }
       options.onFrame?.(engine, atlas, width, height);
       if (!ready) options.onReady(engine, atlas);
       ready = true;
@@ -99,6 +117,7 @@ export function startSmallScene(canvas: HTMLCanvasElement, options: SmallScene):
     watcher.disconnect();
     cancelAnimationFrame(raf);
     scheme.removeEventListener("change", relook);
+    withdraw();
     renderer?.dispose();
   };
 }

@@ -2,6 +2,7 @@
 // the people and the lights. Everything is made of points, like the car on the front page.
 
 import { type Vec3, carStrokes } from "../scene/car";
+import { type Picture, RECORDED, SPOT, joined, record, spotsFrom } from "../flight/picture";
 import { link } from "../scene/gl";
 import { readColor } from "../scene/look";
 import { PARTS } from "../scene/parts";
@@ -11,6 +12,7 @@ import { CARS, type CarState, GANTRY, LEAVE, type Lamps, PEOPLE, type Pose, type
 
 const WALL = 8.6; // z of the pit wall
 const EDGE = 6.6; // z of the white lines
+const GLOW = 40; // px: a point this large is a glow, not a point
 
 const HEAD = `#version 300 es
 precision highp float;
@@ -166,6 +168,8 @@ export class GridRenderer {
   private lamps: Pass;
   private instances = new Float32Array(CARS * 7);
   private instanceBuffer: WebGLBuffer;
+  private drawn = { width: 0, height: 0, ratio: 1 };
+  private onTrack = false; // whether there are any cars to be seen
 
   /** null when the browser has no WebGL2: the page then tells the story without the picture. */
   static create(canvas: HTMLCanvasElement, detail: number): GridRenderer | null {
@@ -196,7 +200,7 @@ export class GridRenderer {
 
   private pass(vertex: string, fragment: string, data: Float32Array, sizes: number[], instanced = false): Pass {
     const { gl } = this;
-    const program = link(gl, vertex, fragment);
+    const program = link(gl, vertex, fragment, fragment === LINE_FRAGMENT ? undefined : RECORDED);
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -281,6 +285,31 @@ export class GridRenderer {
     gl.uniform1f(this.lamps.at("uBluePanels"), frame.lamps.blue);
     gl.uniform1f(this.lamps.at("uHeight"), h / 2);
     gl.drawArrays(gl.POINTS, 0, this.lamps.count);
+    this.drawn = { width, height, ratio };
+    this.onTrack = frame.cars.some((c) => c.shown > 0);
+  }
+
+  /** The points as they were last drawn, for the way to the next page. The glow around the lamps
+   * stays behind. */
+  picture(): Picture | null {
+    const { gl } = this;
+    if (!this.drawn.width) return null;
+    const lists: Float32Array[] = [];
+    for (const pass of [this.cars, this.world, this.people, this.lamps]) {
+      if (pass === this.cars && !this.onTrack) continue;
+      const copies = pass === this.cars ? CARS : 1;
+      gl.useProgram(pass.program);
+      gl.bindVertexArray(pass.vao);
+      const raw = record(gl, pass.count * copies, () => {
+        if (copies > 1) gl.drawArraysInstanced(gl.POINTS, 0, pass.count, copies);
+        else gl.drawArrays(gl.POINTS, 0, pass.count);
+      });
+      if (!raw) return null;
+      lists.push(spotsFrom(raw, this.drawn));
+    }
+    const spots = joined(lists);
+    for (let i = 0; i < spots.length; i += SPOT) if (spots[i + 2] > GLOW) spots[i + 6] = 0;
+    return { spots, lines: false };
   }
 
   dispose(): void {

@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { Flight } from "@/components/Flight";
 import "./globals.css";
 
 // Archivo (SIL Open Font License, see app/fonts/OFL.txt), served from here: its width axis does
@@ -31,7 +32,10 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={archivo.variable}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <Flight />
+      </body>
     </html>
   );
 }

@@ -75,7 +75,7 @@ export function DailyQuestion({ day, today, first, question, article }: Props) {
   return (
     <>
       {!flat && (
-        <div className="daily-picture" aria-hidden="true">
+        <div className="daily-picture" aria-hidden="true" data-scene>
           <canvas ref={canvasRef} />
           <span ref={tagRef}>{article.name}</span>
         </div>

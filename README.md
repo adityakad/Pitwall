@@ -509,6 +509,12 @@ It's a conversation: follow-ups are sent with the earlier turns, and the page sh
 - **The day** changes at midnight UTC, on the server. Only that day's question reaches the browser, and a later day's address is a 404. What a visitor answered stays in their browser.
 - **A shared day** (`/daily/2026-12-24`) has its own preview image, with the question and the choices but not the answer.
 
+**From page to page** the picture is never loaded anew. When a page goes, its points stay on the screen and fly to their places in the next one's picture: the car comes apart and rains into the wall of rules, each line into the block of its rule; the wall becomes the question mark, the grid or the car again.
+
+- **Exact at both ends.** A scene doesn't describe itself to the next one. Its own shader runs once more with WebGL2's transform feedback, which writes down where the graphics card put every point, how large and in which colour ([`picture.ts`](web/lib/flight/picture.ts)). The flight ([`flight.ts`](web/lib/flight/flight.ts)) starts on that picture and ends on the next one's, which then takes over in the same frame.
+- **Pages without a picture** send the lines into the wordmark at the top, and the next picture comes out of it. While a page waits for the API, the lines hang in the air.
+- **Never in the way.** The page changes at once and the text is there to read and click: the points fly behind it, except to and from the wordmark. Changing your mind midway sends them off from where they are. With reduced motion, paused motion or no WebGL2, pages change as they always did. The code (about 12 KB) loads when the first page has settled.
+
 **The start of a race** (`/start`): scrolling runs the clock from forty minutes before the formation lap to the lights.
 
 - **The grid:** one car's geometry, drawn 22 times by the graphics card in the places Art. B5.1.2 gives, with the people, the tyre blankets, the engines and the lights as the rules have them at each moment. What happens when is plain data and pure functions ([`steps.ts`](web/lib/start/steps.ts), [`story.ts`](web/lib/start/story.ts)); only [`renderer.ts`](web/lib/start/renderer.ts) draws, and only while something moves.
@@ -676,6 +682,7 @@ web/               Next.js app: chat (/), regulations browser (/regulations), ev
   lib/scene/       the 3D scene: car geometry, points, camera and motion, WebGL renderer
   lib/start/       the start page: clock, grid, lights, renderer
   lib/daily/       the daily question: calendar, letters made of points, their flight
+  lib/flight/      from page to page: what a scene drew, who flies where, the flight
   lib/preview/     preview images for links
   e2e/             Playwright tests, mock API, live smoke test, demo recorder
 tests/             unit tests (fakes for models and Gemini); integration tests marked

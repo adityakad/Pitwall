@@ -2,6 +2,7 @@
 
 import { TRACK_LENGTH } from "./car";
 import { link } from "./gl";
+import { type Picture, RECORDED, record, spotsFrom } from "../flight/picture";
 import { FLOATS, type PointCloud } from "./points";
 
 const VERTEX = `#version 300 es
@@ -169,6 +170,7 @@ export interface Frame {
   search: number; // 0..1: the rest of the map steps back while results are shown
   scan: number; // radius of the wave of light while searching; 0 for none
   opacity: number;
+  traced: number; // 0..1: how much of the curves the points sit on can be seen
   lit: number; // 0..1: how far the rules that change have come up
   fine: number; // size of the points; below 1 for a small picture
 }
@@ -218,6 +220,7 @@ export class Renderer {
   private curves: Pass;
   private states: Uint8Array;
   private rows: number;
+  private drawn = { width: 0, height: 0, ratio: 1 };
 
   /** null when the browser has no WebGL2: the page then shows without the scene. */
   static create(canvas: HTMLCanvasElement, cloud: PointCloud, entries: number, powerPart: number): Renderer | null {
@@ -238,7 +241,7 @@ export class Renderer {
     powerPart: number,
   ) {
     const power = (source: string) => source.replaceAll("POWER", String(powerPart));
-    this.points = this.pass(power(VERTEX), FRAGMENT, cloud.data, FLOATS, [[3, 0], [3, 3], [4, 6], [2, 10]]);
+    this.points = this.pass(power(VERTEX), FRAGMENT, cloud.data, FLOATS, [[3, 0], [3, 3], [4, 6], [2, 10]], RECORDED);
     this.curves = this.pass(power(LINE_VERTEX), LINE_FRAGMENT, cloud.curves, 6, [[3, 0], [3, 3]]);
 
     this.rows = Math.ceil(entries / 64);
@@ -252,9 +255,9 @@ export class Renderer {
   }
 
   /** Compile a program and lay out its interleaved buffer: [size, offset] per attribute. */
-  private pass(vertex: string, fragment: string, data: Float32Array, stride: number, layout: [number, number][]): Pass {
+  private pass(vertex: string, fragment: string, data: Float32Array, stride: number, layout: [number, number][], recorded?: string[]): Pass {
     const { gl } = this;
-    const program = link(gl, vertex, fragment);
+    const program = link(gl, vertex, fragment, recorded);
     const vao = gl.createVertexArray()!;
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -330,11 +333,23 @@ export class Renderer {
     };
     if (frame.morph < 0.22) {
       use(this.curves);
+      gl.uniform1f(this.curves.u.uOpacity!, frame.opacity * frame.traced);
       gl.drawArrays(gl.LINES, 0, this.cloud.curves.length / 6);
     }
     use(this.points);
     gl.drawArrays(gl.POINTS, 0, this.cloud.count);
+    this.drawn = { width, height, ratio: pixelRatio };
     return view;
+  }
+
+  /** The points as they were last drawn, for the way to the next page. */
+  picture(shade?: (x: number) => number): Picture | null {
+    const { gl, points, cloud } = this;
+    if (!this.drawn.width) return null;
+    gl.useProgram(points.program);
+    gl.bindVertexArray(points.vao);
+    const raw = record(gl, cloud.count, () => gl.drawArrays(gl.POINTS, 0, cloud.count));
+    return raw && { spots: spotsFrom(raw, this.drawn, undefined, shade), lines: true };
   }
 
   dispose(): void {

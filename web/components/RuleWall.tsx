@@ -1,8 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { type PointerEvent, type ReactNode, useRef, useState } from "react";
+import { type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { loadAtlas } from "@/lib/atlas";
+import { air, moving } from "@/lib/flight/flight";
+import { blocksOf, wallPicture } from "@/lib/flight/places";
 import { type RawRule, type RuleNote, type State, loadRulebook, noteFor } from "@/lib/rulebook";
+import { pointsOf } from "@/lib/scene/points";
 
 const LEGEND: { state: Exclude<State, "same">; name: string }[] = [
   { state: "amended", name: "reworded" },
@@ -18,6 +22,34 @@ export function RuleWall({ next, counts, children }: { next: number; counts: Rec
   const [only, setOnly] = useState<State | null>(null);
   const [tip, setTip] = useState<(RuleNote & { x: number; y: number }) | null>(null);
   const pointed = useRef<Element | null>(null);
+
+  // The lines of the rules come from the page before, each to the block of its rule, and leave from
+  // there. Before the first paint: the blocks wait for them.
+  useLayoutEffect(() => {
+    if (air.coming) wall.current!.dataset.landing = "yes";
+  }, []);
+  useEffect(() => {
+    const el = wall.current!;
+    let gone = false;
+    let withdraw = () => {};
+    const load = async () => {
+      const [atlas, book] = await Promise.all([loadAtlas(), loadRulebook()]);
+      if (gone) return;
+      const show = () => void delete el.dataset.landing;
+      if (!atlas || !book) return show();
+      const blocks = blocksOf(atlas, book);
+      const picture = () => wallPicture(el, pointsOf(atlas), blocks, book);
+      withdraw = air.offer(el, picture);
+      if (el.dataset.landing) air.land(el, picture(), show, 0.35);
+    };
+    // on a first visit, only what is ahead needs them
+    const waiting = el.dataset.landing ? void load() : window.setTimeout(() => moving() && void load(), 2500);
+    return () => {
+      gone = true;
+      window.clearTimeout(waiting ?? undefined);
+      withdraw();
+    };
+  }, []);
 
   async function ruleAt(block: Element): Promise<RawRule | undefined> {
     const chapter = block.closest<HTMLElement>("[data-chapter]")?.dataset.chapter?.split(":");
@@ -53,6 +85,7 @@ export function RuleWall({ next, counts, children }: { next: number; counts: Rec
       <div
         ref={wall}
         className="wall"
+        data-scene
         data-only={only ?? undefined}
         onPointerMove={point}
         onPointerLeave={() => {

@@ -81,6 +81,7 @@ export class Engine {
   private hits: Hit[] = [];
   later: number[] = []; // entries that change in a later season, lit on the car
   private lit = 0;
+  private traced = 1;
   private hovered = -1;
   private hoverLevel = 0;
   private frame: Frame | null = null;
@@ -188,6 +189,18 @@ export class Engine {
 
   // --- time --------------------------------------------------------------------------------
 
+  /** Go straight to the picture everything is moving towards. The lines of the rules arrive there
+   * from another page (lib/flight); the curves of the car come up when they have. */
+  settle(width: number, height: number): Frame {
+    const { still } = this;
+    this.still = true;
+    this.hold = 0;
+    this.traced = 0;
+    const frame = this.step(0, width, height);
+    this.still = still;
+    return frame;
+  }
+
   step(dt: number, width: number, height: number): Frame {
     const { still, paused } = this;
     const ease = (rate: number) => (still ? 1 : 1 - Math.exp(-rate * dt));
@@ -221,6 +234,7 @@ export class Engine {
       hit.cited += (hit.goal.cited - hit.cited) * ease(4);
     }
     this.hits = this.hits.filter((h) => h.goal.found > 0 || h.found > 0.01);
+    this.traced = Math.min(1, this.traced + dt / 0.9);
     if (this.later.length) this.lit = still ? 1 : Math.min(1, this.lit + dt / 1.8);
     this.hoverLevel += ((this.hovered >= 0 ? 1 : 0) - this.hoverLevel) * ease(12);
     this.scan = onMap && this.searching && !still ? (this.scan + dt * 0.75) % 1.5 : 0;
@@ -287,6 +301,7 @@ export class Engine {
       scan: this.scan,
       opacity: this.opacity,
       lit: this.lit,
+      traced: this.traced,
       // up close, points would grow into blots
       fine: (this.compact && height < 480 ? 0.5 + 0.25 * Math.max(this.morph, this.lit) : 1) * (this.room ? Math.min(1, c.distance / 9) : 1),
     };

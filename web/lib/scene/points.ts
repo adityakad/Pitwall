@@ -84,6 +84,14 @@ const WHOLE_CAR: Partial<Record<PartKey, number>> = {
   "rear-wing": 0.06,
 };
 
+let made: { atlas: Atlas; cloud: PointCloud } | null = null;
+
+/** The same atlas gives the same points: made once, for every page that shows them. */
+export function pointsOf(atlas: Atlas): PointCloud {
+  if (made?.atlas !== atlas) made = { atlas, cloud: buildPoints(atlas) };
+  return made.cloud;
+}
+
 export function buildPoints(atlas: Atlas): PointCloud {
   const rand = random(2026);
   const keys = PARTS.map((p) => p.key);

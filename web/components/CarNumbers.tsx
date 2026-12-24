@@ -72,6 +72,7 @@ export function CarNumbers({ numbers, start }: Props) {
               setPlaying(garage.playing);
             });
           },
+          landed: () => garage.gathered(),
           draw: (matrix, frame, width, height, ratio) => glass.draw(garage.drawn(), matrix, frame, width, height, ratio),
         };
       },
@@ -177,7 +178,7 @@ export function CarNumbers({ numbers, start }: Props) {
   return (
     <div className={`car-stage${failed ? " car-flat" : ""}`}>
       {!failed && (
-        <div className="car-picture">
+        <div className="car-picture" data-scene>
           <canvas
             ref={canvasRef}
             aria-hidden="true"

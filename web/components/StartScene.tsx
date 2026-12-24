@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { air, arrive } from "@/lib/flight/flight";
 import { entryHref } from "@/lib/regulations";
 import { type Sequence, type Verdict, judge, litAt, remark, seconds, sequence } from "@/lib/start/lights";
 import { GridRenderer } from "@/lib/start/renderer";
@@ -10,6 +11,7 @@ import { type CarState, YOU, carAt, CARS, lampsAt, launch, poseAt, startAt } fro
 
 const WHEEL = 0.357; // m, radius
 const BEST_KEY = "pitwall:best-start";
+const LAMP = 190; // ms from one light to the next, when the grid has just come together
 const AGAIN = 1200; // ms of blue when it isn't the first time
 
 type Stage = "ready" | "running" | "false" | "done";
@@ -71,6 +73,10 @@ export function StartScene() {
     let slow = 0;
     let ratio = Math.min(window.devicePixelRatio || 1, 2);
     let middles: number[] = [];
+    let opened = false;
+    let held = false; // drawn, but the points are still on their way from the page before
+    let landed = -Infinity; // when they came
+    let withdraw = () => {};
     let began = false; // scrolled past the title, over which all five lights are on
 
     const measure = () => {
@@ -92,6 +98,7 @@ export function StartScene() {
       wake.current();
     };
     wake.current = () => {
+      if (held) return;
       if (awake <= 0) {
         last = performance.now();
         raf = requestAnimationFrame(frame);
@@ -118,7 +125,12 @@ export function StartScene() {
 
       const state = run.current;
       const pose = poseAt(place);
+      const landing = !opened && !!renderer && air.coming;
       let lamps = began ? lampsAt(place) : { red: 5, green: 0, blue: 0 };
+      if (landing || (!began && now - landed < LAMP * 5)) {
+        lamps.red = landing ? 0 : Math.floor((now - landed) / LAMP); // the lights come on last, one by one
+        awake = Math.max(awake, 0.5);
+      }
       let cars: CarState[] = [];
       let lit = "";
       if (state) {
@@ -166,6 +178,17 @@ export function StartScene() {
           height,
           ratio,
         );
+        if (!opened) withdraw = air.offer(canvas, () => renderer.picture());
+        opened = true;
+        if (landing) {
+          held = true;
+          awake = 0;
+          return arrive(canvas, renderer.picture(), () => {
+            held = false;
+            landed = performance.now();
+            wake.current();
+          });
+        }
       }
       awake -= dt;
       if (awake > 0) raf = requestAnimationFrame(frame);
@@ -190,6 +213,7 @@ export function StartScene() {
       scheme.removeEventListener("change", relook);
       window.removeEventListener("scroll", scrolled);
       sizes.disconnect();
+      withdraw();
       renderer?.dispose();
     };
   }
@@ -262,7 +286,7 @@ export function StartScene() {
 
   return (
     <div className={failed ? "start no-scene" : "start"}>
-      <canvas ref={canvasRef} className="start-canvas" aria-hidden="true" />
+      <canvas ref={canvasRef} className="start-canvas" aria-hidden="true" data-scene />
       <div ref={clockRef} className="start-clock" aria-hidden="true">
         <span>{clock(STEPS[0].at!)}</span>
         <small>to the formation lap</small>

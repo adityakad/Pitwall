@@ -3,9 +3,11 @@
 // article that settles it lights up, and come together again as the answer.
 
 import { loadAtlas } from "../atlas";
+import { air, arrive } from "../flight/flight";
+import { RECORDED, record, spotsFrom } from "../flight/picture";
 import { link } from "../scene/gl";
 import { readColor, readLook } from "../scene/look";
-import { FLOATS, buildPoints, scattered } from "../scene/points";
+import { FLOATS, pointsOf, scattered } from "../scene/points";
 import { FOV, type Frame, type Look, type Rgb, projectPoint, viewMatrix } from "../scene/renderer";
 import { letters } from "./letters";
 
@@ -176,14 +178,14 @@ export function startSwarm(canvas: HTMLCanvasElement, options: SwarmOptions): Sw
     const atlas = await loadAtlas();
     if (gone) return;
     const family = getComputedStyle(document.body).fontFamily;
-    const cloud = atlas && buildPoints(atlas);
+    const cloud = atlas && pointsOf(atlas);
     const [ask, word] = cloud ? await Promise.all([letters("?", family, cloud.count), letters(options.word, family, cloud.count)]) : [];
     if (gone) return;
     gl = canvas.getContext("webgl2", { alpha: true, antialias: false, premultipliedAlpha: true });
     if (!atlas || !cloud || !ask || !word || !gl) return onFail();
     let program: WebGLProgram;
     try {
-      program = link(gl, VERTEX, FRAGMENT);
+      program = link(gl, VERTEX, FRAGMENT, RECORDED);
     } catch (err) {
       console.warn("PitWall: picture unavailable", err);
       return onFail();
@@ -197,7 +199,8 @@ export function startSwarm(canvas: HTMLCanvasElement, options: SwarmOptions): Sw
     const home = atlas.entries[article!].position;
     const data = new Float32Array(cloud.count * STRIDE);
     const places = scattered(cloud.count); // neighbours in the rules end up far apart in the letters
-    [...rest, ...own].forEach((line, i) => {
+    const order = [...rest, ...own];
+    order.forEach((line, i) => {
       const from = line * FLOATS;
       const mine = i >= rest.length;
       const place = places[i];
@@ -231,9 +234,12 @@ export function startSwarm(canvas: HTMLCanvasElement, options: SwarmOptions): Sw
     window.addEventListener("pointermove", move, { passive: true });
     document.documentElement.addEventListener("pointerleave", leave);
 
-    // the first thing to see is the map gathering into letters
-    let opacity = still ? 1 : 0;
-    if (!still) {
+    // the first thing to see is the map gathering into letters, unless the lines come from
+    // another page: then the letters wait for them
+    const landing = air.coming;
+    let held = false;
+    let opacity = still || landing ? 1 : 0;
+    if (!still && !landing) {
       journey = { from: 1, steps: [[1.5, phase]], t: 0 };
       phase = 1;
     }
@@ -243,8 +249,16 @@ export function startSwarm(canvas: HTMLCanvasElement, options: SwarmOptions): Sw
     let time = 0;
     let turn = 0;
     let size = "";
+    let drawn = { width: 0, height: 0, ratio: 1 };
+    const picture = () => {
+      if (!drawn.width) return null;
+      const raw = record(gl!, cloud.count, () => gl!.drawArrays(gl!.POINTS, 0, cloud.count));
+      return raw && { spots: spotsFrom(raw, drawn, order), lines: true };
+    };
+    const withdraw = air.offer(canvas, picture);
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
+      if (held) return void (last = now);
       const dt = Math.min(0.05, (now - last) / 1000);
       last = now;
       const { clientWidth: width, clientHeight: height } = canvas;
@@ -317,17 +331,23 @@ export function startSwarm(canvas: HTMLCanvasElement, options: SwarmOptions): Sw
       const big = own.length < 5 ? 1.5 : 1; // a rule of one line should be seen as well
       if (phase > 0.5) drawAt(phase, 0.16, rest.length, own.length, 3.2 * big);
       drawAt(phase, 1, 0, cloud.count, big);
+      drawn = { width, height, ratio };
 
       // the article's name, at its place on the map
       const [x, y] = projectPoint(matrix, { shift } as unknown as Frame, width, height, home.map((v) => v * mapSize));
       tag.style.transform = `translate(${x}px, ${y}px)`;
       tag.style.opacity = String(landed ? 0 : Math.max(0, 1 - Math.abs(phase - 1.03) / 0.12));
+      if (!ready && landing) {
+        held = true;
+        arrive(canvas, picture(), () => (held = false));
+      }
       if (!ready) onReady();
       ready = true;
     };
     raf = requestAnimationFrame(frame);
 
     dispose = () => {
+      withdraw();
       scheme.removeEventListener("change", relook);
       window.removeEventListener("pointermove", move);
       document.documentElement.removeEventListener("pointerleave", leave);

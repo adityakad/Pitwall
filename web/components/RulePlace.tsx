@@ -69,7 +69,7 @@ export function RulePlace({ id, place, closest }: { id: string; place: Place; cl
 
   return (
     <section className={`place place-${view}`}>
-      <div className="place-view">
+      <div className="place-view" data-scene>
         <canvas
           ref={canvasRef}
           aria-hidden="true"

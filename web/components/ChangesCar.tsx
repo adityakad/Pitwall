@@ -52,7 +52,7 @@ export function ChangesCar({ ids, season, seasons, part, boxes }: Props) {
 
   if (failed) return null; // no WebGL: the links below still work
   return (
-    <figure className="changes-car">
+    <figure className="changes-car" data-scene>
       <canvas
         ref={canvasRef}
         aria-hidden="true"

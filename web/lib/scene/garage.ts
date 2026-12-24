@@ -161,6 +161,11 @@ export class Garage {
 
   // --- time --------------------------------------------------------------------------------
 
+  /** The car is whole already: no need to wait for it. */
+  gathered(): void {
+    this.clock = Math.max(this.clock, OPENING);
+  }
+
   /** Moves on, and says whether anything is still on the move. `onStep`: the next one came up. */
   advance(dt: number, onStep?: (step: number | null) => void): boolean {
     const { still } = this;
