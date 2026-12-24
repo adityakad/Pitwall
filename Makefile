@@ -32,8 +32,9 @@ ingest: ## Parse data/raw/*.pdf into data/processed/chunks.jsonl
 index: ## Embed the chunks and save the vectors in data/qdrant (or in Qdrant, if QDRANT_URL is set)
 	uv run python -m pitwall.retrieval index
 
-atlas: ## Rebuild the web app's map of the rulebook and its closest rules from the index
+atlas: ## Rebuild what the web app shows of the rulebook without asking the API: map, wall, closest rules, examples
 	uv run --with scikit-learn python -m pitwall.atlas
+	WEB_APP_URL=https://pitwall-web-one.vercel.app uv run python -m pitwall.mcp_server web/data/connect.json
 
 answers: ## Answer the web app's suggested questions ahead of time (Gemini calls only for what changed)
 	uv run python -m pitwall.prepared $(ANSWERS_ARGS)

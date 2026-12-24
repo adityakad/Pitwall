@@ -10,9 +10,12 @@ The tools answer in plain text, as a model reads it: the rule word for word, its
 season it holds for, and a link to the FIA's own page.
 """
 
+import json
 import logging
+import sys
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from typing import Annotated
 
 from mcp.server import MCPServer
@@ -27,6 +30,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from pitwall import __version__
 from pitwall.answer.context import mentions
+from pitwall.atlas import source_hashes
 from pitwall.headlines import headlines
 from pitwall.ingest.models import Chunk
 from pitwall.ingest.sections import SECTIONS
@@ -441,8 +445,26 @@ def route(server: MCPServer, trusted: Callable[[str], bool], page: str | None = 
     return Route("/mcp", endpoint=_Door(inner.app, trusted, page))
 
 
+# The calls that the web app's page about this starts with.
+EXAMPLES = (
+    ("search_rules", {"query": "how fast may a car go in the pit lane"}),
+    ("read_rule", {"article": "B8.2.2"}),
+    ("compare_seasons", {"article": "B2.5.2"}),
+    ("list_changes", {}),
+)
+
+
+def examples(rules: Rulebook, sources: Mapping[str, str]) -> dict:
+    calls = [
+        {"tool": tool, "arguments": arguments, "text": getattr(rules, tool)(**arguments)}
+        for tool, arguments in EXAMPLES
+    ]
+    return {"sources": dict(sources), "calls": calls}
+
+
 def main() -> None:
-    """Serve one assistant on this machine, over stdin and stdout."""
+    """Serve one assistant on this machine, over stdin and stdout. With a path, write the web
+    app's examples there instead."""
     from pitwall.config import get_settings
     from pitwall.retrieval import RetrievalComponents
 
@@ -451,7 +473,11 @@ def main() -> None:
     retriever = components.build(settings.retrieval_setup)
     library = Library.load(settings.chunks_path, settings.sources_path, components.chunks)
     rules = Rulebook(library, lambda q, k: retriever.search(q, k=k), settings.web_app_url)
-    make_server(lambda: rules).run()
+    if sys.argv[1:]:
+        found = examples(rules, source_hashes(settings.sources_path))
+        Path(sys.argv[1]).write_text(json.dumps(found, ensure_ascii=False, indent=1) + "\n")
+    else:
+        make_server(lambda: rules).run()
 
 
 if __name__ == "__main__":

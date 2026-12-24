@@ -35,6 +35,16 @@ test("the live site answers a suggested question at once", async ({ page }) => {
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("What tests must the secondary roll structure pass?");
 });
 
+test("an assistant can read a rule from the live API", async ({ page }) => {
+  await page.goto("/connect");
+  await listening(page);
+  await page.getByRole("button", { name: "Read a rule" }).click();
+  await page.getByRole("textbox", { name: "Article number" }).fill("C2.3.3");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.locator(".radio-reply")).toContainText("Live, in");
+  await expect(page.getByRole("region", { name: "What the assistant gets" })).toContainText("3400mm");
+});
+
 test("the live site lists what changes, word by word", async ({ page }) => {
   await page.goto("/regulations/changes");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("What changes next");
@@ -52,7 +62,7 @@ test("the live regulations browser serves an article", async ({ page }) => {
 test("the live evals page shows its score, and links have a preview image", async ({ page, request }) => {
   await page.goto("/evals");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Right \d+ times out of \d+/);
-  for (const path of ["/", "/evals", "/start", "/answer/halo"]) {
+  for (const path of ["/", "/evals", "/start", "/connect", "/answer/halo"]) {
     await page.goto(path);
     // absolute, and on this site: a chat app fetches it from outside
     const url = (await page.locator('meta[property="og:image"]').getAttribute("content"))!;

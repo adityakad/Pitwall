@@ -423,17 +423,30 @@ kbd {
   border-color: var(--accent);
 }
 
-.examples .to-start {
-  grid-column: 1 / -1;
+.mini-wave {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  height: 18px;
+}
+
+.mini-wave i {
+  width: 2.5px;
+  border-radius: 2px;
+  background: var(--cited);
 }
 
 .to-start a {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 0 0;
+  height: 100%;
+  padding: 9px 0;
   border-top: 1px solid var(--line);
   font-size: 15px;
+  line-height: 1.35;
   font-weight: 650;
   color: var(--text);
   text-decoration: none;
@@ -3636,7 +3649,7 @@ mark {
     order: 0;
   }
 
-  .examples .to-start {
+  .examples .to-start.first {
     order: 1; /* the top bar has no room for it here */
   }
 
@@ -3816,6 +3829,315 @@ mark {
   /* long heading trails: keep the links and the nearest heading */
   .breadcrumbs span:not(:last-child) {
     display: none;
+  }
+}
+
+/* --- the rulebook in other assistants: a call as a radio message --------------------------- */
+
+.page-main.connect {
+  max-width: 940px;
+}
+
+.connect h1 {
+  max-width: 16em;
+}
+
+.connect h2 {
+  margin: 64px 0 14px;
+  font-size: 25px;
+  font-weight: 750;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+}
+
+.connect .fine,
+.connect .after {
+  margin: 10px 0 0;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.connect q {
+  color: var(--text);
+}
+
+.connect code {
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-size: 0.92em;
+}
+
+.copy-text {
+  display: flex;
+  align-items: stretch;
+  max-width: 760px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.copy-text pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.copy-text button {
+  flex: none;
+  min-width: 82px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: none;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.copy-text button:hover {
+  background: var(--accent-soft);
+}
+
+.connect > .copy-text {
+  border: 1.5px solid var(--text);
+}
+
+.connect > .copy-text pre {
+  font-size: clamp(14px, 2.1vw, 19px);
+  font-weight: 600;
+}
+
+.radio .filters {
+  margin-top: 0;
+}
+
+.radio-who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.radio-who [role="status"] {
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.radio-call {
+  margin-top: 22px;
+}
+
+.radio-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 6px 14px;
+  background: var(--panel);
+  border: 1.5px solid var(--text);
+  border-radius: var(--radius);
+}
+
+.radio-line:focus-within {
+  border-color: var(--accent);
+}
+
+.radio-line code {
+  color: var(--accent);
+}
+
+.radio-line label {
+  flex: 1;
+  min-width: 0;
+}
+
+.radio-line input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  outline: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.radio-line input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.radio-line button {
+  align-self: stretch;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 3px;
+  background: #d20a00;
+  color: #fff;
+  font-weight: 700;
+  font-stretch: 112%;
+}
+
+.radio-line button:hover {
+  background: #b00800;
+}
+
+.radio-reply {
+  margin-top: 26px;
+}
+
+.radio-reply[data-state="failed"] [role="status"] {
+  color: var(--accent);
+}
+
+.radio-wave {
+  display: flex;
+  align-items: center;
+  gap: clamp(1px, 0.22vw, 2px);
+  height: 92px;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+
+.radio-wave i {
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 7px;
+  height: calc(6% + var(--h) * 94%);
+  border-radius: 2px;
+  background: var(--cited);
+}
+
+.radio-wave .unsaid {
+  opacity: 0.28;
+}
+
+.radio-text {
+  position: relative; /* the words' places are measured from here */
+  max-height: 380px;
+  margin-top: 10px;
+  padding: 16px 18px;
+  overflow-y: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+
+.radio-text p {
+  min-height: 0.7em;
+  margin: 0;
+}
+
+.radio-text .heading {
+  font-weight: 700;
+}
+
+.radio-text .spoken {
+  background: var(--cited-bg);
+  color: var(--cited);
+  box-shadow: 0 0 0 2px var(--cited-bg);
+}
+
+.radio-wire {
+  margin-top: 14px;
+}
+
+.radio-wire summary,
+.assistants summary {
+  cursor: pointer;
+}
+
+.radio-wire summary {
+  width: fit-content;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.radio-wire .copy-text {
+  max-width: none;
+  margin-top: 10px;
+}
+
+.assistants details {
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+
+.assistants details:last-child {
+  border-bottom: 1px solid var(--line);
+}
+
+.assistants summary {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.assistants p {
+  max-width: 42em;
+  margin: 8px 0 10px;
+}
+
+.connect .notes {
+  max-width: 44em;
+  margin: 0;
+  padding-left: 1.1em;
+}
+
+.connect .notes li + li {
+  margin-top: 6px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .radio-wave i {
+    animation: speak 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.25) backwards;
+    animation-delay: calc(var(--i) * 6ms);
+  }
+
+  .radio-wave.quiet i {
+    animation: listen 1.1s ease-in-out infinite alternate;
+    animation-delay: calc(var(--i) * -37ms);
+  }
+
+  @keyframes speak {
+    from {
+      transform: scaleY(0.03);
+    }
+  }
+
+  @keyframes listen {
+    from {
+      transform: scaleY(0.05);
+    }
+    to {
+      transform: scaleY(0.24);
+    }
+  }
+}
+
+@media (max-width: 600px) {
+  .radio-line {
+    flex-wrap: wrap;
+    padding: 10px 6px 6px 14px;
+  }
+
+  .radio-line code {
+    flex-basis: 100%;
+  }
+
+  .radio-line label {
+    flex-basis: 120px;
+    margin-left: -10px;
+  }
+
+  .radio-line button {
+    padding-block: 9px;
+  }
+
+  .radio-wave {
+    height: 70px;
   }
 }
 

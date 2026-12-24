@@ -327,10 +327,20 @@ export function Chat() {
                 </button>
               </li>
             ))}
-            <li className="to-start">
+            <li className="to-start first">
               <Link href="/start">
                 <StartLights lit={5} />
                 Forty minutes to lights out: take the start
+              </Link>
+            </li>
+            <li className="to-start">
+              <Link href="/connect">
+                <span className="mini-wave" aria-hidden="true">
+                  {[3, 7, 12, 5, 16, 9, 4, 13, 6].map((height, i) => (
+                    <i key={i} style={{ height }} />
+                  ))}
+                </span>
+                Use PitWall inside Claude or ChatGPT
               </Link>
             </li>
           </ul>

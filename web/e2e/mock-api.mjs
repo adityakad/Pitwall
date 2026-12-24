@@ -311,7 +311,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST",
-  "Access-Control-Allow-Headers": "Content-Type",
+  "Access-Control-Allow-Headers": "Content-Type, MCP-Protocol-Version, Mcp-Method, Mcp-Name",
 };
 
 function json(res, status, body) {
@@ -323,6 +323,19 @@ async function readJson(req) {
   let raw = "";
   for await (const chunk of req) raw += chunk;
   return raw ? JSON.parse(raw) : {};
+}
+
+/** One rule for assistants. "B99" is a mistake in the call, "B500" breaks the server. */
+async function assistants(req, res) {
+  const { id, method, params } = await readJson(req);
+  if (req.headers["mcp-method"] !== method || req.headers["mcp-name"] !== params.name) {
+    return json(res, 400, { jsonrpc: "2.0", id, error: { code: -32020, message: "Header mismatch" } });
+  }
+  const { article = "" } = params.arguments;
+  if (article === "B500") return json(res, 502, { detail: "Bad gateway" });
+  const known = article === "B5.2.2";
+  const text = known ? `# Art. B5.2.2: Reconnaissance Lap(s)\n\n${CURRENT_TEXT}` : `Error executing tool ${params.name}: There is no '${article}' in the rules.`;
+  return json(res, 200, { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: !known } });
 }
 
 async function askStream(req, res) {
@@ -382,6 +395,7 @@ const server = createServer(async (req, res) => {
       return res.end();
     }
     if (path === "/health") return json(res, 200, { status: "ok", version: "mock", retrieval_setup: "hybrid", detail: null });
+    if (path === "/mcp" && req.method === "POST") return await assistants(req, res);
     if (path === "/ask/stream" && req.method === "POST") return await askStream(req, res);
     if (path === "/regulations") return json(res, 200, DOCUMENTS);
     if (path === "/regulations/changes") return json(res, 200, CHANGES);

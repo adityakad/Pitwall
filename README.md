@@ -8,6 +8,7 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 |---|---|
 | Live demo | **[pitwall-web-one.vercel.app](https://pitwall-web-one.vercel.app)**: chat with follow-ups, the [whole rulebook](https://pitwall-web-one.vercel.app/regulations) for 2026 and 2027, one block per rule, [what changes between them](https://pitwall-web-one.vercel.app/regulations/changes), word by word, and [the start of a race](https://pitwall-web-one.vercel.app/start) in 3D. The API is on Render's free plan, so the first question after 15 idle minutes waits for a cold start |
 | API docs | [pitwall-r64n.onrender.com/docs](https://pitwall-r64n.onrender.com/docs) (`POST /ask`, `POST /ask/stream`, `GET /regulations/…`, `GET /health`) |
+| In your own assistant | [Connect Claude, ChatGPT or a code editor](https://pitwall-web-one.vercel.app/connect) to `https://pitwall-r64n.onrender.com/mcp` |
 | Eval results | [Live page](https://pitwall-web-one.vercel.app/evals), and in detail in [`evals/results.md`](evals/results.md): 98% hit@5, 97% citation accuracy, 98% faithfulness, 93% completeness, 100% refusal accuracy and no false rule changes on the deployed setup |
 
 ![PitWall in 19 seconds: points of light, one for each line of the regulations, form a Formula 1 car. A question is typed; the car dissolves into a map of the rules, with the cited articles in purple beside the answer and its checked quote. "How this was answered" shows where each search ranked every article. Then the page of changes: the car's parts light up where a rule is different in 2027. Last, the evals page: right 140 times out of 152](docs/demo.webp)
@@ -26,6 +27,7 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 - **It knows two seasons.** The 2027 rulebooks came out while the 2026 ones still apply, with rules reworded, renumbered, added and removed. PitWall matches the articles by what they say, answers for the year you ask about, and shows [all 409 changes](https://pitwall-web-one.vercel.app/regulations/changes) on the car and word by word ([Two seasons](#two-seasons)).
 - **It reads the documents properly.** The FIA publishes with deleted rules still on the page, struck through. PitWall reads how each page is drawn, so a deleted rule is never quoted, and tables keep their row and column names ([Ingestion](#ingestion)).
 - **It doesn't invent rule changes.** What changes in 2027 and 2028 is worked out in code by comparing the texts, and a claim nothing backs is taken out of the answer ([Rules for later years](#rules-for-later-years)).
+- **Other AI assistants can use it.** An MCP server lets Claude, ChatGPT or a code editor search, read and compare the rules themselves. [Try its tools live](https://pitwall-web-one.vercel.app/connect), or read [how it works](#use-it-from-another-assistant).
 - **An answer is a link.** Share one and the link itself carries it: nothing is stored, and a signature proves PitWall wrote it ([Shared answers](#shared-answers)).
 - **Suggested questions answer at once.** The free host sleeps when nobody visits, so the 20 questions the page suggests are answered ahead of time by the same pipeline and shipped with the web app ([Prepared answers](#prepared-answers)).
 - **CI runs the evals.** Every relevant push answers a 34-question subset with live Gemini calls and fails below a threshold in [`evals/thresholds.json`](evals/thresholds.json) ([CI](#ci)).
@@ -135,7 +137,7 @@ The first version read only the Sporting and Technical Regulations, and refused 
 
 - **Search.** On the 131 older questions that the rules answer, hit@5 went from 98.5% to 96.9%: two questions lost their article to rules from the new sections. On the 30 about the new sections it was 86.7% at first. The people who ask say *budget cap*, *salaries* and *summer break*; the rules say *Cost Cap*, *Consideration* and *Shutdown Period*. With those in the [glossary](src/pitwall/retrieval/glossary.py), it is 96.7%. The questions were written and committed before that.
 - **Tried and left out:** weighting whole sections, a keyword index per section, and the section's name in the indexed text. None did better overall.
-- **Memory.** With all that text the app needed 538 MB, more than the free host's 512. The rules are now loaded once, for search and for the browser, Qdrant holds only ids beside its vectors, and those are read from a file in small batches ([`vector.py`](src/pitwall/retrieval/vector.py)). It peaks at 394 MB, less than the 435 MB it took with two sections.
+- **Memory.** With all that text the app needed 538 MB, more than the free host's 512. The rules are now loaded once, for search and for the browser, Qdrant holds only ids beside its vectors, and those are read from a file in small batches ([`vector.py`](src/pitwall/retrieval/vector.py)). It peaks at 414 MB (27 of them are the MCP server), less than the 435 MB it took with two sections.
 - **Definitions stay at home.** The general and financial rules define everyday words such as "Control" for their own use, so a term is only explained with a definition that applies to the section it appears in ([`annotations.py`](src/pitwall/annotations.py)).
 
 ### Retrieval
@@ -246,11 +248,35 @@ Citations whose quote isn't in the cited passage are dropped even when others su
 | `GET /regulations/changes/numbers` | the numbers people know (race distance, motor power, …) in each season, read from the rules' own text |
 | `GET /regulations/search?q=` | an exact article id first ("B1.7.1", "Art. C3.10"), then hybrid retrieval; no LLM call |
 | `GET /shared/{token}` | the answer a share link carries |
+| `POST /mcp` | the rules as tools for other AI assistants ([below](#use-it-from-another-assistant)) |
 | `GET /health` | ready or not, and why |
 
 **Follow-ups.** Retrieval sees one query, so a follow-up like "and what if they use more than that?" is first rewritten into a standalone question by a second, smaller model call (`CONDENSE_MODEL`; a different model, so it draws on its own free quota). The rewrite only resolves references. The answer still comes from the retrieved passages and is still quote-checked. The response carries `standalone_question`, and the rewrite has its own trace span and cost. If the rewrite fails, the previous question is prefixed instead, so the request still goes through. Follow-ups are never served from the cache, because their meaning depends on the conversation.
 
 **Streaming.** The stream reports progress (`condensing`, `retrieving`, the articles found, `generating`, `verifying`). The answer text itself arrives whole, after its quotes are verified, because streaming tokens would show citations that might then be dropped. Rate limits give a 429 before the stream starts.
+
+#### Use it from another assistant
+
+`/mcp` is an MCP server ([`mcp_server.py`](src/pitwall/mcp_server.py), on the [official SDK](https://github.com/modelcontextprotocol/python-sdk)). An assistant that connects brings its own model, so PitWall makes no Gemini call for it.
+
+| Tool | What the assistant gets |
+|---|---|
+| `search_rules` | the rules closest to a topic, word for word, from the same search as the app's |
+| `read_rule` | one article in full, what becomes of it in later seasons, the words in it that the rules define, and the rules that name it: an exception often stands in one of those. A heading ("B5") lists the rules under it |
+| `compare_seasons` | the words that change, and the text of each season |
+| `list_changes` | how many rules change in each chapter, or the changes of one chapter |
+
+```bash
+claude mcp add --transport http pitwall https://pitwall-r64n.onrender.com/mcp   # Claude Code
+uv run python -m pitwall.mcp_server                                             # or on your own machine: no key needed
+```
+
+The [web app's page](https://pitwall-web-one.vercel.app/connect) has the steps for other assistants, and calls the tools from the browser.
+
+- **Every rule comes with its number, page, season and a link to the FIA's PDF**, so that the assistant can cite it and a person can check it.
+- **A mistake is explained.** Asked for an article that only exists in 2027, the tool says so and gives the name to use, so the model can put it right by itself.
+- **Each request stands alone.** There is no session to lose when the free host stops between two calls. Clients that speak an older version of the protocol work too; a test covers both.
+- **Other websites can't call it from their visitors' browsers.** Only the web app may. A request is at most 64 KB and a result about 24,000 characters.
 
 #### Shared answers
 
@@ -519,7 +545,7 @@ The free plan has no persistent disk, so the Docker build does the work up front
 
 At startup the app loads the index and model before taking traffic, so `/health` means ready. It returns 503 with the reason if the Gemini key or the index is missing, which fails the deploy rather than serving errors.
 
-Measured locally in the built image with a 512 MB limit: ready 4 s after start, memory peaks at about 394 MB with ten searches at once (`hybrid_rerank` needs about 150 MB more and would be killed), tracing adds about 13 MB, shutdown takes 1 s and flushes buffered traces.
+Measured locally in the built image with a 512 MB limit: ready 4 s after start, memory peaks at about 414 MB with ten searches at once (`hybrid_rerank` needs about 150 MB more and would be killed), tracing adds about 13 MB, shutdown takes 1 s and flushes buffered traces.
 
 A public demo shares one free Gemini quota, so `/ask` has guards (in memory, per instance):
 
@@ -563,7 +589,7 @@ All variables are read from the environment (or `.env`) and documented in [`.env
 | `CORS_ORIGINS`, `CORS_ORIGIN_REGEX` | browser origins allowed to call the API (the web app) |
 | `PREPARED_ANSWERS_PATH` | the suggested questions' answers (default `web/data/answers.json`) |
 | `SHARE_SECRET` | signs links to answers (unset = no Share button) |
-| `WEB_APP_URL` | redirect the API's own page at `/` to the web app (unset = serve it) |
+| `WEB_APP_URL` | redirect the API's own page at `/` to the web app (unset = serve it), and link to it in the MCP tools |
 | `LOG_LEVEL`, `DATA_DIR` | logging (`INFO` logs one line per request) and data location |
 
 ## Project layout
@@ -576,7 +602,8 @@ src/pitwall/
   answer/          context, prompt, Gemini generator, follow-up rewrite, quote and change checks
   evals/           dataset, runner, metrics, LLM judge, report, threshold check, data for the evals page
   static/          the original single-page UI (/ redirects to the web app when WEB_APP_URL is set)
-  api.py           FastAPI app: /ask, /ask/stream, /regulations, /shared, /health
+  api.py           FastAPI app: /ask, /ask/stream, /regulations, /shared, /mcp, /health
+  mcp_server.py    the rules as tools for other AI assistants
   library.py       regulations browser: documents, contents, entries, seasons, article lookup
   annotations.py   defined terms and article numbers found in a text
   excerpts.py      a few words around each edit; headlines.py: the numbers people know, per season
@@ -588,7 +615,7 @@ src/pitwall/
   tracing.py       Langfuse wrapper
   pricing.py       per-token prices and cost estimate
 web/               Next.js app: chat (/), regulations browser (/regulations), evals (/evals), the start
-                   of a race (/start), shared answers (/answer)
+                   of a race (/start), PitWall in other assistants (/connect), shared answers (/answer)
   data/            suggested questions, their prepared answers, eval results, each rule's closest rules,
                    the steps to the start
   lib/scene/       the 3D scene: car geometry, points, camera and motion, WebGL renderer

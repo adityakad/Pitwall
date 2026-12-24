@@ -1,5 +1,8 @@
 """The rules for other AI assistants: what the tools say, and that real clients can call them."""
 
+import json
+from pathlib import Path
+
 import anyio
 import pytest
 from fastapi import FastAPI
@@ -10,14 +13,16 @@ from mcp.server.mcpserver.exceptions import ToolError
 from fakes import make_chunk
 from pitwall import api
 from pitwall.answer import Answerer
+from pitwall.atlas import source_hashes
 from pitwall.config import Settings
 from pitwall.ingest.editions import combine
 from pitwall.library import Library
-from pitwall.mcp_server import MAX_CHARS, Rulebook, make_server, route
+from pitwall.mcp_server import EXAMPLES, MAX_CHARS, Rulebook, make_server, route
 from pitwall.retrieval.base import RetrievedChunk
 from test_answer import ScriptedGenerator, StubRetriever, llm
 
 SITE = "https://pitwall.example"
+ROOT = Path(__file__).parents[1]
 TWO_BOOKS = {
     2026: {
         "B2.5.2": "The race is at least 305 km long.",
@@ -265,3 +270,11 @@ def test_the_api_serves_it_with_its_own_rules(clean_api, monkeypatch, rules):
         monkeypatch.setattr(api, "_rulebook", not_loaded)
         answer = client.post("/mcp", json=CALL, headers=HEADERS).json()["result"]
         assert answer["isError"] and "aren't loaded" in answer["content"][0]["text"]
+
+
+def test_the_web_apps_examples_are_from_the_pinned_documents():
+    """A build output: `make atlas` again after changing data/sources.json."""
+    kept = json.loads((ROOT / "web/data/connect.json").read_text())
+    assert kept["sources"] == source_hashes(ROOT / "data/sources.json")
+    assert [(c["tool"], c["arguments"]) for c in kept["calls"]] == list(EXAMPLES)
+    assert all(len(c["text"]) > 500 for c in kept["calls"])
