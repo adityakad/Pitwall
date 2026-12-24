@@ -1,5 +1,6 @@
 // Pictures without a canvas: the wordmark at the top of every page, where the lines rest while a
-// page has nothing for them to draw, and the wall of rules, where every line has its block.
+// page has nothing for them to draw, and the wall of rules, where every line has the block of its
+// rule. The wall shows 2026 and 2027, so the lines that are new in 2028 stay dark there.
 
 import type { Atlas } from "../atlas";
 import { letters } from "../daily/letters";
