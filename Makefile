@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-publish eval-ratings eval-rephrased eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-demo web-e2e atlas answers
+.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-judge eval-publish eval-ratings eval-rephrased eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-demo web-e2e atlas answers
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -50,6 +50,9 @@ eval-publish: ## Put the last full eval on the web app's evals page: make eval-p
 
 eval-ratings: ## Draft eval questions from the answers visitors marked as wrong (reads Langfuse)
 	uv run python -m pitwall.evals ratings
+
+eval-judge: ## Does the judge see mistakes planted on purpose? (about 65 calls)
+	uv run python -m pitwall.evals judge-check
 
 eval-rephrased: ## Is a question asked again in other words told from a different one? (no LLM calls)
 	uv run python -m pitwall.evals rephrased

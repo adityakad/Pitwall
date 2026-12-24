@@ -186,7 +186,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 **Next**
 
-- The AI judge measured against a person's marks, so that the scores say how far they can be trusted.
+- The AI judge measured. First against mistakes planted on purpose, which code makes and which need no person: `make eval-judge` changes a number by one, turns a rule around, adds a claim, invents a change or takes a fact out, in answers that passed every check. Then against a person's marks on real answers, given without seeing the judge's.
 
 ## Phase 10: the car in numbers
 
