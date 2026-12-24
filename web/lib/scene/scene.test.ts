@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { RULE_LINES, type RawAtlas, chapterName, labelFor, parseAtlas, regions } from "../atlas";
 import { carStrokes } from "./car";
 import { PARTS, partFor } from "./parts";
-import { FLOATS, KIND, along, buildPoints } from "./points";
+import { FLOATS, KIND, along, buildPoints, scattered } from "./points";
 import { type Frame, projectPoint, viewMatrix } from "./renderer";
 
 const atlas = parseAtlas(JSON.parse(readFileSync("public/atlas.json", "utf8")) as RawAtlas);
@@ -71,6 +71,22 @@ it("spreads points by length and weight", () => {
   );
   expect(placed).toHaveLength(400);
   expect(placed.filter((p) => p.position[0] === 5)).toHaveLength(300);
+});
+
+it("spreads any few rules in a row over their whole part", () => {
+  expect([...scattered(12)].sort((a, b) => a - b)).toEqual(Array.from({ length: 12 }, (_, i) => i)); // each place once
+  const { count, data } = buildPoints(atlas);
+  const wheels = PARTS.findIndex((p) => p.key === "wheels");
+  const all = [0, 0, 0, 0];
+  const next = [0, 0, 0, 0]; // points of the 2027 rulebook, which light up on the page of changes
+  for (let o = 0; o < count * FLOATS; o += FLOATS) {
+    if (data[o + 7] !== wheels) continue;
+    const wheel = (data[o] > 0 ? 0 : 2) + (data[o + 2] > 0 ? 0 : 1);
+    all[wheel]++;
+    if (atlas.entries[data[o + 6]].id.endsWith("@2027")) next[wheel]++;
+  }
+  const share = next.reduce((a, b) => a + b) / all.reduce((a, b) => a + b);
+  next.forEach((lit, wheel) => expect(lit / all[wheel]).toBeCloseTo(share, 1));
 });
 
 it("projects the target to the middle of the view, plus the shift", () => {

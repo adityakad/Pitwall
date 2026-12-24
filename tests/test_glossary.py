@@ -16,6 +16,12 @@ from pitwall.retrieval.glossary import GlossaryRetriever, expand, official_terms
         ("is there a curfew?", "Restricted Period"),
         ("how much space is there between cars", "separated by metres"),
         ("how much battery energy can be recovered per lap", "Recharge"),
+        ("how many miles is an f1 race", "Race distance"),
+        ("what is the distance between two cars on the grid", "separated by metres"),
+        ("can you appeal a grid drop", "drop of grid positions"),
+        ("what's the engine's displacement", "cubic capacity"),
+        ("how much money can a team spend", "Cost Cap"),
+        ("can the f1 staff share a building with the road car company", "segregation"),
     ],
 )
 def test_everyday_words_bring_in_the_rulebooks(question, term):

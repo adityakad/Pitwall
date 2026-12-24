@@ -15,7 +15,8 @@ import re
 from collections import Counter
 from collections.abc import Iterable
 
-from pitwall.annotations import Definitions, names
+from pitwall.abbreviations import abbreviation
+from pitwall.annotations import Definitions
 from pitwall.ingest.changes import season
 from pitwall.ingest.models import Chunk
 from pitwall.library import entry_id
@@ -31,18 +32,17 @@ _NUMBER = re.compile(r"(?<![\w.+-])\d")
 # "Material Overspend Breach" has the meaning set out in Article D10.3.3.
 _ELSEWHERE = re.compile(r"has the meaning [\w\s]+ in Article ([A-F]\d+(?:\.\d+)+)")
 
-_SHORT = re.compile(r"(?=(?:.*[A-Z]){2})[A-Z][A-Z-]+")  # TTCS, MGU-K
 # "Total Time Classified Sessions include, but are not limited to, the Sprint session and ..."
 _SUCH_AS = re.compile(r"\binclude, but are not limited to, ([^.]+)\.")
 
 
-def _abbreviation(chunk: Chunk) -> tuple[str, str] | None:
-    """“Total Time Classified Session” (or “TTCS”) is ... -> its short and its full name."""
-    found = names(chunk.text)
-    if len(found) < 2 or not _SHORT.fullmatch(found[1]) or _SHORT.fullmatch(found[0]):
+def _named(chunk: Chunk) -> tuple[str, str] | None:
+    """An abbreviation and its full name, with the examples the definition gives."""
+    if not (found := abbreviation(chunk)):
         return None
+    short, name = found
     such_as = _SUCH_AS.search(" ".join(chunk.text.split()))
-    return found[1], found[0] + (f" (such as {such_as[1]})" if such_as else "")
+    return short, name + (f" (such as {such_as[1]})" if such_as else "")
 
 
 def _tells(chunk: Chunk, name: str = "") -> bool:
@@ -66,7 +66,7 @@ class Meanings:
             if said_in is not None and _tells(said_in, chunk.title or ""):
                 self._said_in[eid] = said_in
         self._definitions = Definitions({eid: (by_id[eid], "") for eid in self._said_in})
-        short = {eid: a for eid, c in by_id.items() if (a := _abbreviation(c))}
+        short = {eid: a for eid, c in by_id.items() if (a := _named(c))}
         self._short = {eid: name for eid, (_, name) in short.items()}
         self._abbreviations = Definitions(
             {

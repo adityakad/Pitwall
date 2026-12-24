@@ -58,7 +58,7 @@ flowchart TD
   subgraph build["Build time: make download ingest index, or the Docker build"]
     direction LR
     pdf["FIA regulation PDFs<br/>pinned, sha256-checked"] --> chunker["Chunker<br/>one chunk per article,<br/>seasons compared"]
-    chunker --> chunks[("chunks.jsonl<br/>1,710 chunks")]
+    chunker --> chunks[("chunks.jsonl<br/>3,138 chunks")]
     chunks --> embedder["bge-small<br/>embeddings"]
     embedder --> qdrant[("Qdrant<br/>embedded")]
   end
@@ -137,7 +137,7 @@ Tests on the real PDFs check the counts, the renumbered rules and the numbers sh
 The first version read only the Sporting and Technical Regulations, and refused "What is the cost cap?". Reading the other four took it from 14,764 lines to 25,538, on the same free host. Both were measured before the change was kept:
 
 - **Search.** On the 131 older questions that the rules answer, hit@5 went from 98.5% to 96.9%: two questions lost their article to rules from the new sections. On the 30 about the new sections it was 86.7% at first. The people who ask say *budget cap*, *salaries* and *summer break*; the rules say *Cost Cap*, *Consideration* and *Shutdown Period*. With those in the [glossary](src/pitwall/retrieval/glossary.py), it is 96.7%. The questions were written and committed before that.
-- **Tried and left out:** weighting whole sections, a keyword index per section, the section's name in the indexed text, and one place per article in the results. None did better overall, or by one question at most.
+- **Tried and left out:** weighting whole sections, a keyword index per section, the section's name in the indexed text, abbreviations written out in it, and one place per article in the ranking itself. None did better overall, or by one question at most.
 - **Memory.** With all that text the app needed 538 MB, more than the free host's 512. The rules are now loaded once, for search and for the browser, Qdrant holds only ids beside its vectors, and those are read from a file in small batches ([`vector.py`](src/pitwall/retrieval/vector.py)). It peaks at 414 MB (27 of them are the MCP server), less than the 435 MB it took with two sections.
 - **Definitions stay at home.** The general and financial rules define everyday words such as "Control" for their own use, so a term is only explained with a definition that applies to the section it appears in ([`annotations.py`](src/pitwall/annotations.py)).
 
@@ -165,6 +165,10 @@ Four setups share one interface, `Retriever.search(query, k) -> list[RetrievedCh
 | both | 28 / 31 | 81 / 85 |
 
 The glossary found more, and costs no extra call, wait or quota. Its terms were chosen looking at only half of the everyday questions. The held-out half scored 15 / 16, though one of those 16, about MGU-Ks, had been reported from the live app and was fixed on purpose. Setups named `…_plain` (such as `hybrid_plain`) run without it.
+
+**Abbreviations.** Someone asks about *demonstration events*, and the rule about them only says *DE*. Word search therefore also looks for the short form, taken from [the rulebook's own definitions](src/pitwall/abbreviations.py), where the rules use it more than the full name. For *Power Unit* they don't, and adding *PU* made search worse.
+
+**What the model reads.** Hit@5 counts the first five results, but what counts for an answer is whether the right rule is among the passages the model gets. For 3 of 161 questions it wasn't. Two changes to [how the passages are chosen](src/pitwall/answer/context.py) helped. An article that is read whole takes one place, however many of its parts were found, so the next results move up. And a result just below the cut is read as well if it names the best one: Art. B8.2.8 gives the grid penalty for one engine too many, and Art. B1.9.7 says that penalties under Art. B8.2 can't be appealed. With these, the abbreviations and a few more everyday words, the right rule is there for all 161, and for 140 of 143 rewordings of them (135 before), with 5% more text to read. Those questions were in view while this was built; on 16 new wordings it went from 7 to 11, two of them after a last change to the glossary made with their results in view.
 
 **Long lists.** Art. B8.2.2 limits seven parts of the power unit, so as a whole it isn't about any one of them, and "how many MGU-Ks?" didn't find it. Each item of a list and each row of a table therefore gets [an embedding of its own](src/pitwall/retrieval/items.py), and a match counts for its article. With this, hybrid reaches 29 / 31 and 83 / 85.
 

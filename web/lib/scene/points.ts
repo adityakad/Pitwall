@@ -60,6 +60,16 @@ export function along(strokes: Pick<Stroke, "points" | "weight" | "axle">[], cou
   return out;
 }
 
+/** The order in which `count` places are handed out: each step lands far from the ones before it, so
+ * that any few rules in a row, such as those about tyres, are found all over their part and not on
+ * one wheel. */
+export function scattered(count: number): number[] {
+  const divisor = (a: number, b: number): number => (b ? divisor(b, a % b) : a);
+  let step = Math.max(1, Math.round(count * 0.618034));
+  while (divisor(step, count) > 1) step++;
+  return Array.from({ length: count }, (_, i) => (i * step) % count);
+}
+
 /** Rules about the whole car (mass, materials, definitions, ...) are shared out over the bodywork. */
 const WHOLE_CAR: Partial<Record<PartKey, number>> = {
   "front-wing": 0.17,
@@ -122,7 +132,11 @@ export function buildPoints(atlas: Atlas): PointCloud {
   keys.forEach((key, part) => {
     const lines = own.get(key)!;
     const placed = along(strokes.filter((s) => s.part === key), lines.length);
-    lines.forEach((index, i) => write(index, part, placed[i].axle ? KIND.wheel : KIND.body, placed[i]));
+    const order = scattered(lines.length);
+    lines.forEach((index, i) => {
+      const place = placed[order[i]];
+      write(index, part, place.axle ? KIND.wheel : KIND.body, place);
+    });
   });
   const grid = along(gridStrokes().map((points) => ({ points, weight: 1 })), ground.length);
   ground.forEach((index, i) => write(index, -1, KIND.ground, grid[i]));

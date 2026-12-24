@@ -176,6 +176,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - *Exceptions had crowded out the rule.* Asked how a virtual safety car is announced, the answer left out the light panels. The instructions now want the direct answer first and the whole rule before its exceptions.
 - *Terms were repeated instead of explained.* The accounts are due "by the Full Year Reporting Deadline", and that this is 31 March stands in an appendix the model never saw. A definition with a date, an amount or a percentage in it now comes with the rule that uses it.
 - *Made-up names.* The model called a TTCS a "Timed Track Competition Session"; it is a Total Time Classified Session. Neither the quote check nor the judge noticed. The model now gets the rulebook's own names, and code corrects one that is spelled out wrongly.
+- *The right rule wasn't there.* For three questions search never brought it to the model. Word search now knows the rulebook's abbreviations, an article found in several parts takes one place, and a rule that refers to the best result is read with it. The right rule now reaches the model for all 161 questions, and for 140 of 143 rewordings instead of 135.
 - Answers became longer, so the web app shows the direct answer first and the other points under it, one a line.
 
 **Still to do:** the full eval again with these changes, before this goes live.

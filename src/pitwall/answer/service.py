@@ -37,6 +37,8 @@ logger = logging.getLogger("pitwall.answer")
 REFUSAL_NO_TEXT = "I couldn't find anything in the F1 regulations about this."
 REFUSAL_UNSUPPORTED = "The regulation passages I found don't answer this, so I won't guess."
 
+REACH = 2  # results looked at, for each one that the model reads
+
 # Progress callback: (event, data). Used by the streaming endpoint; a no-op otherwise.
 Events = Callable[[str, dict], None]
 
@@ -74,9 +76,15 @@ class Answerer:
         self.context = context or Context()
         self.deleted = deleted
 
+    def search(self, question: str) -> list[RetrievedChunk]:
+        """The results for a question, best first: more than the model reads, because some of
+        the best can be parts of one article, and one further down can build on the best."""
+        return self.retriever.search(question, k=REACH * self.k)
+
     def passages(self, hits: list[RetrievedChunk]) -> list[RetrievedChunk]:
-        """What the model reads: the best k hits, their neighbours and other years' versions."""
-        return self.context.complete(hits[: self.k])
+        """What the model reads: the best k articles, those that build on them, what their terms
+        mean and other years' versions."""
+        return self.context.complete(hits, self.k)
 
     def ask(
         self, question: str, history: Sequence[Turn] = (), on_event: Events | None = None
@@ -98,7 +106,7 @@ class Answerer:
                 emit("rewritten", {"question": query})
             emit("stage", {"stage": "retrieving"})
             with span("retrieval", as_type="retriever", input={"query": query}) as obs:
-                hits = self.retriever.search(query, k=self.k)
+                hits = self.search(query)
                 obs.update(output=summarize(hits), metadata={"setup": setup})
             emit("sources", {"passages": [passage_summary(h) for h in self.passages(hits)]})
             response = self.answer(query, hits, on_event=emit)

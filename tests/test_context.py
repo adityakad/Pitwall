@@ -181,6 +181,31 @@ def test_a_long_article_near_the_top_is_read_whole():
     assert found.score == 2.0
 
 
+def test_an_article_read_whole_leaves_its_other_places_to_the_next_results():
+    # "How many demonstration events ...?": three parts of one article took three of six places,
+    # and the rule that answers the question came just after them.
+    parts = split("B11.2.7", "B11.2.7 Tests:\na. one", "b. two", "c. three")
+    others = [version(f"B11.7.{n}", f"B11.7.{n} Event {n}.") for n in (1, 2, 3)]
+    found = Context([*parts, *others]).complete([hit(c) for c in [*parts, *others]], places=3)
+    assert ids(found) == ["B11.2.7#1", "B11.7.1", "B11.7.2"]
+
+
+def test_a_lower_result_that_names_the_best_one_is_read_too():
+    # Seen in the eval: the penalty was found, and not that it can't be appealed.
+    penalty = version("B8.2.8", "B8.2.8 A grid place penalty for each additional element.")
+    between = [version(f"B2.5.{n}", f"B2.5.{n} The grid.") for n in (1, 2)]
+    appeal = version("B1.9.7", "B1.9.7 No appeals against penalties under Article B8.2.")
+    elsewhere = version("B5.1.1", "B5.1.1 See Article B8.20 and Article B2.5.")
+    context = Context([penalty, *between, appeal, elsewhere])
+    results = [hit(c) for c in (penalty, *between, elsewhere, appeal)]
+
+    found = context.complete(results, places=3)
+    assert ids(found) == ["B8.2.8", "B1.9.7", "B2.5.1", "B2.5.2"]
+    assert [h.added for h in found] == [None, "related", None, None]
+    assert ids(context.complete(results[:4], places=3)) == ["B8.2.8", "B2.5.1", "B2.5.2"]
+    assert context.complete([], places=3) == []
+
+
 def test_the_other_years_text_of_a_long_article_is_whole_too():
     chunks = mark_changes(
         split("B8.2.2", "B8.2.2 No more than:\na. 3 engines.", "g. 5 ancillaries.")
@@ -483,8 +508,9 @@ def test_an_answer_says_how_each_article_was_found():
     found = read["B8.2.2"]  # the words find it, and its place in each list is told
     assert (found.ranks["bm25"], found.ranks["rrf"], found.added) == (1, 1, None)
     assert found.scores.keys() == found.ranks.keys()
-    related = [p for p in response.read if p.added == "related"]
-    assert all(p.ranks == {} and p.scores == {} for p in related)  # no search to credit
+    builds_on_it = read["B8.2.3"]  # it is read for naming that one, not for its own place
+    assert builds_on_it.added == "related"
+    assert builds_on_it.ranks["rrf"] > 2
 
 
 def test_a_copied_table_row_is_read_out():

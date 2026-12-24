@@ -7,6 +7,7 @@ from collections import Counter
 from py_rust_stemmers import SnowballStemmer
 from rank_bm25 import BM25Okapi
 
+from pitwall.abbreviations import Abbreviations
 from pitwall.ingest.models import Chunk
 from pitwall.retrieval.base import RetrievedChunk, index_text
 from pitwall.retrieval.seasons import Seasons, without_years
@@ -55,6 +56,7 @@ class BM25Retriever:
         # one copy of each word: the same few thousand come back in every article
         self._words = [Counter(map(sys.intern, tokenize(index_text(c)))) for c in chunks]
         self._seasons = Seasons(chunks)
+        self._abbreviations = Abbreviations(chunks)
         self._indexes: dict[int, tuple[list[Chunk], _Index]] = {}
 
     def _season(self, year: int) -> tuple[list[Chunk], _Index]:
@@ -69,7 +71,9 @@ class BM25Retriever:
         return self._indexes[year]
 
     def search(self, query: str, k: int = 5) -> list[RetrievedChunk]:
-        tokens = tokenize(without_years(query))
+        words = without_years(query)
+        # "demonstration events": the rule about them only says "DE"
+        tokens = tokenize(" ".join([words, *self._abbreviations.short_for(words)]))
         if not tokens or not self.chunks:
             return []
         chunks, index = self._season(self._seasons.asked(query))

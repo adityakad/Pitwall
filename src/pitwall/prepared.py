@@ -120,7 +120,7 @@ def prepare(
     out, failed = [], []
     for i, q in enumerate(questions):
         old = saved.get(q.slug)
-        hits = answerer.retriever.search(q.question, k=answerer.k)
+        hits = answerer.search(q.question)
         sha = prompt_sha(q.question, answerer.passages(hits))
         same = old is not None and old.response.question == q.question and old.prompt_sha == sha
         if same and q.slug not in again:
@@ -155,7 +155,7 @@ def checked(
     for r in records:
         if not (r.in_scope and r.judge and outcome(r) == "right") or r.dropped_claims:
             continue
-        hits = answerer.retriever.search(r.question, k=answerer.k)
+        hits = answerer.search(r.question)
         if prompt_sha(r.question, answerer.passages(hits)) != r.prompt_sha:
             continue
         old = saved.get(r.id)

@@ -26,10 +26,15 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
         r"knocked out|eliminated|knock-?out",
         "eliminated slowest cars prohibited from taking further part",
     ),
-    (r"how long (?:\w+ ){0,3}(?:races?|grands? prix|gps?)", "Race distance"),
+    (
+        r"how (?:long|far|many (?:km|kilomet(?:re|er)s|miles)) (?:\w+ ){0,3}"
+        r"(?:races?|grands? prix|gps?)",
+        "Race distance",
+    ),
     (r"how long|time limit", "duration"),
     (
-        r"(?:space|gap|room) (?:\w+ ){0,3}between|how far apart|spacing|spaced",
+        r"(?:space|gap|room) (?:\w+ ){0,3}between|how far apart|spacing|spaced|"
+        r"distance between (?:the |two )?cars",
         "separated by metres",
     ),
     (r"called off|cancel(?:led)?", "cancelled postponed"),
@@ -52,6 +57,7 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
     ),
     (r"jump(?:ed|ing)? (?:the )?start|false start", "moved before the start signal"),
     (r"lined? up|starting grid|grid slots?", "grid formation position rows"),
+    (r"grid drops?", "drop of grid positions grid penalty"),
     (r"punish(?:ment|ed)?|sanctions?", "penalty"),
     (r"crash(?:es|ed)?|collisions?", "incident accident"),
     (r"vsc", "Virtual Safety Car"),
@@ -75,6 +81,7 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
     (r"batter(?:y|ies)", "Energy Store ES ERS"),
     (r"turbos?", "turbocharger TC"),
     (r"horsepower|bhp|hp|powerful", "power kW"),
+    (r"displacement", "cubic capacity"),
     (
         r"regen(?:eration)?|harvest(?:ing|ed)?|energy .{0,20}recover\w*|recover\w* .{0,20}energy",
         "Recharge energy recovered ERS-K",
@@ -106,6 +113,7 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
         r"(?:cost|budget|spending) (?:cap|limit)",
         "amount of the Cost Cap US Dollars",
     ),
+    (r"how much (?:\w+ ){0,5}spend", "amount of the Cost Cap US Dollars"),
     (r"over ?spen(?:d(?:s|ing)?|t)", "Overspend Breach"),
     (r"salar(?:y|ies)|wages?|pay|paid", "Consideration"),
     (r"fine[sd]?", "Financial Penalty"),
@@ -113,6 +121,10 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
     (r"(?:summer|winter|factory|august) (?:shut ?down|break|holiday)s?", "Shutdown Period"),
     (r"dynos?|dynamometers?", "Power Unit Test Bench"),
     (r"engine (?:makers?|manufacturers?|suppliers?)", "Power Unit Manufacturer"),
+    (
+        r"offices?|shar(?:e|es|ed|ing) (?:an? |the |its |their )?(?:building|factory|workspace)",
+        "Physical segregation requirements premises working space",
+    ),
     # testing and shows
     (r"testing|test days?", "Testing of Current Car TCC"),
     (r"old(?:er)? cars?", "Previous Car TPC"),

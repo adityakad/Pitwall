@@ -299,7 +299,7 @@ def _asked_before(answerer: Answerer, question: str) -> AskResponse | None:
     article that the answer cites."""
     if not (alike := get_cache().alike(question)):
         return None
-    hits = answerer.passages(answerer.retriever.search(question, k=answerer.k))
+    hits = answerer.passages(answerer.search(question))
     found = {entry_id(hit.chunk) for hit in hits}
     return next((a for a in alike if {c.entry_id for c in a.citations} <= found), None)
 

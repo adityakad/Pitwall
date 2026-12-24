@@ -11,7 +11,8 @@ from pitwall.ingest.models import Chunk
 from pitwall.library import entry_id
 from pitwall.retrieval.base import RetrievedChunk
 
-TOP = 4  # results important enough to be completed
+PLACES = 6  # results the model reads
+TOP = 4  # of those: important enough to be completed
 MAX_NEIGHBOURS = 2
 EXPLAINED = 2  # results whose terms are explained
 MAX_MEANINGS = 2
@@ -50,8 +51,13 @@ class Context:
                     if c.article_id != article_id and mentions(c.text, article_id)
                 ]
 
-    def complete(self, hits: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
-        hits = self._add_neighbours(self._whole_articles(hits))
+    def complete(
+        self, hits: Sequence[RetrievedChunk], places: int = PLACES
+    ) -> list[RetrievedChunk]:
+        """The best `places` articles with what belongs to them. `hits` can hold more: from the
+        rest comes what fills a place that is left, and what refers to the best result."""
+        best = self._whole_articles(hits, places)
+        hits = self._add_neighbours(self._add_referring(best, hits))
         return [
             h.model_copy(update={"abbreviations": self._meanings.abbreviations(h.chunk)})
             for h in self._add_versions(self._add_meanings(hits))
@@ -72,21 +78,45 @@ class Context:
             }
         )
 
-    def _whole_articles(self, hits: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
+    def _whole_articles(self, hits: Sequence[RetrievedChunk], places: int) -> list[RetrievedChunk]:
         """The best hits in full: Art. B8.2.2 is a list of seven limits, stored in two parts, and
-        an answer from the first part alone leaves out the last one."""
+        an answer from the first part alone leaves out the last one. A whole article takes one
+        place, however many of its parts were found: the others go to the next results."""
         out: list[RetrievedChunk] = []
         complete: set[str] = set()
-        for rank, hit in enumerate(hits):
+        for hit in hits:
+            if len(out) == places:
+                break
             eid = entry_id(hit.chunk)
             if eid in complete:
                 continue
-            if rank < TOP and eid in self._parts:
+            if len(out) < TOP and eid in self._parts:
                 complete.add(eid)
                 hit = hit.model_copy(update={"chunk": self._whole(hit.chunk)})
-                out = [h for h in out if entry_id(h.chunk) != eid]
             out.append(hit)
         return out
+
+    def _add_referring(
+        self, best: list[RetrievedChunk], hits: Sequence[RetrievedChunk]
+    ) -> list[RetrievedChunk]:
+        """Can a team appeal a grid penalty for using too many engines? The best result, Art.
+        B8.2.8, gives the penalty; Art. B1.9.7, some places too low, says that penalties under
+        Art. B8.2 can't be appealed. Of the results without a place, the first that names the
+        best one, or the section it is in, is read as well."""
+        if not best:
+            return best
+        first = best[0].chunk
+        section = first.article_id.rpartition(".")[0]
+        named = [first.article_id, *([section] if "." in section else [])]
+        present = {family_of(h.chunk) for h in best}
+        for hit in hits:
+            chunk = hit.chunk
+            if chunk.document != first.document or family_of(chunk) in present:
+                continue
+            if any(mentions(chunk.text, article_id) for article_id in named):
+                referring = hit.model_copy(update={"added": "related"})
+                return [best[0], referring, *best[1:]]
+        return best
 
     def _add_neighbours(self, hits: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
         """Art. B8.2.2 allows two MGU-Ks; Art. B8.2.3 next to it adds one more in 2026. Only

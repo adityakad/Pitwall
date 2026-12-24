@@ -158,13 +158,17 @@ def run_setup(
         reused = outside = False
         try:
             start = time.perf_counter()
-            hits = retriever.search(q.question, k=max(k, 5))
+            hits = (
+                answerer.search(q.question)
+                if answerer is not None
+                else retriever.search(q.question, k=max(k, 5))
+            )
             retrieval_ms = (time.perf_counter() - start) * 1000
             retrieved = [
                 RetrievedRef(
                     chunk_id=h.chunk.chunk_id, article_id=h.chunk.article_id, score=h.score
                 )
-                for h in hits
+                for h in hits[: max(k, 5)]
             ]
             if answerer is not None:
                 passages = answerer.passages(hits)

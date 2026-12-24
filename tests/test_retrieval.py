@@ -2,6 +2,7 @@ import pytest
 from qdrant_client import QdrantClient
 
 from fakes import CORPUS, HashEmbedder, OverlapReranker, make_chunk
+from pitwall.abbreviations import Abbreviations
 from pitwall.config import Settings
 from pitwall.retrieval import SETUPS, RetrievalComponents, RetrievedChunk
 from pitwall.retrieval.base import index_text, load_chunks
@@ -111,6 +112,27 @@ def test_bm25_matches_article_id_tokens():
     hits = BM25Retriever(CORPUS).search("What does C2.3.3 require?", 1)
     assert ids(hits) == ["technical:C2.3.3"]
     assert hits[0].scores == {"bm25": hits[0].score}
+
+
+def test_bm25_looks_for_the_short_form_where_the_rules_use_it():
+    defined = [
+        make_chunk("Appendix 1", "“Demonstration Event” (or “DE”) means an event with one car."),
+        make_chunk("Appendix 2", "“Power Unit” (or “PU”) means the engine and its systems."),
+    ]
+    rules = [
+        make_chunk("B11.7.1", "Each Competitor may carry out two (2) DE's."),
+        make_chunk("B11.7.2", "No DE may exceed 15km."),
+        make_chunk("B8.2.1", "Each Power Unit is sealed."),
+        make_chunk("B8.2.2", "No Power Unit may be changed."),
+        make_chunk("B8.2.9", "The PU mass is 185kg."),
+    ]
+    abbreviations = Abbreviations([*defined, *rules])
+    assert abbreviations.short_for("How many demonstration events are allowed?") == ["DE"]
+    assert abbreviations.short_for("Is the Power Unit sealed?") == []  # mostly written in full
+    assert abbreviations.short_for("How many redemonstration eventualities?") == []
+
+    found = BM25Retriever([*defined, *rules]).search("How many demonstration events?", 5)
+    assert {"B11.7.1", "B11.7.2"} <= {h.chunk.article_id for h in found}
 
 
 def test_bm25_returns_nothing_without_overlap():
