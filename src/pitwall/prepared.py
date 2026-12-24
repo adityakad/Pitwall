@@ -9,6 +9,10 @@ ship with. They then appear at once, also while the free API host sleeps, and co
 - `web/data/suggested.json`: the questions, for the web app and for this command
 - `web/data/answers.json`: their answers, committed like the map (`pitwall.atlas`)
 
+- `data/checked_answers.json`: the answers of the last full eval that were marked right, so that
+  those questions (and others that mean the same, see `pitwall.rephrased`) cost no quota either.
+  No calls: the eval made them.
+
 An answer is kept until the model would be sent something else (a new issue of the regulations, a
 new prompt, a better search), so running this again costs calls only for what changed. A test
 checks every saved quote against the regulations, and so does the API before it serves one.
@@ -18,9 +22,10 @@ import argparse
 import json
 import logging
 import sys
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from pydantic import BaseModel
 
@@ -30,9 +35,13 @@ from pitwall.answer.service import Answerer
 from pitwall.answer.verify import quote_in_text, table_row
 from pitwall.ingest.models import Chunk
 
+if TYPE_CHECKING:
+    from pitwall.evals.records import EvalRecord
+
 logger = logging.getLogger("pitwall")
 
 SUGGESTED_PATH = Path("web/data/suggested.json")
+EVALS_PATH = Path("evals/runs/hybrid.jsonl")
 
 
 class Suggested(BaseModel):
@@ -135,6 +144,38 @@ def prepare(
     return out, failed
 
 
+def checked(
+    records: Iterable["EvalRecord"], saved: Mapping[str, Prepared], answerer: Answerer, today: date
+) -> list[Prepared]:
+    """The eval's answers that are right in every respect it checks, and that the model would be
+    asked for in the same way today."""
+    from pitwall.evals.publish import outcome
+
+    out = []
+    for r in records:
+        if not (r.in_scope and r.judge and outcome(r) == "right") or r.dropped_claims:
+            continue
+        hits = answerer.retriever.search(r.question, k=answerer.k)
+        if prompt_sha(r.question, answerer.passages(hits)) != r.prompt_sha:
+            continue
+        old = saved.get(r.id)
+        same = old and (old.response.question, old.response.answer) == (r.question, r.answer)
+        response = AskResponse(
+            question=r.question,
+            answer=r.answer,
+            refused=False,
+            citations=r.citations,
+            cited_article_ids=r.cited_article_ids,
+            dropped_quotes=r.dropped_quotes,
+            retrieval_setup=r.setup,
+            usage=r.usage,
+            prepared_on=old.response.prepared_on if same else today,
+        )
+        answerer.explain(response, r.question, hits)
+        out.append(Prepared(slug=r.id, prompt_sha=r.prompt_sha, response=response))
+    return out
+
+
 def write(path: Path, answers: Sequence[Prepared]) -> None:
     rows = [a.model_dump_json(exclude={"response": {"share"}}) for a in answers]
     path.write_text("[\n" + ",\n".join(rows) + "\n]\n")
@@ -143,19 +184,28 @@ def write(path: Path, answers: Sequence[Prepared]) -> None:
 def main() -> None:
     from pitwall.api import build_answerer
     from pitwall.config import get_settings
+    from pitwall.evals.records import EvalRecord
     from pitwall.evals.runner import Throttle
 
     parser = argparse.ArgumentParser(prog="python -m pitwall.prepared")
     parser.add_argument("--again", default="", help="comma list of slugs to answer afresh")
+    parser.add_argument("--evals", type=Path, default=EVALS_PATH, help="the last full eval")
     parser.add_argument("--rpm", type=float, default=12, help="max requests per minute")
     args = parser.parse_args()
     settings = get_settings()
     path = settings.prepared_answers_path
+    answerer, today = build_answerer(settings), datetime.now(UTC).date()
+    if args.evals.exists():
+        records = [EvalRecord.model_validate_json(x) for x in args.evals.read_text().splitlines()]
+        ready = settings.checked_answers_path
+        right = checked(records, {a.slug: a for a in load_saved(ready)}, answerer, today)
+        write(ready, right)
+        print(f"{ready}: {len(right)} of the eval's {len(records)} answers", flush=True)
     answers, failed = prepare(
         load_suggested(),
         {a.slug: a for a in load_saved(path)},
-        build_answerer(settings),
-        datetime.now(UTC).date(),
+        answerer,
+        today,
         again=[s for s in args.again.split(",") if s],
         wait=Throttle(args.rpm).wait,
         progress=lambda line: print(line, flush=True),

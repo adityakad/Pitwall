@@ -296,6 +296,25 @@ The six example questions and the question for each of the 14 car parts ([`sugge
 - **The API serves them too**, without counting them towards any limit. At startup it checks every quote against the regulations it holds and leaves out an answer whose quotes are gone. A test does the same with the real PDFs, so new regulations can't ship with old answers.
 - **They cost quota only when they change.** An answer is made again when its question or the prompt changes, or on request: `make answers ANSWERS_ARGS="--again halo,fuel"`. One that refuses when it shouldn't, or loses a quote to the check, is reported and not saved.
 
+#### Asked before, in other words
+
+A question that was answered already shouldn't cost another call because it is worded differently. Embeddings are the usual way to notice, with a similarity above which two questions count as the same. No such line exists here: "When does the pit exit open before the race?" and "When does the pit exit close before the race?" are 0.97 alike. `make eval-rephrased` measures it on 148 rewordings and 618 lookalikes ([`same_question.jsonl`](evals/same_question.jsonl)):
+
+| Same question if | Rewordings recognised | Lookalikes mixed up |
+|---|---|---|
+| similarity ≥ 0.85 | 113 of 148 | 214 of 618 |
+| similarity ≥ 0.90 | 91 of 148 | 87 of 618 |
+| similarity ≥ 0.95 | 45 of 148 | 13 of 618 |
+| **the words agree** (used) | **83 of 148** | **0 of 618** |
+
+- **The words decide** ([`rephrased.py`](src/pitwall/rephrased.py)). Question phrasing goes, words for the same thing become one ("weight", "how heavy", "mass"), and all that is left has to match, the season included. A word it doesn't know counts as a difference. A miss costs one call; a mix-up would be a wrong answer.
+- **Then the search has to agree.** It must find, for the new question too, every article the answer cites.
+- **What it does on questions it wasn't written for:** thirty new ones, tried once, gave 21 of 60 rewordings recognised and one of 192 lookalikes mixed up ("car" for "driver"). That is fixed, so the table above includes them.
+- **The visitor sees it.** The answer names the question it was written for, with "Answer mine instead" beside it. A refusal is never passed on, and an answer that a visitor marks as wrong is forgotten.
+- **What it can draw on** besides recent answers: the prepared ones, and those that the last full eval marked as right in every respect ([`checked_answers.json`](data/checked_answers.json), written by `make answers` without a call).
+
+You can [move the line yourself](https://pitwall-web-one.vercel.app/evals#decisions) on the evals page.
+
 ## Evals
 
 [`evals/questions.jsonl`](evals/questions.jsonl) holds 152 questions, each with the article ids a correct answer should cite, the facts it must state, and a short reference answer for reviewers:
@@ -560,7 +579,8 @@ A public demo shares one free Gemini quota, so `/ask` has guards (in memory, per
 | Guard | Default | Response |
 |---|---|---|
 | Prepared answers | the 20 suggested questions | never reach Gemini (`"prepared_on": "2026-12-22"`) |
-| Answer cache | 256 questions, case and whitespace ignored | repeat questions cost nothing (`"cached": true`) |
+| Checked answers | the eval's questions that were answered right | the same |
+| Answer cache | 256 questions, [other wordings](#asked-before-in-other-words) included | repeat questions cost nothing (`"cached": true`) |
 | Per client | 5 a minute, 50 a day | 429 with a message |
 | Whole service | 300 a day | 429 with a message |
 | Second model | `gemini-3.1-flash-lite`, on its own free quota | answers while the first is out of quota or overloaded; each answer names the model that wrote it |
@@ -596,6 +616,7 @@ All variables are read from the environment (or `.env`) and documented in [`.env
 | `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY`, `DAILY_REQUEST_CAP`, `ANSWER_CACHE_SIZE` | public demo limits (defaults 5, 50, 300, 256) |
 | `CORS_ORIGINS`, `CORS_ORIGIN_REGEX` | browser origins allowed to call the API (the web app) |
 | `PREPARED_ANSWERS_PATH` | the suggested questions' answers (default `web/data/answers.json`) |
+| `CHECKED_ANSWERS_PATH` | the eval's right answers (default `data/checked_answers.json`) |
 | `SHARE_SECRET` | signs links to answers (unset = no Share button) |
 | `WEB_APP_URL` | redirect the API's own page at `/` to the web app (unset = serve it), and link to it in the MCP tools |
 | `LOG_LEVEL`, `DATA_DIR` | logging (`INFO` logs one line per request) and data location |
@@ -621,6 +642,7 @@ src/pitwall/
   atlas.py         builds the web app's map and closest rules from the index (make atlas)
   config.py        settings from env vars (pydantic-settings)
   limits.py        rate limiter and answer cache for the demo
+  rephrased.py     whether two questions ask the same in other words
   tracing.py       Langfuse wrapper
   pricing.py       per-token prices and cost estimate
 web/               Next.js app: chat (/), regulations browser (/regulations), evals (/evals), the start

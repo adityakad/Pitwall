@@ -134,7 +134,7 @@ export function Chat() {
   }, []);
 
   const send = useCallback(
-    async (question: string, base: Conversation | null) => {
+    async (question: string, base: Conversation | null, fresh = false) => {
       if (pending) return;
       const now = Date.now();
       const conversation: Conversation = base ?? {
@@ -171,7 +171,7 @@ export function Chat() {
           messages: c.messages.map((m) => (m.id === reply.id ? { ...m, ...patch } : m)),
         }));
       try {
-        const ready = history.length ? null : await preparedAnswer(question);
+        const ready = history.length || fresh ? null : await preparedAnswer(question);
         const response = ready ?? await streamAsk(
           question,
           history,
@@ -184,6 +184,7 @@ export function Chat() {
               return p;
             }),
           controller.signal,
+          fresh,
         );
         finish({ response });
         setFreshId(reply.id);
@@ -203,13 +204,13 @@ export function Chat() {
     [pending, update, open],
   );
 
-  function retry(messageId: string) {
+  function retry(messageId: string, fresh = false) {
     if (!active) return;
     const i = active.messages.findIndex((m) => m.id === messageId);
     const question = active.messages[i - 1];
     if (i < 1 || question.role !== "user") return;
     const trimmed = { ...active, messages: active.messages.slice(0, i - 1) };
-    void send(question.content, trimmed);
+    void send(question.content, trimmed, fresh);
   }
 
   function judge(messageId: string, verdict: Verdict) {
@@ -277,6 +278,7 @@ export function Chat() {
                       hovered={hovered}
                       onHover={setHovered}
                       verdict={m.verdict}
+                      onAskAgain={pending || m !== newest ? undefined : () => retry(m.id, true)}
                       onVerdict={recorded ? (verdict) => judge(m.id, verdict) : undefined}
                     />
                   ) : m.error ? (

@@ -21,13 +21,17 @@ _STOPWORDS = frozenset(
 _stemmer = SnowballStemmer("english")
 
 
+def stem(word: str) -> str:
+    return _stemmer.stem_word(word)
+
+
 def tokenize(text: str) -> list[str]:
     """'Tyres used in B6.3.2?' -> ['tyre', 'use', 'b6.3.2']."""
     tokens = []
     for token in _TOKEN.findall(text.lower()):
         if token in _STOPWORDS:
             continue
-        tokens.append(token if any(c.isdigit() for c in token) else _stemmer.stem_word(token))
+        tokens.append(token if any(c.isdigit() for c in token) else stem(token))
     return tokens
 
 

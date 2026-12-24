@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { EvalQuestions } from "@/components/EvalQuestions";
 import { PageHeader } from "@/components/PageHeader";
+import { SameQuestion } from "@/components/SameQuestion";
 import { formatDay } from "@/lib/answerText";
 import { type Count, type EvalQuestion, type Run, bests, evals, percent, tally } from "@/lib/evals";
 import { REPOSITORY } from "@/lib/site";
@@ -213,6 +214,21 @@ function Decisions() {
             the answer. That took seven answers off the list of right ones.
           </p>
         </div>
+      </article>
+
+      <article>
+        <h3>Similar questions aren&apos;t the same question</h3>
+        <div>
+          <p>
+            A question that was asked before shouldn&apos;t cost another AI call, in whatever words it comes.
+            The usual test is how similar two questions are to an embedding model. But asking when the pit exit
+            opens and asking when it closes are 0.97 alike. So PitWall compares the words: those for the same
+            thing become one, and all that is left has to match. It misses many, which costs a call. On thirty new questions, tried once after the
+            rules were written, it recognised 21 of 60 rewordings and mixed up one of 192 pairs. That one
+            is fixed, and a test keeps the count at none.
+          </p>
+        </div>
+        <SameQuestion />
       </article>
 
       <article>

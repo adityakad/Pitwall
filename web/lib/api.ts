@@ -56,13 +56,14 @@ export async function streamAsk(
   history: Turn[],
   onEvent: (event: StreamEvent) => void,
   signal?: AbortSignal,
+  fresh = false, // not the answer to a question that seems to mean the same
 ): Promise<AskResponse> {
   let response: Response;
   try {
     response = await fetch(`${API_URL}/ask/stream`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, history }),
+      body: JSON.stringify({ question, history, ...(fresh && { fresh }) }),
       signal,
     });
   } catch (err) {

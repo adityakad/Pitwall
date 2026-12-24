@@ -181,12 +181,11 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 - An MCP server at `/mcp`: an AI assistant can search, read and compare the rules itself. It needs no model of its own, so it costs no quota. It is one new dependency, the official SDK, and 27 MB: 414 MB at peak of 512.
 - A [page about it](https://pitwall-web-one.vercel.app/connect) that calls the four tools from the browser. The reply is drawn as a sound wave of its words, a bar for each: point along it and the text follows.
-
 - "Was this right?" under each answer, kept with its trace in Langfuse. `make eval-ratings` turns the wrong ones into drafts of eval questions. Only answers PitWall gave can be rated, and who rated them isn't kept.
+- Questions that mean the same get the same checked answer, without asking Gemini again. Comparing embeddings, the usual way, can't tell "opens" from "closes"; comparing words mixes up none of 618 lookalikes and recognises 83 of 148 rewordings. The evals page lets you look for a better line.
 
 **Next**
 
-- Questions that mean the same get the same checked answer, without asking Gemini again.
 - The AI judge measured against a person's marks, so that the scores say how far they can be trusted.
 
 ## Phase 10: the car in numbers

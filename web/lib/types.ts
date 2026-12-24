@@ -77,6 +77,7 @@ export interface AskResponse {
   condense_usage: Usage | null;
   trace_id: string | null;
   cached: boolean;
+  same_as?: string | null; // the question this answer was written for, if it is another wording
   prepared_on?: string | null; // YYYY-MM-DD: written ahead of time, for a suggested question
 }
 

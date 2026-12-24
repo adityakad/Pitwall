@@ -226,6 +226,21 @@ it("asks whether an answer was right only when that is kept", async () => {
   expect(screen.queryByText("What was wrong?")).toBeNull();
 });
 
+it("says which question an answer was written for, and asks yours when told to", async () => {
+  const known = "When does the pit lane exit open for the race?";
+  const calls = mockApi((_, init) => {
+    const { fresh } = JSON.parse(init!.body as string);
+    return streamResponse(sseBody([{ event: "answer", data: { ...answer(), same_as: fresh ? null : known } }]));
+  });
+  render(<Chat />);
+  ask("When does the pit exit open before the Grand Prix?");
+  expect((await screen.findByText(known)).parentElement!.textContent).toContain("Already answered as");
+  fireEvent.click(screen.getByRole("button", { name: "Answer mine instead" }));
+  await waitFor(() => expect(screen.queryByText(known)).toBeNull());
+  await screen.findByRole("list", { name: "Cited articles" });
+  expect(calls.map((c) => (c.body as { fresh?: boolean }).fresh)).toEqual([undefined, true]);
+});
+
 it("asks about a part of the car", async () => {
   const calls = mockApi(() => streamResponse(sseBody([{ event: "answer", data: answer() }])));
   render(<Chat />);

@@ -18,6 +18,7 @@ from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
@@ -103,10 +104,15 @@ def get_rating_limiter() -> RateLimiter:
 
 
 def prepared_answers() -> list[AskResponse]:
-    """Answers to the suggested questions, each checked against the regulations and signed."""
+    """Answers to the suggested questions, and those that the eval marked as right. Each is
+    checked against the regulations and signed."""
     settings = get_settings()
     try:
-        answers = servable(settings.prepared_answers_path, _library().parts)
+        answers = [
+            answer
+            for path in (settings.checked_answers_path, settings.prepared_answers_path)
+            for answer in servable(path, _library().parts)
+        ]
     except FileNotFoundError:  # no regulations: nothing to check them against
         return []
     if secret := settings.share_secret:
@@ -117,7 +123,7 @@ def prepared_answers() -> list[AskResponse]:
 
 @lru_cache
 def get_cache() -> AnswerCache:
-    return AnswerCache(get_settings().answer_cache_size, prepared_answers())
+    return AnswerCache(get_settings().answer_cache_size, prepared_answers(), _this_season())
 
 
 @lru_cache(maxsize=1)
@@ -126,6 +132,15 @@ def _chunks(path: Path) -> list[Chunk]:
     from pitwall.retrieval.base import load_chunks
 
     return load_chunks(path)
+
+
+def _this_season() -> int:
+    from pitwall.retrieval.seasons import Seasons
+
+    try:
+        return Seasons(_chunks(get_settings().chunks_path)).asked("")
+    except FileNotFoundError:
+        return 0
 
 
 def build_answerer(settings: Settings, tracer: Tracer | None = None) -> Answerer:
@@ -278,11 +293,24 @@ def health():
 # --- answering ------------------------------------------------------------------------
 
 
-def _admit(question: str, history: Sequence[Turn], http: Request) -> AskResponse | None:
+def _asked_before(answerer: Answerer, question: str) -> AskResponse | None:
+    """The answer to a question that asks the same in other words. The words have to agree (see
+    pitwall.rephrased), and then the search as well: it has to find, for this question too, every
+    article that the answer cites."""
+    if not (alike := get_cache().alike(question)):
+        return None
+    hits = answerer.passages(answerer.retriever.search(question, k=answerer.k))
+    found = {entry_id(hit.chunk) for hit in hits}
+    return next((a for a in alike if {c.entry_id for c in a.citations} <= found), None)
+
+
+def _admit(answerer: Answerer, request: AskRequest, http: Request) -> AskResponse | None:
     """A cached answer, or None once the request is within limits (raises 429 otherwise).
     Follow-ups depend on the conversation, so only standalone questions use the cache."""
-    if not history and (hit := get_cache().get(question)) is not None:
-        return hit
+    if not request.history and not request.fresh:
+        question = request.question.strip()
+        if hit := get_cache().get(question) or _asked_before(answerer, question):
+            return hit
     client = http.client.host if http.client else "unknown"
     if (reason := get_limiter().check(client)) is not None:
         raise HTTPException(status_code=429, detail=LIMIT_MESSAGES[reason])
@@ -317,7 +345,7 @@ def ask(
 ) -> AskResponse:
     """Answer one question. Pass earlier turns in `history` to ask a follow-up."""
     question = request.question.strip()
-    if (cached := _admit(question, request.history, http)) is not None:
+    if (cached := _admit(answerer, request, http)) is not None:
         return cached
     try:
         return _answer(answerer, question, request.history)
@@ -351,7 +379,7 @@ async def ask_stream(
     would show citations that might then be dropped. Limits give a 429 before the stream.
     """
     question = request.question.strip()
-    cached = _admit(question, request.history, http)
+    cached = await run_in_threadpool(_admit, answerer, request, http)  # it may search
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue[tuple[str, dict] | None] = asyncio.Queue()
 
@@ -444,6 +472,8 @@ def rate(
         raise HTTPException(status_code=429, detail="That's a lot of ratings. Try again later.")
     if not feedback.keep(tracer, rating, answer, feedback.rating_id(key, client, rating.share)):
         raise HTTPException(status_code=502, detail="The rating couldn't be saved.")
+    if not rating.right:
+        get_cache().forget(answer.question)
 
 
 # --- regulations browser --------------------------------------------------------------

@@ -21,6 +21,10 @@ class AskRequest(BaseModel):
         description="Earlier turns, oldest first. Follow-ups ('and from 2027?') are rewritten "
         "into a standalone question before retrieval.",
     )
+    fresh: bool = Field(
+        default=False,
+        description="Answer this very question, not one asked before that seems to mean the same.",
+    )
 
 
 class Citation(BaseModel):
@@ -136,6 +140,11 @@ class AskResponse(BaseModel):
     )
     trace_id: str | None = Field(default=None, description="Langfuse trace id, when tracing.")
     cached: bool = Field(default=False, description="Served from the answer cache (no LLM call).")
+    same_as: str | None = Field(
+        default=None,
+        description="The question this answer was written for, when it is another one that asks "
+        "the same. `fresh: true` in the request gets an answer of its own.",
+    )
     prepared_on: date | None = Field(
         default=None,
         description="Set when the answer was written ahead of time, for a suggested question.",

@@ -138,6 +138,42 @@ def test_repeat_question_is_served_from_cache(with_answerer):
     assert again["answer"] == first["answer"]
 
 
+def test_the_same_question_in_other_words_gets_the_same_answer(with_answerer):
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    with_answerer(Answerer(StubRetriever(["sporting:B1.7.1"]), gen))
+    asked = "How many drivers can a team use in a season?"
+    first = client.post("/ask", json={"question": asked}).json()
+    other = {"question": "What is the maximum number of drivers per team in a championship?"}
+    again = client.post("/ask", json=other).json()
+    assert len(gen.prompts) == 1
+    assert (again["question"], again["same_as"]) == (other["question"], asked)
+    assert (again["answer"], again["cached"]) == (first["answer"], True)
+    events = client.post("/ask/stream", json=other).text
+    assert events.startswith("event: answer") and asked in events
+
+    fresh = client.post("/ask", json=other | {"fresh": True}).json()  # "answer mine instead"
+    assert (fresh["same_as"], fresh["cached"], len(gen.prompts)) == (None, False, 2)
+    assert client.post("/ask", json=other).json()["same_as"] is None  # it has its own now
+
+
+def test_the_search_has_to_agree_that_it_is_the_same_question(with_answerer):
+    gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
+    retriever = StubRetriever(["sporting:B1.7.1"])
+    with_answerer(Answerer(retriever, gen))
+    client.post("/ask", json={"question": "How many drivers can a team use in a season?"})
+    retriever.hits = StubRetriever(["technical:C2.3.3"]).hits  # finds another rule
+    client.post("/ask", json={"question": "How many drivers may a team use?"})
+    assert len(gen.prompts) == 2
+
+
+def test_a_refusal_is_not_passed_on_to_another_wording(with_answerer):
+    gen = ScriptedGenerator(llm(False))
+    with_answerer(Answerer(StubRetriever(["sporting:B1.7.1"]), gen))
+    for question in ("How many drivers can a team use?", "How many drivers may a team use?"):
+        assert client.post("/ask", json={"question": question}).json()["same_as"] is None
+    assert len(gen.prompts) == 2
+
+
 def test_rate_limit_is_429_with_a_message(with_answerer, monkeypatch):
     limiter = RateLimiter(per_minute=2, per_day=100, daily_cap=100)
     monkeypatch.setattr(api, "get_limiter", lambda: limiter)

@@ -799,6 +799,21 @@ kbd {
   color: var(--text);
 }
 
+.interpreted button {
+  white-space: nowrap;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.interpreted button:hover {
+  color: var(--text);
+}
+
 .refusal-label {
   margin: 0 0 4px;
   font-weight: 700;
@@ -1563,6 +1578,140 @@ kbd {
   text-wrap: pretty;
 }
 
+/* pairs of questions as two heaps of dots, and a line that can't tell them apart */
+.same-question {
+  grid-column: 2;
+  min-width: 0;
+  margin: 14px 0 0;
+  font-size: 14.5px;
+}
+
+.same-question figcaption {
+  margin-bottom: 14px;
+  font-weight: 700;
+}
+
+.heaps {
+  position: relative;
+}
+
+.heaps svg {
+  display: block;
+  width: 100%;
+  touch-action: pan-y;
+}
+
+.heaps circle {
+  fill: var(--muted);
+  opacity: 0.4;
+  transition: fill 0.15s, opacity 0.15s;
+}
+
+.heaps circle.same {
+  fill: var(--cited);
+}
+
+.heaps circle.over {
+  opacity: 1;
+}
+
+.heaps circle.apart.over {
+  fill: var(--accent);
+}
+
+.heap-name {
+  position: absolute;
+  left: 0;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.heap-name.top {
+  top: 0;
+}
+
+.heap-name.bottom {
+  bottom: 0;
+}
+
+.cut {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+  pointer-events: none;
+}
+
+/* the thumb's middle stands on the line, so it sticks out by half its width at both ends */
+.heaps input {
+  position: absolute;
+  left: -11px;
+  width: calc(100% + 22px);
+  height: 22px;
+  margin: -11px 0 0;
+  appearance: none;
+  background: linear-gradient(var(--line), var(--line)) center / calc(100% - 22px) 2px no-repeat;
+  cursor: ew-resize;
+}
+
+.heaps input::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--bg);
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.heaps input::-moz-range-thumb {
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 3px solid var(--bg);
+  border-radius: 50%;
+  background: var(--text);
+}
+
+.same-question dl {
+  display: grid;
+  gap: 6px;
+  margin: 16px 0 0;
+}
+
+.same-question dl div {
+  display: grid;
+  grid-template-columns: 8.5em 1fr 1fr;
+  gap: 10px;
+}
+
+.same-question dt {
+  color: var(--muted);
+}
+
+.same-question dd {
+  margin: 0;
+}
+
+.same-question dd strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.same-question dd.wrong strong {
+  color: var(--accent);
+}
+
+.same-question .pair {
+  min-height: 6.4em;
+  margin-top: 14px;
+}
+
+.same-question .pair span {
+  display: block;
+  color: var(--muted);
+}
+
 .ways {
   grid-column: 2;
   width: 100%;
@@ -1653,7 +1802,8 @@ kbd {
     grid-template-columns: 1fr;
   }
 
-  .ways {
+  .ways,
+  .same-question {
     grid-column: 1;
   }
 

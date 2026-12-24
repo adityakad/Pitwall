@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from pitwall.config import get_settings
-from pitwall.evals import publish, ratings
+from pitwall.evals import publish, ratings, rephrased
 from pitwall.evals.dataset import load_questions
 from pitwall.evals.metrics import compute_metrics
 from pitwall.evals.records import EvalRecord
@@ -94,7 +94,10 @@ def main() -> None:
     pub.add_argument("--records", type=Path, default=EVALS / "runs" / "hybrid.jsonl")
     rated = sub.add_parser("ratings", help="draft questions from answers visitors called wrong")
     rated.add_argument("--out", type=Path, default=ratings.CANDIDATES_PATH)
+    sub.add_parser("rephrased", help="is a question told from one that only looks like it?")
     args = parser.parse_args()
+    if args.command == "rephrased":
+        return rephrased.main()
     if args.command == "publish":
         return _publish(args)
     if args.command == "ratings":

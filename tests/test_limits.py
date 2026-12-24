@@ -82,6 +82,27 @@ def test_prepared_answers_are_never_pushed_out():
     assert cache.get("Question 4?") is not None and cache.get("Question 3?") is None
 
 
+def test_forgetting_an_answer_leaves_the_prepared_ones():
+    cache = AnswerCache(size=5, prepared=[response("How heavy is the car?")])
+    cache.put(response("How long is the race?"))
+    for question in ("How long is the race?", "How heavy is the car?", "Never asked?"):
+        cache.forget(question)
+    assert cache.get("How long is the race?") is None
+    assert cache.alike("What is the race distance?") == []
+    assert cache.get("How heavy is the car?") is not None
+    assert [r.same_as for r in cache.alike("What is the mass of the car?")] == [
+        "How heavy is the car?"
+    ]
+
+
+def test_an_answer_that_was_pushed_out_is_not_found_by_other_words():
+    cache = AnswerCache(size=1)
+    cache.put(response("How long is the race?"))
+    assert [r.same_as for r in cache.alike("What is the race distance?")]
+    cache.put(response("Second?"))
+    assert cache.alike("What is the race distance?") == []
+
+
 def test_cache_of_size_zero_stores_nothing():
     cache = AnswerCache(size=0)
     cache.put(response("q?"))

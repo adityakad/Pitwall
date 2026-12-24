@@ -37,6 +37,7 @@ export function AnswerView({
   outdated = false,
   verdict,
   onVerdict,
+  onAskAgain,
 }: {
   response: AskResponse;
   messageId: string;
@@ -46,6 +47,7 @@ export function AnswerView({
   outdated?: boolean; // shared before the regulations were updated: the quotes may be gone
   verdict?: Verdict;
   onVerdict?: (verdict: Verdict) => void; // left out: no "Was this right?"
+  onAskAgain?: () => void; // for an answer that was written for another wording
 }) {
   const articles = groupCitations(response.citations);
 
@@ -64,6 +66,16 @@ export function AnswerView({
       {response.standalone_question && (
         <p className="interpreted">
           Read as: <span>{response.standalone_question}</span>
+        </p>
+      )}
+      {response.same_as && (
+        <p className="interpreted">
+          Already answered as: <span>{response.same_as}</span>{" "}
+          {onAskAgain && (
+            <button type="button" onClick={onAskAgain}>
+              Answer mine instead
+            </button>
+          )}
         </p>
       )}
       {response.refused && (

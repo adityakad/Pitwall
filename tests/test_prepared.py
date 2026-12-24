@@ -8,11 +8,14 @@ import pytest
 
 from fakes import CORPUS
 from pitwall.answer import Answerer
+from pitwall.evals.dataset import load_questions
+from pitwall.evals.records import EvalRecord, JudgeVerdict
 from pitwall.ingest.models import Chunk
 from pitwall.library import entry_id
 from pitwall.limits import AnswerCache
 from pitwall.prepared import (
     Suggested,
+    checked,
     load_saved,
     load_suggested,
     prepare,
@@ -107,6 +110,41 @@ def test_an_answer_whose_quote_is_gone_is_not_served(tmp_path):
     assert servable(tmp_path / "none.json", parts) == []
 
 
+def test_only_the_evals_right_answers_are_used_and_only_while_the_prompt_is_the_same():
+    [made], _, _ = run(GOOD)
+    supported = JudgeVerdict(verdict="supported", unsupported_claims=[], explanation="")
+    right = EvalRecord(
+        id="s008",
+        setup="hybrid",
+        question=DRIVERS.question,
+        in_scope=True,
+        expected_article_ids=["B1.7.1"],
+        refused=False,
+        answer=made.response.answer,
+        citations=made.response.citations,
+        cited_article_ids=["B1.7.1"],
+        citation_correct=True,
+        prompt_sha=made.prompt_sha,
+        judge=supported,
+    )
+    others = [
+        {"judge": None},  # nobody checked it
+        {"judge": supported.model_copy(update={"verdict": "partially_supported"})},
+        {"left_out": ["the fifth driver"]},
+        {"citation_correct": False},
+        {"prompt_sha": "older"},
+        {"in_scope": False},
+        {"dropped_claims": ["In 2027 it is five."]},
+    ]
+    records = [right, *(right.model_copy(update={"id": "x"} | o) for o in others)]
+    answerer = Answerer(StubRetriever(["sporting:B1.7.1"]), ScriptedGenerator(GOOD))
+    [saved] = checked(records, {}, answerer, DAY)
+    assert (saved.slug, saved.response.prepared_on) == ("s008", DAY)
+    assert saved.response.read == made.response.read != []
+    later = date(2026, 12, 30)  # the date says when the answer was written, not saved
+    assert checked(records, {"s008": saved}, answerer, later) == [saved]
+
+
 # --- the committed files --------------------------------------------------------------
 
 
@@ -125,8 +163,22 @@ def test_saved_quotes_are_in_the_regulations():
     if not chunks_path.exists():
         pytest.skip("chunks.jsonl not built")
     chunks = [Chunk.model_validate(json.loads(line)) for line in chunks_path.open()]
-    for a in load_saved(ROOT / "web/data/answers.json"):
+    saved = [
+        a
+        for path in ("web/data/answers.json", "data/checked_answers.json")
+        for a in load_saved(ROOT / path)
+    ]
+    for a in saved:
         assert quotes_hold(a.response, lambda e: [c for c in chunks if entry_id(c) == e]), a.slug
+
+
+def test_checked_answers_are_to_eval_questions_as_they_are_now():
+    questions = {q.id: q.question for q in load_questions(ROOT / "evals/questions.jsonl", "all")}
+    saved = load_saved(ROOT / "data/checked_answers.json")
+    assert len(saved) > 100
+    for a in saved:
+        assert questions[a.slug] == a.response.question and not a.response.refused
+        assert a.response.citations and a.response.prepared_on
 
 
 def test_cache_finds_a_suggested_question_however_it_is_typed():

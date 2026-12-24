@@ -225,3 +225,14 @@ def test_wrong_answers_become_drafts_of_questions():
     }
     assert (heavy["expected_article_ids"], heavy["reviewed"]) == (["C4.1"], False)
     assert tyres["in_scope"] is True  # it refused, and the visitor says the rules do answer it
+
+
+def test_an_answer_called_wrong_is_not_given_to_the_next_visitor(traced):
+    def ask():
+        return client.post("/ask", json={"question": QUESTION}).json()
+
+    share = ask()["share"]
+    rate(share, right=True)
+    assert ask()["cached"] is True
+    rate(share, right=False)
+    assert ask()["cached"] is False

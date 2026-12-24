@@ -42,6 +42,19 @@ test("a suggested question's answer can be rated too", async ({ page }) => {
   await expect(rating).toContainText("Thanks.");
 });
 
+test("another wording gets the answer that is there, or its own if asked for", async ({ page }) => {
+  await page.goto("/");
+  await ask(page, "When does the pit exit open before the Grand Prix?");
+  const note = page.getByText("Already answered as: When does the pit lane exit open for the race?");
+  await expect(note).toBeVisible();
+  const again = page.waitForRequest((r) => r.url().endsWith("/ask/stream"));
+  await page.getByRole("button", { name: "Answer mine instead" }).click();
+  expect((await again).postDataJSON()).toMatchObject({ fresh: true, history: [] });
+  await expect(page.getByRole("list", { name: "Cited articles" })).toBeVisible();
+  await expect(note).toBeHidden();
+  await expect(page.locator(".message.user")).toHaveCount(1); // asked again, not a second time
+});
+
 test("a prepared answer opened from its link shows the same", async ({ page }) => {
   await page.goto("/answer/halo");
   await page.getByText("How this was answered").click();
@@ -108,4 +121,17 @@ test.describe("on a phone", () => {
     await page.getByText("How this was answered").click();
     expect(await fits()).toBe(true);
   });
+});
+
+test("no line tells similar questions from the same ones", async ({ page }) => {
+  await page.goto("/evals#decisions");
+  const figure = page.locator(".same-question");
+  const line = page.getByRole("slider");
+  await expect(line).toHaveAttribute("aria-valuetext", /^0\.90: \d+ recognised, \d+ mixed up$/);
+  await line.fill("0.98");
+  await expect(figure).toContainText("0 wrong answers");
+  await line.fill("0.7");
+  await expect(figure).toContainText("but not the same question"); // the closest pair of those
+  await figure.getByRole("img").hover({ position: { x: 3, y: 3 } }); // no dot there
+  await expect(figure).toContainText("but not the same question");
 });

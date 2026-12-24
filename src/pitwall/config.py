@@ -65,6 +65,7 @@ class Settings(BaseSettings):
     # Answers to the questions the web app suggests (`make answers`): served without a Gemini
     # call, and never pushed out of the cache.
     prepared_answers_path: Path = Path("web/data/answers.json")
+    checked_answers_path: Path = Path("data/checked_answers.json")  # the eval's right answers
 
     # Browsers on these origins may call the API (the web app on Vercel). Comma-separated,
     # e.g. "https://pitwall.vercel.app,http://localhost:3000". The regex also allows preview

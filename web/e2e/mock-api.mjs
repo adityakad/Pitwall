@@ -339,7 +339,7 @@ async function assistants(req, res) {
 }
 
 async function askStream(req, res) {
-  const { question = "", history = [] } = await readJson(req);
+  const { question = "", history = [], fresh = false } = await readJson(req);
   if (/limit/i.test(question)) {
     return json(res, 429, { detail: "You're asking quickly: please wait a minute and try again." });
   }
@@ -348,6 +348,11 @@ async function askStream(req, res) {
     res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
     await sleep(pause);
   };
+  if (/pit exit/i.test(question) && !fresh) {
+    const known = "When does the pit lane exit open for the race?";
+    await send("answer", { ...answer(question, []), same_as: known, cached: true }, 0);
+    return res.end();
+  }
   if (history.length) {
     await send("stage", { stage: "condensing" });
     await send("rewritten", { question: answer(question, history).standalone_question });

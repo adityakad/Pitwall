@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterable
 
 from pitwall.answer.models import AskResponse
 from pitwall.answer.verify import normalise
+from pitwall.rephrased import find, meaning
 
 MINUTE, DAY = 60.0, 86_400.0
 
@@ -59,12 +60,16 @@ class RateLimiter:
 
 class AnswerCache:
     """LRU of answers by normalised question: repeat questions cost no quota. `prepared` answers
-    are always there, whatever else is asked."""
+    are always there, whatever else is asked. `season`: the one a question is about when it
+    doesn't say."""
 
-    def __init__(self, size: int, prepared: Iterable[AskResponse] = ()) -> None:
-        self.size = size
+    def __init__(self, size: int, prepared: Iterable[AskResponse] = (), season: int = 0) -> None:
+        self.size, self.season = size, season
         self._prepared = {self.key(r.question): r for r in prepared}
         self._items: OrderedDict[str, AskResponse] = OrderedDict()
+        self._meanings = {
+            key: meaning(r.question, season) for key, r in self._prepared.items() if not r.refused
+        }
         self._lock = threading.Lock()
 
     @property
@@ -85,11 +90,36 @@ class AnswerCache:
                 self._items.move_to_end(key)
             return hit.model_copy(update={"cached": True})
 
+    def alike(self, question: str) -> list[AskResponse]:
+        """Answers to questions that ask the same in other words, likeliest first. Only real
+        answers: that one wording found nothing doesn't mean that another won't."""
+        with self._lock:
+            known = find(question, self._meanings, self.season)
+            hits = [self._prepared.get(key) or self._items[key] for key in known]
+        return [
+            hit.model_copy(update={"question": question, "same_as": hit.question, "cached": True})
+            for hit in hits
+        ]
+
     def put(self, response: AskResponse) -> None:
         if self.size <= 0:
             return
+        key = self.key(response.question)
         with self._lock:
-            self._items[self.key(response.question)] = response
-            self._items.move_to_end(self.key(response.question))
+            self._items[key] = response
+            self._items.move_to_end(key)
+            if not response.refused:
+                self._meanings[key] = meaning(response.question, self.season)
             while len(self._items) > self.size:
-                self._items.popitem(last=False)
+                self._drop(next(iter(self._items)))
+
+    def forget(self, question: str) -> None:
+        """The next visitor gets a new answer. Prepared ones stay: those were checked."""
+        with self._lock:
+            if (key := self.key(question)) in self._items:
+                self._drop(key)
+
+    def _drop(self, key: str) -> None:
+        del self._items[key]
+        if key not in self._prepared:
+            self._meanings.pop(key, None)
