@@ -2,6 +2,7 @@
 
 import re
 import unicodedata
+from collections.abc import Mapping
 from difflib import SequenceMatcher
 
 from pitwall.ingest.chunker import cells, is_table_row, spell_out_tables, table_heading
@@ -54,6 +55,16 @@ def quote_in_text(quote: str, text: str) -> bool:
             return False
         pos = found + len(fragment)
     return True
+
+
+def as_abbreviated(quote: str, names: Mapping[str, str]) -> str:
+    """Answers say what an abbreviation means, and the model sometimes does it in a quote too:
+    "start the Total Time Classified Session (TTCS)" where the rule has "start the TTCS"."""
+    for short, full in names.items():
+        for name in (full, full.partition(" (such as")[0]):
+            spelled_out = rf"{re.escape(name)}(s?) \({re.escape(short)}\1\)"
+            quote = re.sub(spelled_out, rf"{short}\1", quote, flags=re.IGNORECASE)
+    return quote
 
 
 _CHANGE_NOTE = re.compile(r"\N{RIGHT DOUBLE QUOTATION MARK} (?:is removed|is added|becomes)\b")

@@ -179,7 +179,15 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - *The right rule wasn't there.* For three questions search never brought it to the model. Word search now knows the rulebook's abbreviations, an article found in several parts takes one place, and a rule that refers to the best result is read with it. The right rule now reaches the model for all 161 questions, and for 140 of 143 rewordings instead of 135.
 - Answers became longer, so the web app shows the direct answer first and the other points under it, one a line.
 
-**Still to do:** the full eval again with these changes, before this goes live.
+**The second one was worse** (25 December): 134 of the 152 older questions and 23 of the 28 new ones. So it stayed off again. Asking for "the whole rule" had made answers longer, 76 words instead of 45, and less direct. What changed:
+
+- *The model thinks before it answers.* It hardly did, because nobody had set it. This does more than any wording: with it, 23 of 30 hard questions were right instead of 15. An answer takes about four seconds instead of three.
+- *The shortest answer comes first.* The model writes down "Yes", "No" or the amount before the full answer, which starts with it.
+- *Article numbers are checked against the words.* Two answers quoted one article and named the one next to it. Code now puts that right.
+- *A name spelled out inside a quote* ("Total Time Classified Session (TTCS)") made the quote fail its check. It is matched to the rule's own words again.
+- *The judge sees what the answer was written with:* what abbreviations stand for, and what an article such as B8.2 is about. It had marked right answers down for things it couldn't know. This changes the measuring too, but not by much: of the 12 misses of the version that is live, the judge alone decided one.
+
+**Still to do:** the full eval with these changes, before this goes live. The limit stays: at least 140 of the 152 older questions.
 
 **Done when:** the new questions reach the same scores as the old ones, and the old ones don't drop.
 

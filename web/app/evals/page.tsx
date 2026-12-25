@@ -332,7 +332,7 @@ function Limits() {
         <li>
           <strong>An AI model drafted the questions</strong> from the regulations. A person has since
           reviewed {evals.unreviewed ? `all but ${evals.unreviewed} new or changed ones` : "them all"}, and
-          corrected the expected answers of seven.
+          corrected the expected answers of seven. The newest 28 were checked only by the model that wrote them.
         </li>
         <li>
           <strong>One judge.</strong> Whether an answer is fully backed, and whether it leaves something out, is

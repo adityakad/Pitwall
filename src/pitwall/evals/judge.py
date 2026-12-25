@@ -3,12 +3,17 @@
 from typing import Protocol
 
 from pitwall.answer.models import Usage
-from pitwall.answer.prompt import format_passages
+from pitwall.answer.prompt import (
+    articles_named,
+    format_passages,
+    names_of_abbreviations,
+    seasons_met,
+)
 from pitwall.evals.records import JudgeVerdict
 from pitwall.retrieval.base import RetrievedChunk
 
 # Bump when the judge prompt or its inputs change, so cached verdicts are redone.
-JUDGE_VERSION = "3"
+JUDGE_VERSION = "4"
 
 SYSTEM = """\
 You grade answers about the FIA Formula 1 regulations for FAITHFULNESS to the cited passages.
@@ -20,6 +25,8 @@ from the passages is unsupported. Ignore style, wording and article-number forma
 Be strict about later years. A claim that a rule changes, or that a value differs in a later \
 year, is backed only if an "APPROVED CHANGES" line or a passage approved for that year says \
 exactly that. If a passage has "no approved change", "no change has been approved" is backed.
+
+"Facts from the rulebook", if there are any, come from its other pages and count like a passage.
 
 Verdicts:
 - "supported": every claim is backed by the passages.
@@ -38,8 +45,18 @@ class Judge(Protocol):
 
 
 def build_judge_prompt(question: str, answer: str, passages: list[RetrievedChunk]) -> str:
-    """Same passage headers the answer model saw (article, page, current vs future change)."""
+    """Same passage headers the answer model saw (article, page, current vs future change), and
+    the facts it was told beside them: what an abbreviation stands for, what an article named in
+    them is about, and that a condition which only names the season is met. Without them,
+    answers that used these were marked down."""
     body = format_passages(passages)
+    facts = [
+        names_of_abbreviations(passages),
+        articles_named(passages),
+        *seasons_met(question, passages),
+    ]
+    if told := "\n".join(filter(None, facts)):
+        body += f"\n\nFacts from the rulebook:\n{told}"
     return f"Cited passages:\n\n{body}\n\nQuestion: {question}\n\nAnswer to grade: {answer}"
 
 

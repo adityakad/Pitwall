@@ -30,7 +30,6 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel
 
 from pitwall.answer.models import AskResponse
-from pitwall.answer.prompt import prompt_sha
 from pitwall.answer.service import Answerer
 from pitwall.answer.verify import quote_in_text, table_row
 from pitwall.ingest.models import Chunk
@@ -121,7 +120,7 @@ def prepare(
     for i, q in enumerate(questions):
         old = saved.get(q.slug)
         hits = answerer.search(q.question)
-        sha = prompt_sha(q.question, answerer.passages(hits))
+        sha = answerer.fingerprint(q.question, answerer.passages(hits))
         same = old is not None and old.response.question == q.question and old.prompt_sha == sha
         if same and q.slug not in again:
             answerer.explain(old.response, q.question, hits)  # searching again costs nothing
@@ -156,7 +155,7 @@ def checked(
         if not (r.in_scope and r.judge and outcome(r) == "right") or r.dropped_claims:
             continue
         hits = answerer.search(r.question)
-        if prompt_sha(r.question, answerer.passages(hits)) != r.prompt_sha:
+        if answerer.fingerprint(r.question, answerer.passages(hits)) != r.prompt_sha:
             continue
         old = saved.get(r.id)
         same = old and (old.response.question, old.response.answer) == (r.question, r.answer)

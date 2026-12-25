@@ -13,11 +13,13 @@ from pitwall.answer.context import (
     name_articles,
     name_versions,
     read_out_rows,
+    right_numbers,
 )
 from pitwall.answer.generator import Generation, Generator
 from pitwall.answer.models import AskResponse, Citation, ReadPassage, Turn, Usage
-from pitwall.answer.prompt import SYSTEM, build_prompt
+from pitwall.answer.prompt import SYSTEM, build_prompt, prompt_sha
 from pitwall.answer.verify import (
+    as_abbreviated,
     list_quote,
     quote_in_text,
     quotes_in_note,
@@ -85,6 +87,10 @@ class Answerer:
         """What the model reads: the best k articles, those that build on them, what their terms
         mean and other years' versions."""
         return self.context.complete(hits, self.k)
+
+    def fingerprint(self, question: str, passages: list[RetrievedChunk]) -> str:
+        """Changes with anything that could change the answer to these passages."""
+        return prompt_sha(question, passages, self.generator.thinking)
 
     def ask(
         self, question: str, history: Sequence[Turn] = (), on_event: Events | None = None
@@ -226,6 +232,8 @@ class Answerer:
             )
             text = name_abbreviations(read_out_rows(text), hits)
             text = check_references(text, list(by_id.values()))
+            quotes = [(by_id[c.chunk_id], c.quote) for c in citations]
+            text = right_numbers(text, quotes, list(by_id.values()))
             cited = [by_id[c.chunk_id] for c in citations]
             text = name_versions(name_articles(text, cited), cited)
             obs.update(
@@ -348,6 +356,8 @@ def verify(
 ) -> tuple[Chunk, str, list[str] | None] | None:
     """(passage, its exact words, column headings if they are a table row), or None if the quote
     isn't in what the model read."""
+    if not any(quote_in_text(quote, h.chunk.text) for h in hits):
+        quote = as_abbreviated(quote, {k: v for h in hits for k, v in h.abbreviations.items()})
     chunk = quoted_passage(quote, source, hits)
     if row := table_row(quote, chunk.text):
         return chunk, row[1], row[0]

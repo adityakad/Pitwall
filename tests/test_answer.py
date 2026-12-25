@@ -1,10 +1,13 @@
+from types import SimpleNamespace
+
 import pytest
 
 from fakes import CORPUS, make_chunk
 from pitwall.answer import Answerer
-from pitwall.answer.generator import Generation
+from pitwall.answer.generator import GeminiGenerator, Generation
 from pitwall.answer.models import LLMAnswer, LLMCitation, Usage
 from pitwall.answer.prompt import build_prompt, prompt_sha
+from pitwall.answer.service import verify
 from pitwall.answer.verify import (
     list_quote,
     normalise,
@@ -32,7 +35,7 @@ class StubRetriever:
 
 
 class ScriptedGenerator:
-    model = "fake-llm"
+    model, thinking = "fake-llm", "low"
 
     def __init__(self, answer: LLMAnswer):
         self.answer = answer
@@ -163,7 +166,7 @@ def test_gemini_requests_give_up_instead_of_hanging():
 
 
 class Failing:
-    model = "first"
+    model, thinking = "first", "low"
 
     def __init__(self, *errors):
         self.errors, self.calls = list(errors), 0
@@ -331,9 +334,51 @@ def test_an_answer_is_out_of_date_when_the_form_it_fills_in_changes(monkeypatch)
     before = prompt_sha("How many drivers?", hits)
     assert before == prompt_sha("How many drivers?", hits)
     fields = list(LLMAnswer.model_fields)
-    assert fields.index("exceptions") < fields.index("answer")  # written first, so it can be used
+    for first in ("exceptions", "direct"):  # written first, so the answer can use them
+        assert fields.index(first) < fields.index("answer")
     monkeypatch.setattr(LLMAnswer, "model_json_schema", lambda: {"title": "Another form"})
     assert prompt_sha("How many drivers?", hits) != before
+
+
+def test_an_abbreviation_spelled_out_in_a_quote_is_put_back():
+    """The prompt asks for full names in the answer; one in a quote cost the answer its source."""
+    names = {"TTCS": "Total Time Classified Session (such as Sprint and Race)"}
+    rule = make_chunk("B5.9.1", "Such cars must start the TTCS from the end of the Pit Lane.")
+    hits = [RetrievedChunk(chunk=rule, score=1.0, abbreviations=names)]
+    for spelled_out in (
+        "must start the Total Time Classified Session (TTCS) from the end of the Pit Lane",
+        "start the total time classified session (such as Sprint and Race) (TTCS) from the end",
+    ):
+        chunk, words, heading = verify(spelled_out, 1, hits)
+        assert chunk is rule and heading is None
+        assert words in rule.text and "start the TTCS from the end" in words
+    assert verify("must start the Qualifying Session (TTCS) from the end", 1, hits) is None
+
+
+def test_an_answer_is_out_of_date_when_the_model_thinks_longer():
+    generator = ScriptedGenerator(llm())
+    answerer = Answerer(StubRetriever(["sporting:B1.7.1"]), generator)
+    hits = answerer.passages(answerer.search("How many drivers?"))
+    before = answerer.fingerprint("How many drivers?", hits)
+    generator.thinking = "high"
+    assert answerer.fingerprint("How many drivers?", hits) != before
+
+
+def test_the_model_is_told_how_long_to_think():
+    configs = []
+
+    class Client:
+        def generate_content(self, model, contents, config):
+            configs.append(config)
+            return SimpleNamespace(parsed=llm(), usage_metadata=None)
+
+    for level in ("medium", ""):
+        generator = GeminiGenerator("no-key", "gemini-test", level)
+        generator._call._client = SimpleNamespace(models=Client())
+        assert generator.generate("system", "prompt").answer == llm()
+        assert generator.thinking == level
+    assert configs[0].thinking_config.thinking_level.value.lower() == "medium"
+    assert configs[1].thinking_config is None  # the model's own default
 
 
 def test_prompt_numbers_passages_with_source_details():

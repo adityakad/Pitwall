@@ -176,5 +176,11 @@ class LLMAnswer(BaseModel):
         "is none. Everything listed here must also be in the answer.",
     )
     supported: bool = Field(description="True only if the passages contain the answer.")
-    answer: str
+    direct: str = Field(
+        default="",
+        description='The shortest answer to exactly what was asked, in under 15 words: "Yes" or '
+        '"No" and what it is about, or the amount, date, place or group of people asked for, '
+        "as the passage prints it: never add amounts up.",
+    )
+    answer: str = Field(description="Starts with what `direct` says.")
     citations: list[LLMCitation]

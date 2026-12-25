@@ -18,6 +18,9 @@ EXPLAINED = 2  # results whose terms are explained
 MAX_MEANINGS = 2
 MAX_PARTS = 3  # longer articles (big tables) are only read by the part that was found
 
+_HEADING = re.compile(r"(?m)^(?:ARTICLE )?([A-F]\d+(?:\.\d+)?):?\s+(\S.*)$")
+_NAMED = re.compile(r"\b([A-F]\d+(?:\.\d+)?)(?!\.?\d)")  # "B8" and "B8.2", which have a heading
+
 
 def mentions(text: str, article_id: str) -> bool:
     return bool(re.search(rf"\b{re.escape(article_id)}(?!\.?\d)", text))
@@ -33,8 +36,11 @@ class Context:
         self._meanings = Meanings(chunks)
         self._versions: dict[str, list[Chunk]] = defaultdict(list)
         self._parts: dict[str, list[Chunk]] = defaultdict(list)
+        self._headings: dict[int | None, dict[str, str]] = defaultdict(dict)
         sections: dict[tuple[str, str], list[Chunk]] = defaultdict(list)
         for chunk in chunks:
+            for number, heading in _HEADING.findall("\n".join(chunk.heading_path)):
+                self._headings[chunk.applies_from][number] = heading
             if 1 < chunk.total_parts <= MAX_PARTS:
                 self._parts[entry_id(chunk)].append(chunk)
             if chunk.changes and chunk.same_as is None:
@@ -59,9 +65,25 @@ class Context:
         best = self._whole_articles(hits, places)
         hits = self._add_neighbours(self._add_referring(best, hits))
         return [
-            h.model_copy(update={"abbreviations": self._meanings.abbreviations(h.chunk)})
+            h.model_copy(
+                update={
+                    "abbreviations": self._meanings.abbreviations(h.chunk),
+                    "refers_to": self._refers_to(h.chunk),
+                }
+            )
             for h in self._add_versions(self._add_meanings(hits))
         ]
+
+    def _refers_to(self, chunk: Chunk) -> dict[str, str]:
+        """What the articles it names are about: "imposed under Article B8.2" says nothing to who
+        doesn't know that this is "Power Unit Limitations & Usage". Not for those it belongs to."""
+        headings = self._headings[None] | self._headings[chunk.applies_from]
+        named = dict.fromkeys(_NAMED.findall(chunk.text))
+        return {
+            number: headings[number]
+            for number in named
+            if number in headings and not f"{chunk.article_id}.".startswith(f"{number}.")
+        }
 
     def _whole(self, chunk: Chunk) -> Chunk:
         """The whole article, if it was split for searching into a few parts."""
@@ -241,6 +263,45 @@ _VERSION = re.compile(r"\s*,\s*(?:from |in )?20\d\d")
 # the clause after an article's number, to the end of the reference: "a", ".a", " a.", " (o)", "b.i"
 _CLAUSE = r"(\.?(?:\s?(?:\([a-z]\)|[a-z])\.?(?:[ivx]+\.?)?)?)(?=[),;])"
 _EMPTY_BRACKETS = re.compile(r"\s*\((?:Art(?:icle)?\.?)?\s*(?:,\s*20\d\d version)?\s*\)")
+
+
+# the article after a claim: "(Art. B6.4.3)", "(Art. B1.6.4b)"
+_SOURCE = re.compile(r"\((Art\.\s+)([A-F]\d+(?:\.\d+)+)" + _CLAUSE + r"([^()]*)\)")
+_WORD = re.compile(r"[a-z0-9]{3,}")
+
+
+def right_numbers(answer: str, quotes: Sequence[tuple[Chunk, str]], shown: Sequence[Chunk]) -> str:
+    """A claim can carry the number of a neighbouring article: "... returned to the Tyre Supplier
+    (Art. B6.4.3)", when these are the words of B6.4.2, which the answer quotes. It gets the
+    number of the quoted article if that quote has nearly all its words, and the article it names
+    is neither quoted nor named in a quoted one and has far fewer of them."""
+    if not quotes:
+        return answer
+    cited = {c.article_id: c for c, _ in quotes}
+    start = 0
+
+    def fix(match: re.Match) -> str:
+        nonlocal start
+        claim = set(_WORD.findall(answer[start : match.start()].lower()))
+        start = match.end()
+        word, article_id, clause, rest = match.groups()
+        quoted = any(c == article_id or c.startswith(f"{article_id}.") for c in cited)
+        if quoted or len(claim) < 5 or any(mentions(c.text, article_id) for c in cited.values()):
+            return match.group()
+
+        def share(text: str) -> float:
+            return len(claim & set(_WORD.findall(text.lower()))) / len(claim)
+
+        right, best = max(((c, share(quote)) for c, quote in quotes), key=lambda pair: pair[1])
+        own = max((share(c.text) for c in shown if c.article_id == article_id), default=0.0)
+        if best < 0.8 or best - own < 0.3:
+            return match.group()
+        letter = re.search(r"[a-z]", clause)
+        if letter and not re.search(rf"(?m)^\(?{letter.group()}[.)]\s", right.text):
+            clause = ""
+        return f"({word}{right.article_id}{clause}{rest})"
+
+    return _SOURCE.sub(fix, answer)
 
 
 def read_out_rows(answer: str) -> str:

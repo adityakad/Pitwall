@@ -37,15 +37,19 @@ in the passages are not supported. People ask in everyday words, and "how long" 
 distance or a time. If a passage answers the question in the rulebook's words, it is supported. \
 If a passage's limit excepts the very thing asked about, it is not the answer: look for the limit \
 that applies to it.
-2. Otherwise set "supported" to true and answer in 1-6 short, plain sentences. The first one \
-is the direct answer to the question. Give the whole rule: everything by which its passage \
-answers the question, each signal, step, amount, condition, date and group of people, not only \
-the first. Then each of the exceptions, in a few words. Leave out rules about anything the \
-question doesn't ask. When a passage says what a term means, give the date, amount or \
-percentage in it, not only the term. After each claim name the article exactly as printed \
+2. Otherwise set "supported" to true, write the shortest answer in "direct", and answer in 1-6 \
+short, plain sentences. The first one says what "direct" says: "Yes, ..." or "No, ..." if the \
+question can be answered so, also when the rulebook words it as "may not" or "must not"; \
+otherwise the amount, date or people asked for. If the question is about one case, such as a \
+certain circuit, session or format, answer for that case and leave out the general rule that it \
+replaces. Then give the rest of that rule: each signal, step, amount, condition, date and group \
+of people by which its passage answers the question, not only the first. Then each of the \
+exceptions, in a few words that keep the sense it has in the passage. Leave out rules about \
+anything the question doesn't ask. When a passage says what a term means, give the date, amount \
+or percentage in it, not only the term. After each claim name the article exactly as printed \
 after the word "Article", e.g. "(Art. B1.7.1)"; never give a passage number. If the rule has a \
-value for each of several parts, sessions or formats and the question doesn't pick one, give \
-them all.
+value for each of several parts, sessions or formats and the question doesn't pick one, give them \
+all.
 3. Support every claim with at least one citation: the passage number and a quote copied \
 EXACTLY from the rule text of that passage, as one contiguous span of 5-40 words. No \
 ellipses, no paraphrase, and never a quote from an APPROVED CHANGES line. A line between "|" \
@@ -65,13 +69,13 @@ new value and when it applies, e.g. "In 2027 only, the limit is 20 (Art. B9.9.9,
 version).", citing the passage for that year. Otherwise do not mention later years at all.
 7. If the question is about a later year, it is supported whenever the passages cover the \
 subject. If it asks about later seasons in general, say what applies in each of them. Use the \
-text approved for that year if there is one, under the number it has in that year. If the \
-passage says that year's rulebook repeats it, or that there is no approved change, the current \
-rule carries on: say so, give the rule, and cite it. If a change only removes text, or the \
-whole article is not in that year's rulebook, say so and quote the current text that goes. If \
-the question asks about one thing in an article, say whether that very thing changes: when \
-only something else in the article does, the answer is that this stays the same, with the rule \
-cited.
+text approved for that year if there is one, under the number it has in that year. If the passage \
+says that year's rulebook repeats it, or that there is no approved change, the current rule \
+carries on: say so, give the rule, and cite it. If a change only removes text, or the whole \
+article is not in that year's rulebook, say so and quote the current text that goes, as the rule \
+until then ("Until the end of 2026, ..."). If the question asks about one thing in an article, \
+say whether that very thing changes: when only something else in the article does, the answer is \
+that this stays the same, with the rule cited.
 8. The FIA renumbers articles, so one number can be two different rules in two years. Only an \
 APPROVED CHANGES line says how a rule changes. Never call two passages the old and the new form \
 of a rule because they share a number.
@@ -154,9 +158,10 @@ def format_passages(hits: list[RetrievedChunk]) -> str:
             head += f" | read with {_passages(added)}, which add to it or limit it"
         if base := [m for m, other in others if builds_on(c, other)]:
             head += f" | adds to or limits {_passages(base)}"
-        if hit.added == "meaning":
-            used_in = max(m for m, h in enumerate(hits[: n - 1], start=1) if h.found)
-            head += f" | says what a term in PASSAGE {used_in} means"
+        # the judge only sees what an answer cites: the passage with the term can be missing
+        found = [m for m, h in enumerate(hits[: n - 1], start=1) if h.found]
+        if hit.added == "meaning" and found:
+            head += f" | says what a term in PASSAGE {found[-1]} means"
         lines = [head]
         if c.changes and family_of(c) not in explained:  # once per article, not per version
             explained.add(family_of(c))
@@ -234,22 +239,32 @@ def _this_season(hits: list[RetrievedChunk]) -> int:
     return min((season(h.chunk) - bool(h.chunk.applies_from) for h in hits), default=0)
 
 
-def met_by_season(question: str, hits: list[RetrievedChunk]) -> str:
-    """Conditions that only name the season ("a. In the 2026 Championship") are met by everyone.
-    The model often read them together with the condition after it, and gave only that one."""
+def _with_version(chunk: Chunk) -> str:
+    """As answers name it, in case one repeats the words."""
+    return chunk.article_id + (f" ({chunk.applies_from} version)" if chunk.applies_from else "")
+
+
+def seasons_met(question: str, hits: list[RetrievedChunk]) -> list[str]:
+    """Conditions that only name the season ("a. In the 2026 Championship") are met by everyone."""
     now = _this_season(hits)
     lines = []
     for year in [y for y in years_asked(question, now) if y >= now] or [now]:
         when = "today" if year == now else f"in {year}"
         lines += [
-            f'PASSAGE {n} applies to every driver {when}, because its condition "{condition}" is '
-            "met by itself. Say so; it doesn't depend on its other conditions."
-            for n, hit in enumerate(hits, start=1)
+            f"Article {_with_version(hit.chunk)} applies to every driver {when}, because its "
+            f'condition "{condition}" is met by itself.'
+            for hit in hits
             if in_force(hit.chunk, year)
             for condition in _IN_SEASONS.findall(hit.chunk.text)
             if str(year) in condition
         ]
-    return "\n".join(lines)
+    return lines
+
+
+def met_by_season(question: str, hits: list[RetrievedChunk]) -> str:
+    """The model often read them together with the condition after it, and gave only that one."""
+    then = " Say so, and give its other conditions as cases of their own."
+    return "\n".join(line + then for line in seasons_met(question, hits))
 
 
 def read_together(hits: list[RetrievedChunk]) -> str:
@@ -266,13 +281,24 @@ def read_together(hits: list[RetrievedChunk]) -> str:
     return "\n".join(lines)
 
 
-def abbreviations(hits: list[RetrievedChunk]) -> str:
+def names_of_abbreviations(hits: list[RetrievedChunk]) -> str:
     names = {short: name for h in hits for short, name in h.abbreviations.items()}
+    listed = "; ".join(f"{short}: {name}" for short, name in sorted(names.items()))
+    return f"Abbreviations in the passages: {listed}." if names else ""
+
+
+def articles_named(hits: list[RetrievedChunk]) -> str:
+    about = {number: heading for h in hits for number, heading in h.refers_to.items()}
+    listed = "; ".join(f"{number}: {heading}" for number, heading in sorted(about.items()))
+    return f"What articles named in the passages are about: {listed}." if about else ""
+
+
+def abbreviations(hits: list[RetrievedChunk]) -> str:
+    names = names_of_abbreviations(hits)
     if not names:
         return ""
-    listed = "; ".join(f"{short}: {name}" for short, name in sorted(names.items()))
     return (
-        f"Abbreviations in the passages: {listed}. Many readers don't know them: say it in the "
+        f"{names} Many readers don't know them: say it in the "
         "question's own words, or write this full name once, with the abbreviation after it in "
         "brackets. Never spell one out in another way."
     )
@@ -283,6 +309,7 @@ def build_prompt(question: str, hits: list[RetrievedChunk]) -> str:
         f"Passages:\n\n{format_passages(hits)}",
         about_later_years(question, hits),
         abbreviations(hits),
+        articles_named(hits),
         rulebook_words(question),
         read_together(hits),
         met_by_season(question, hits),
@@ -290,8 +317,9 @@ def build_prompt(question: str, hits: list[RetrievedChunk]) -> str:
     return "\n\n".join([*filter(None, parts), f"Question: {question}"])
 
 
-def prompt_sha(question: str, hits: list[RetrievedChunk]) -> str:
-    """Identifies everything the model is sent, so evals know when an answer is out of date."""
+def prompt_sha(question: str, hits: list[RetrievedChunk], thinking: str = "") -> str:
+    """Identifies everything the model is sent and how long it thinks about it, so evals know when
+    an answer is out of date."""
     form = json.dumps(LLMAnswer.model_json_schema())  # the model reads its descriptions too
-    sent = f"{SYSTEM}\n{form}\n{build_prompt(question, hits)}"
+    sent = f"{SYSTEM}\n{form}\n{build_prompt(question, hits)}\n{thinking}"
     return sha256(sent.encode()).hexdigest()[:16]

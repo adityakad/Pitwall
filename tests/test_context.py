@@ -12,6 +12,7 @@ from pitwall.answer.context import (
     name_articles,
     name_versions,
     read_out_rows,
+    right_numbers,
     unbacked_years,
 )
 from pitwall.answer.prompt import build_prompt
@@ -334,7 +335,7 @@ def test_a_condition_that_only_names_this_season_is_met_by_everyone():
         "b. If the supplier is in its first year.",
     )
     hits = [hit(BY_ID["B8.2.2"]), hit(extra)]
-    said = 'PASSAGE 2 applies to every driver today, because its condition "In the 2026 Champ'
+    said = 'Article B8.2.3 applies to every driver today, because its condition "In the 2026 Champ'
     assert said in build_prompt("How many MGU-Ks?", hits)
     assert "applies to every driver" not in build_prompt("How many MGU-Ks in 2027?", hits)
     unmet = extra.model_copy(update={"text": extra.text.replace("2026", "2027")})
@@ -346,17 +347,18 @@ def test_a_condition_is_met_in_the_season_the_question_is_about():
     text = "B8.2.3 One more:\na. In the {} Championship"
     now = version("B8.2.3", text.format("2026")).model_copy(update={"applies_until": 2026})
     later = version("B8.2.3", text.format("2026, 2027 and 2028"), 2027)
-    every = 'PASSAGE {} applies to every driver {}, because its condition "In the 2026'
+    every = 'Article {} applies to every driver {}, because its condition "In the 2026'
+    old, new = "B8.2.3", "B8.2.3 (2027 version)"
     both = [hit(now), hit(later)]
     asked_2027 = build_prompt("How many MGU-Ks in 2027?", both)
-    assert every.format(2, "in 2027") in asked_2027
-    assert "PASSAGE 1 applies to every driver" not in asked_2027
-    assert every.format(2, "in 2028") in build_prompt("How many MGU-Ks in 2028?", both)
+    assert every.format(new, "in 2027") in asked_2027
+    assert "Article B8.2.3 applies to every driver" not in asked_2027
+    assert every.format(new, "in 2028") in build_prompt("How many MGU-Ks in 2028?", both)
     assert "applies to every driver" not in build_prompt("How many MGU-Ks in 2029?", both)
     today = build_prompt("How many MGU-Ks?", both)
-    assert every.format(1, "today") in today and "PASSAGE 2 applies to every" not in today
+    assert every.format(old, "today") in today and "version) applies to every" not in today
     compared = build_prompt("More MGU-Ks in 2027 than in 2026?", both)
-    assert every.format(1, "today") in compared and every.format(2, "in 2027") in compared
+    assert every.format(old, "today") in compared and every.format(new, "in 2027") in compared
 
 
 def test_versions_that_share_only_a_number_are_not_read_together():
@@ -472,6 +474,57 @@ def test_article_that_was_never_shown_is_taken_out():
     # but one that a shown article names, or its section, is fine
     for known in ("Two (Art. B8.2.2).", "Two (Art. B8.2)."):
         assert check_references(known, shown) == known
+
+
+def test_articles_named_in_a_passage_come_with_their_heading():
+    usage = make_chunk(
+        "B8.2.1", "B8.2.1 See Article B8.2.", heading_path=["ARTICLE B8: PARTS", "B8.2 Engine Use"]
+    )
+    later = usage.model_copy(
+        update={"applies_from": 2027, "heading_path": ["ARTICLE B8: PARTS", "B8.2 Units"]}
+    )
+    appeal = make_chunk("B1.9.7", "B1.9.7 Not for a drop under Article B8.2 or B8.2.8, or B9.1.")
+    context = Context([usage, later, appeal])
+    [hit] = context.complete([RetrievedChunk(chunk=appeal, score=1)])
+    assert hit.refers_to == {"B8.2": "Engine Use"}  # B8.2.8 has no heading, B9.1 is unknown
+    assert "are about: B8.2: Engine Use." in build_prompt("Can we appeal?", [hit])
+    next_year = appeal.model_copy(update={"applies_from": 2027})
+    [hit] = context.complete([RetrievedChunk(chunk=next_year, score=1)])
+    assert hit.refers_to == {"B8.2": "Units"}
+    [own] = context.complete([RetrievedChunk(chunk=usage, score=1)])
+    assert own.refers_to == {}  # its own section is in its header
+
+
+def test_a_claim_gets_the_number_of_the_article_it_quotes():
+    returned = "Any set of returned tyres must also be handed to the Tyre Supplier before the start"
+    listed = "The Tyre Supplier will publish a list of the tyres each driver has available."
+    a, b = make_chunk("B6.4.2", f"B6.4.2 {returned}."), make_chunk("B6.4.3", f"B6.4.3 {listed}")
+    said = f"Tyres are returned electronically (Art. B6.4.1). {returned} (Art. {{}})."
+    first = (make_chunk("B6.4.1", "B6.4.1 Tyres are returned electronically."), "electronically")
+    quotes, shown = [first, (a, returned)], [first[0], a, b]
+    assert right_numbers(said.format("B6.4.3"), quotes, shown) == said.format("B6.4.2")
+    assert right_numbers(said.format("B6.4.2"), quotes, shown) == said.format("B6.4.2")
+    # a number the quoted rule names itself belongs to its words, and a quoted one stays
+    names_it = make_chunk("B6.4.2", f"B6.4.2 {returned} (Article B6.4.3).")
+    assert right_numbers(said.format("B6.4.3"), [first, (names_it, returned)], shown) == (
+        said.format("B6.4.3")
+    )
+    both = [*quotes, (b, listed)]
+    assert right_numbers(said.format("B6.4.3"), both, shown) == said.format("B6.4.3")
+    # nothing quoted has the claim's words: nobody knows better
+    other = "Wet tyres are handed out by the FIA on the grid (Art. B6.4.3)."
+    assert right_numbers(other, quotes, shown) == other
+    assert right_numbers(said.format("B6.4.3"), [], shown) == said.format("B6.4.3")
+
+
+def test_a_corrected_number_keeps_only_a_clause_the_article_has():
+    text = "B11.7.1 Each Competitor may carry out:\na. Two events with a Current Car."
+    rule, quote = make_chunk("B11.7.1", text), "Each Competitor may carry out: a. Two events with a"
+    said = "Each Competitor may carry out two events with a car (Art. B10.1{})."
+    for clause, kept in (("a", "a"), (" a.", " a."), ("b", ""), ("", "")):
+        assert right_numbers(said.format(clause), [(rule, quote)], [rule]) == (
+            f"Each Competitor may carry out two events with a car (Art. B11.7.1{kept})."
+        )
 
 
 def test_an_answer_names_an_article_it_cites():

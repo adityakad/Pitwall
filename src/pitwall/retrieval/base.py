@@ -32,6 +32,11 @@ class RetrievedChunk(BaseModel):
         description="Those its text uses, by the rulebook's own names: {'TTCS': 'Total Time "
         "Classified Session'}. Set by Context.",
     )
+    refers_to: dict[str, str] = Field(
+        default_factory=dict,
+        description="Headings of the articles its text names: {'B8.2': 'Power Unit Limitations & "
+        "Usage'}. Set by Context.",
+    )
 
     @property
     def found(self) -> bool:

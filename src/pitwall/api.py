@@ -160,7 +160,7 @@ def build_answerer(settings: Settings, tracer: Tracer | None = None) -> Answerer
         raise NotConfiguredError(str(exc)) from exc
     key = settings.gemini_api_key.get_secret_value()
     second = settings.gemini_fallback_model
-    options = (settings.gemini_thinking_budget, settings.gemini_max_output_tokens)
+    options = (settings.gemini_thinking_level, settings.gemini_max_output_tokens)
     if second and second != settings.gemini_model:
         # Fewer retries on the first model: the second is quicker than waiting.
         generator = FallbackGenerator(

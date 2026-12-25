@@ -7,7 +7,6 @@ from pathlib import Path
 
 from pitwall.answer.context import unbacked_years
 from pitwall.answer.generator import is_outside_failure
-from pitwall.answer.prompt import prompt_sha
 from pitwall.answer.service import Answerer
 from pitwall.evals.completeness import Examiner, check_facts
 from pitwall.evals.dataset import EvalQuestion
@@ -172,7 +171,7 @@ def run_setup(
             ]
             if answerer is not None:
                 passages = answerer.passages(hits)
-                prompt = prompt_sha(q.question, passages)
+                prompt = answerer.fingerprint(q.question, passages)
                 old = cached.get(q.id)
                 if old is not None and _answer_reusable(old, model, prompt):
                     rec, reused = old, True

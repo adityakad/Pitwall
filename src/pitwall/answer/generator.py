@@ -11,7 +11,7 @@ from pitwall.answer.models import LLMAnswer, Usage
 
 logger = logging.getLogger("pitwall")
 
-# Per attempt. A normal answer takes 1-3 seconds; without a limit, a request that Gemini never
+# Per attempt. A normal answer takes 3-10 seconds; without a limit, a request that Gemini never
 # answers would hang forever.
 TIMEOUT_MS = 30_000
 
@@ -40,6 +40,7 @@ class Generation(BaseModel):
 
 class Generator(Protocol):
     model: str
+    thinking: str  # how long it thinks first: another level can give another answer
 
     def generate(self, system: str, prompt: str) -> Generation: ...
 
@@ -51,7 +52,7 @@ class GeminiJSON:
         self,
         api_key: str,
         model: str,
-        thinking_budget: int | None = None,
+        thinking: str = "",
         max_output_tokens: int = 4096,
         attempts: int = 4,
     ) -> None:
@@ -68,7 +69,7 @@ class GeminiJSON:
         )
         options = types.HttpOptions(retry_options=retry, timeout=TIMEOUT_MS)
         self._client = genai.Client(api_key=api_key, http_options=options)
-        self._thinking_budget = thinking_budget
+        self._thinking = thinking
         self._max_output_tokens = max_output_tokens
 
     def __call__[M: BaseModel](self, system: str, prompt: str, schema: type[M]) -> tuple[M, Usage]:
@@ -82,8 +83,9 @@ class GeminiJSON:
             # Includes thinking tokens: too low a cap truncates the JSON mid-string.
             max_output_tokens=self._max_output_tokens,
         )
-        if self._thinking_budget is not None:
-            config.thinking_config = types.ThinkingConfig(thinking_budget=self._thinking_budget)
+        if self._thinking:
+            level = types.ThinkingLevel(self._thinking.upper())
+            config.thinking_config = types.ThinkingConfig(thinking_level=level)
         response = self._client.models.generate_content(
             model=self.model, contents=prompt, config=config
         )
@@ -106,12 +108,12 @@ class GeminiGenerator:
         self,
         api_key: str,
         model: str,
-        thinking_budget: int | None = None,
+        thinking: str = "",
         max_output_tokens: int = 4096,
         attempts: int = 4,
     ) -> None:
-        self.model = model
-        self._call = GeminiJSON(api_key, model, thinking_budget, max_output_tokens, attempts)
+        self.model, self.thinking = model, thinking
+        self._call = GeminiJSON(api_key, model, thinking, max_output_tokens, attempts)
 
     def generate(self, system: str, prompt: str) -> Generation:
         answer, usage = self._call(system, prompt, LLMAnswer)
@@ -129,7 +131,7 @@ class FallbackGenerator:
     def __init__(
         self, first: Generator, second: Generator, clock: Callable[[], float] = time.monotonic
     ) -> None:
-        self.model = first.model
+        self.model, self.thinking = first.model, first.thinking
         self._first, self._second, self._clock = first, second, clock
         self._first_rests_until = float("-inf")
 

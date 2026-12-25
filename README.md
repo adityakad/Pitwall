@@ -6,7 +6,7 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 
 | | |
 |---|---|
-| Live demo | **[pitwall-web-one.vercel.app](https://pitwall-web-one.vercel.app)**: chat with follow-ups, the [whole rulebook](https://pitwall-web-one.vercel.app/regulations) for 2026 and 2027, one block per rule, [what changes between them](https://pitwall-web-one.vercel.app/regulations/changes), word by word, and [the start of a race](https://pitwall-web-one.vercel.app/start) in 3D. The API is on Render's free plan, so the first question after 15 idle minutes waits for a cold start |
+| Live demo | **[pitwall-web-one.vercel.app](https://pitwall-web-one.vercel.app)**: chat with follow-ups, the [whole rulebook](https://pitwall-web-one.vercel.app/regulations) for 2026 and 2027, one block per rule, [what changes between them](https://pitwall-web-one.vercel.app/regulations/changes), word by word, [the car in numbers](https://pitwall-web-one.vercel.app/car), [the start of a race](https://pitwall-web-one.vercel.app/start) in 3D, and [a daily question](https://pitwall-web-one.vercel.app/daily). The API is on Render's free plan, so the first question after 15 idle minutes waits for a cold start |
 | API docs | [pitwall-r64n.onrender.com/docs](https://pitwall-r64n.onrender.com/docs) (`POST /ask`, `POST /ask/stream`, `GET /regulations/…`, `GET /health`) |
 | In your own assistant | [Connect Claude, ChatGPT or a code editor](https://pitwall-web-one.vercel.app/connect) to `https://pitwall-r64n.onrender.com/mcp` |
 | Eval results | [Live page](https://pitwall-web-one.vercel.app/evals), and in detail in [`evals/results.md`](evals/results.md): 98% hit@5, 97% citation accuracy, 98% faithfulness, 93% completeness, 100% refusal accuracy and no false rule changes on the deployed setup |
@@ -24,6 +24,9 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 - **Every citation is checked against the source.** The model must quote the passage it cites; quotes that aren't in that passage are dropped, and an answer with no verified quote becomes a refusal ([`answer/verify.py`](src/pitwall/answer/verify.py)).
 - **The search is visible.** Asking a question turns the car into a map drawn from the app's own embeddings, where you can see what the search found and what the answer cites ([web app](#web-app)).
 - **You can take the start.** [Forty minutes to lights out](https://pitwall-web-one.vercel.app/start) tells the last forty minutes before a race in 3D, each step with its article. Then five red lights, and your reaction time. Move too early and you get the false start rule ([web app](#web-app)).
+- **The rules draw the car.** [The car in numbers](https://pitwall-web-one.vercel.app/car) puts every length, width and mass on the car with its article, and builds the 41 boxes the car has to fit in from the text of Appendix C2, for 2026 and 2027 ([web app](#web-app)).
+- **There's a question a day.** [Three choices](https://pitwall-web-one.vercel.app/daily), the article that settles it, and the 25,538 lines of the rules spelling the answer ([web app](#web-app)).
+- **Pages turn into each other.** The car, the map, the wall of rules, the question mark and the grid are the same lines of the rulebook, so from page to page each line flies to its next place ([web app](#web-app)).
 - **It knows two seasons.** The 2027 rulebooks came out while the 2026 ones still apply, with rules reworded, renumbered, added and removed. PitWall matches the articles by what they say, answers for the year you ask about, and shows [all 409 changes](https://pitwall-web-one.vercel.app/regulations/changes) on the car and word by word ([Two seasons](#two-seasons)).
 - **It reads the documents properly.** The FIA publishes with deleted rules still on the page, struck through. PitWall reads how each page is drawn, so a deleted rule is never quoted, and tables keep their row and column names ([Ingestion](#ingestion)).
 - **It doesn't invent rule changes.** What changes in 2027 and 2028 is worked out in code by comparing the texts, and a claim nothing backs is taken out of the answer ([Rules for later years](#rules-for-later-years)).
@@ -178,7 +181,7 @@ Models run locally through [fastembed](https://github.com/qdrant/fastembed) (ONN
 
 ### Answering and refusals
 
-`POST /ask {"question": "..."}` retrieves the top 6 chunks, adds the rest of long articles, their versions for other years, up to two articles that add to or limit them, and up to two definitions that hold a date, amount or percentage the rule leaves out ([`meanings.py`](src/pitwall/answer/meanings.py)). It asks Gemini (temperature 0, structured JSON output) for an answer with a verbatim quote per citation, then checks it before returning.
+`POST /ask {"question": "..."}` retrieves the top 6 chunks, adds the rest of long articles, their versions for other years, up to two articles that add to or limit them, and up to two definitions that hold a date, amount or percentage the rule leaves out ([`meanings.py`](src/pitwall/answer/meanings.py)). It asks Gemini (temperature 0, structured JSON output, thinking level `medium`) for an answer with a verbatim quote per citation, then checks it before returning.
 
 **Abbreviations are named in code.** The rules are full of them, and the model spelled one out from its initials: a TTCS became a "Timed Track Competition Session". It is a Total Time Classified Session. No quote could show the mistake, and the judge missed it. So the model is told the rulebook's own names, and a wrong one in the answer is put right.
 
@@ -323,14 +326,15 @@ You can [move the line yourself](https://pitwall-web-one.vercel.app/evals#decisi
 
 ## Evals
 
-[`evals/questions.jsonl`](evals/questions.jsonl) holds 152 questions, each with the article ids a correct answer should cite, the facts it must state, and a short reference answer for reviewers:
+[`evals/questions.jsonl`](evals/questions.jsonl) holds 180 questions, each with the article ids a correct answer should cite, the facts it must state, and a short reference answer for reviewers:
 
-- **100 in the rulebook's words** (85 the regulations answer, 15 they don't), drafted from the regulation text and reviewed by a person;
+- **97 in the rulebook's words** (85 the regulations answer, 12 they don't), drafted from the regulation text and reviewed by a person;
 - **35 in everyday words** (31 and 4), written before the fixes they were meant to measure and since reviewed by a person. They include three PitWall got wrong on the live site: "how many pu can a driver use in a year?" and two like it;
-- **17 about 2027** (15 and 2), written with the 2027 rulebooks: what changes, what stays, what is new, gone or renumbered. No person has reviewed these yet;
-- the ones that must be refused are race results, people, the Financial regulations, other series and general knowledge.
+- **17 about 2027** (16 and 1), written with the 2027 rulebooks: what changes, what stays, what is new, gone or renumbered. No person has reviewed these yet;
+- **31 on the general, financial and operational rules** (29 and 2). Three were in the first group, such as the cost cap, which PitWall had to refuse while it read only two sections. The other 28 were drafted by Claude and checked by Claude against the full articles, not yet by a person;
+- the ones that must be refused are race results, people, tickets, other series and general knowledge.
 
-28 of them (`"ci": true`, 22 in scope and 6 out) form the CI subset.
+34 of them (`"ci": true`, 28 in scope and 6 out) form the CI subset.
 
 | Metric | What it measures |
 |---|---|
@@ -391,7 +395,7 @@ make eval-publish NAME="Shorter prompt" CHANGED="The instructions lost a third o
 
 - **Each question lists the facts its answer must state** (`must_say`): the direct answer, plus any exception, extra or condition that changes it in a case the question covers. An AI model wrote the lists from the rules; no person has checked them yet.
 - **The judge points, code checks.** For each fact the judge copies the words of the answer that state it, and code looks for those words in the answer ([`completeness.py`](src/pitwall/evals/completeness.py)). A fact without a verdict, or with words that aren't there, is asked again and otherwise reported as not checked, never as stated.
-- **Ten questions fit in one call**, because the rules themselves aren't needed: 13 extra calls for a full run, 3 in CI. In CI at most four of 22 answers may leave something out.
+- **Ten questions fit in one call**, because the rules themselves aren't needed: 16 extra calls for a full run, 3 in CI. In CI at most five of 28 answers may leave something out.
 - **Is the judge right?** The model that wrote the lists also read and marked all 128 answers, before the judge saw them. The two agreed on every one. Then one fact was cut out of each of 62 answers, and the judge noticed 58 times. In the other four, the rest of the answer still said it, at least in part. It also flags the answer that went wrong. That is good agreement between two AI models, not proof that a person would agree.
 
 **Which setup?** All four were compared end to end on 17 December, on the first 100 questions and before the changes above:
@@ -634,7 +638,7 @@ All variables are read from the environment (or `.env`) and documented in [`.env
 | Variable | Needed for |
 |---|---|
 | `GEMINI_API_KEY` | answer generation and the LLM judge (**required**) |
-| `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `JUDGE_MODEL`, `CONDENSE_MODEL`, `GEMINI_MAX_OUTPUT_TOKENS`, `GEMINI_THINKING_BUDGET` | model choice (defaults `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite` for the fallback, the judge and follow-up rewrites) |
+| `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `JUDGE_MODEL`, `CONDENSE_MODEL`, `GEMINI_MAX_OUTPUT_TOKENS`, `GEMINI_THINKING_LEVEL` | model choice (defaults `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite` for the fallback, the judge and follow-up rewrites), and how long the answering models think first (default `medium`) |
 | `RETRIEVAL_SETUP`, `RETRIEVAL_CANDIDATES`, `RERANK_CANDIDATES`, `ANSWER_K`, `REFUSAL_MIN_SCORE` | retrieval (defaults `hybrid`, 100, 30, 6, -8) |
 | `EMBEDDING_MODEL`, `RERANKER_MODEL`, `MODEL_CACHE_DIR` | local models |
 | `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_PATH`, `QDRANT_COLLECTION` | Qdrant server / Cloud (unset = inside the app) |
@@ -723,7 +727,7 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 
 **Evals**
 
-- **The questions were drafted from the regulation text** (by Claude, then reviewed by a person, except the 17 about 2027 and two whose expected answers have changed since), so the first 100 share the articles' vocabulary and overstate how well search works for a visitor. The 35 everyday questions were added to measure that gap. Their review corrected seven: `e028` said the 2027 red-flag text is the same as today's, when it drops a sentence, and the other six left out a detail or an article. An eighth, `e029` ("What is a Rain Hazard?"), had the right label but a poor answer, "not covered": PitWall now says the rule was deleted. One label was widened after checking the text: `s035` also accepts B5.13.2, which states the same ten-car-length rule as B5.15.2.
+- **The questions were drafted from the regulation text** (by Claude, then reviewed by a person, except the 17 about 2027, the 31 on the general, financial and operational rules, and two whose expected answers have changed since), so the first 100 share the articles' vocabulary and overstate how well search works for a visitor. The 35 everyday questions were added to measure that gap. Their review corrected seven: `e028` said the 2027 red-flag text is the same as today's, when it drops a sentence, and the other six left out a detail or an article. An eighth, `e029` ("What is a Rain Hazard?"), had the right label but a poor answer, "not covered": PitWall now says the rule was deleted. Of the unreviewed ones, Claude read the 28 newest once more against the full articles and made one expected answer (`r012`) more complete; that isn't a second opinion, because it wrote them too. One label was widened after checking the text: `s035` also accepts B5.13.2, which states the same ten-car-length rule as B5.15.2.
 - **One judge, no human calibration yet.** Faithfulness is a single LLM judge's verdict, with no human-labelled agreement check; "partially supported" counts as a fail.
 - **131 in-scope questions is small.** One question is 0.8 points, so differences of a few points between setups are noise.
 - Latency in the eval is mostly Gemini network time and varies with load between runs, so compare setups on quality, not latency.

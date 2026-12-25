@@ -6,6 +6,7 @@ Every variable is documented in .env.example. No secret has a default value.
 import re
 from functools import lru_cache
 from pathlib import Path
+from typing import Literal
 
 from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -38,8 +39,10 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash-lite"
     # Answers while gemini_model is out of quota or overloaded; quotas are per model. Empty = off.
     gemini_fallback_model: str = "gemini-3.1-flash-lite"
-    gemini_thinking_budget: int | None = None  # e.g. 0 to turn thinking off on Flash models
-    gemini_max_output_tokens: int = 4096  # includes thinking tokens
+    # How long both models think before they answer. By default they hardly do; with "medium" they
+    # keep the exceptions straight, for about 3 seconds more. Empty = the model's own default.
+    gemini_thinking_level: Literal["", "minimal", "low", "medium", "high"] = "medium"
+    gemini_max_output_tokens: int = 8192  # includes thinking tokens
     answer_k: int = 6  # passages given to the LLM
     # hybrid_rerank only: refuse without an LLM call if the best cross-encoder score is lower.
     refusal_min_score: float | None = -8.0

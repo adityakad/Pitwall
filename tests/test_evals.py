@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx2
 import pytest
 
-from fakes import CORPUS
+from fakes import CORPUS, make_chunk
 from pitwall.answer import Answerer
 from pitwall.answer.models import Usage
 from pitwall.evals.dataset import EvalQuestion, load_questions
@@ -348,6 +348,36 @@ def test_judge_prompt_shows_passage_headers_including_future_status():
     assert "PASSAGE 1: Article B1.7.1 (Changes Of Driver)" in prompt
     assert "PASSAGE 2: Article B5.2.2" in prompt and "approved for 2027" in prompt
     assert prompt.endswith("Answer to grade: A.")
+
+
+def test_the_judge_is_told_the_facts_the_answer_was_written_with():
+    from pitwall.retrieval.base import RetrievedChunk
+
+    rule = make_chunk("B8.2.3", "B8.2.3 One more unit:\na. In the 2026 Championship.\nb. If new.")
+    hit = RetrievedChunk(
+        chunk=rule,
+        score=1,
+        abbreviations={"TTCS": "Total Time Session"},
+        refers_to={"B8.2": "Power Unit Usage"},
+    )
+    prompt = build_judge_prompt("How many units?", "One more.", [hit])
+    facts = prompt.split("Facts from the rulebook:\n")[1].split("\n\nQuestion")[0]
+    assert facts == (
+        "Abbreviations in the passages: TTCS: Total Time Session.\n"
+        "What articles named in the passages are about: B8.2: Power Unit Usage.\n"
+        'Article B8.2.3 applies to every driver today, because its condition "In the 2026 '
+        'Championship" is met by itself.'
+    )
+    plain = RetrievedChunk(chunk=CORPUS[0], score=1)
+    assert "Facts from" not in build_judge_prompt("Q?", "A.", [plain])
+
+
+def test_the_judge_can_be_shown_only_a_passage_that_explains_a_term():
+    from pitwall.retrieval.base import RetrievedChunk
+
+    meaning = RetrievedChunk(chunk=CORPUS[0], score=1, added="meaning")
+    prompt = build_judge_prompt("Q?", "A.", [meaning])  # the one with the term wasn't cited
+    assert "PASSAGE 1: Article B1.7.1" in prompt and "says what a term" not in prompt
 
 
 def test_stale_judge_is_rerun_without_regenerating_answer(tmp_path, monkeypatch):

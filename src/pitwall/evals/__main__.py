@@ -139,7 +139,7 @@ def main() -> None:
         generator = GeminiGenerator(
             key,
             settings.gemini_model,
-            settings.gemini_thinking_budget,
+            settings.gemini_thinking_level,
             settings.gemini_max_output_tokens,
         )
 
