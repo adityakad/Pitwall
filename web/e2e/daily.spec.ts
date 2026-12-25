@@ -47,7 +47,7 @@ test("today's question: a choice, then the article that settles it", async ({ pa
 
 test("the week keeps the score, and leads to the days before", async ({ page }) => {
   await page.goto(`/daily/${day(2)}`);
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("How far must a race go in 2027, at least?");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("How far must a race go in 2027, at least, anywhere but in Monaco?");
   await choice(page, "More than 290 km").click();
   await expect(result(page)).toContainText("Right.");
   await expect(result(page)).toContainText("Art. B2.5.2, Race Session Distance, from 2027 on.");

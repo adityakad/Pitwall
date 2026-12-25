@@ -31,7 +31,7 @@
     },
     {
       "id": "race-2027",
-      "question": "How far must a race go in 2027, at least?",
+      "question": "How far must a race go in 2027, at least, anywhere but in Monaco?",
       "choices": [
         "More than 260 km",
         "More than 290 km",
@@ -171,7 +171,7 @@
     },
     {
       "id": "race-hours",
-      "question": "It rains and the race drags on. After how many hours does it have to wind up?",
+      "question": "It rains and the race drags on, but it is never stopped. After how many hours does it have to wind up?",
       "choices": [
         "Two",
         "Three",
@@ -185,7 +185,7 @@
     },
     {
       "id": "pit-speed",
-      "question": "How fast may you drive in the pit lane?",
+      "question": "How fast may you drive in the pit lane, if the Race Director sets no other limit?",
       "choices": [
         "80 km/h",
         "100 km/h",
@@ -195,7 +195,7 @@
       "word": "80 KM/H",
       "entry": "sporting:B1.6.3",
       "quote": "A speed limit of 80km/h will be imposed in the Pit Lane during the whole Competition.",
-      "why": "In practice, every km/h too many costs the team 100 euros, up to 1,000. In the race it costs the driver time."
+      "why": "In practice and qualifying, every km/h too many costs the team 100 euros, up to 1,000. In the race it costs the driver time."
     },
     {
       "id": "white-line",
@@ -545,7 +545,7 @@
       "word": "ENGLISH",
       "entry": "general:A9.6",
       "quote": "All correspondence, documentation, and information submitted to the FIA shall be in English.",
-      "why": "If two versions of the rules disagree, the English one counts as well."
+      "why": "The rules work the same way: if two versions disagree, the English one decides."
     },
     {
       "id": "cylinders",
