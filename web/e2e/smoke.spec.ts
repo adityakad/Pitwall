@@ -9,21 +9,23 @@ test("the live site answers a question with a verified citation, and shares it",
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
-  await ask(page, "How long can the wheelbase of the car be?"); // not a suggested one: those are prepared
+  // One that no stored answer fits, in any wording: only then the model answers.
+  await ask(page, "What voltage may the car's electrics never exceed?");
   const cards = page.getByRole("list", { name: "Cited articles" }).locator(".citation");
   await expect(cards.first()).toBeVisible();
   await expect(page.locator(".refusal-label")).toHaveCount(0);
-  await expect(cards.locator(".article-id")).toContainText(["Art. C2.3.3"]);
-  await expect(page.locator(".answer-body")).toContainText(/3[,. ]?400\s?mm|3\.4\s?m/);
+  await expect(cards.locator(".article-id")).toContainText(["Art. C5.17.6"]);
+  await expect(page.locator(".answer-body")).toContainText(/1[,. ]?000\s?V|1\s?kV/);
+  await expect(page.getByText("Already answered as")).toHaveCount(0);
 
   // No button here means the API has no SHARE_SECRET.
   await page.getByRole("button", { name: "Share answer" }).click();
   await expect(page.getByRole("button", { name: "Link copied" })).toBeVisible();
   await page.goto(await page.evaluate(() => navigator.clipboard.readText()));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
-    "How long can the wheelbase of the car be?",
+    "What voltage may the car's electrics never exceed?",
   );
-  await expect(cards.locator(".article-id")).toContainText(["Art. C2.3.3"]);
+  await expect(cards.locator(".article-id")).toContainText(["Art. C5.17.6"]);
 });
 
 test("the live site answers a suggested question at once", async ({ page }) => {
@@ -33,6 +35,13 @@ test("the live site answers a suggested question at once", async ({ page }) => {
   await expect(page.locator(".answer-body")).toContainText("290", { timeout: 1000 });
   await page.goto("/answer/halo");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("What tests must the secondary roll structure pass?");
+});
+
+test("the live site knows a checked question in other words", async ({ page }) => {
+  await page.goto("/");
+  await ask(page, "How long can the wheelbase of the car be?");
+  await expect(page.locator(".answer-body")).toContainText("3400mm");
+  await expect(page.getByText("Already answered as")).toContainText("What is the maximum wheelbase of the car?");
 });
 
 test("an assistant can read a rule from the live API", async ({ page }) => {
