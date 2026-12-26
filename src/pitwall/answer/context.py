@@ -375,7 +375,9 @@ def say_once(answer: str) -> str:
 
 
 _ONE_MORE = re.compile(
-    r"\ban additional (?:unit|element)\b.*\bin the (20\d\d) Championship\b", re.I
+    r"\ban additional (?:unit|element)\b.*"
+    r"\bin the ((?:20\d\d, )*20\d\d(?: and 20\d\d)?) Championships?\b",
+    re.I,
 )
 _LAST_REFERENCE = re.compile(r"\(Art\. ([A-F][\d.]*\d)[^()]*\)\.?$")
 

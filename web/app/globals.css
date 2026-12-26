@@ -365,7 +365,7 @@ kbd {
 }
 
 .landing .column {
-  justify-content: center;
+  justify-content: safe center; /* never under the header */
   padding-bottom: var(--bar);
   pointer-events: none;
 }
@@ -4048,6 +4048,29 @@ mark {
 
   .parts li {
     flex: 0 0 78px;
+  }
+}
+
+/* the lower the window, the fewer examples: the column ends above the parts of the car */
+@media (max-height: 830px) and (min-width: 960px) {
+  .examples li:nth-child(4),
+  .examples li:nth-child(5) {
+    display: none;
+  }
+}
+
+@media (max-height: 640px) and (min-width: 960px),
+  (max-height: 830px) and (min-width: 960px) and (max-width: 1240px) {
+  .examples li:nth-child(1),
+  .examples li:nth-child(3) {
+    display: none;
+  }
+}
+
+/* the note that the server is waking up takes the place of the introduction */
+@media (max-height: 900px) and (min-width: 960px) {
+  .landing .column:has(.wake) .hero p {
+    display: none;
   }
 }
 

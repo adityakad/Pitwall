@@ -7,7 +7,7 @@ const lights = (page: Page, lit: string) => expect(page.locator(".start-lamps"))
 test("scrolling runs the clock, and every step leads to its rule", async ({ page }) => {
   await page.goto("/");
   await listening(page);
-  await page.getByRole("link", { name: /take the start/ }).click();
+  await page.getByRole("link", { name: "Take the start yourself" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Forty minutes to lights out");
   const canvas = page.locator(".start-canvas");
   const empty = await canvas.screenshot();

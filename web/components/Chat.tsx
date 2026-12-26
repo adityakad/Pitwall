@@ -347,13 +347,13 @@ export function Chat() {
                 <span className="mini-mark" aria-hidden="true">
                   ?
                 </span>
-                Today&apos;s question: three choices, one rule
+                Today&apos;s question
               </Link>
             </li>
             <li className="to-start">
               <Link href="/start">
                 <StartLights lit={5} />
-                Forty minutes to lights out: take the start
+                Take the start yourself
               </Link>
             </li>
             <li className="to-start">
@@ -371,7 +371,7 @@ export function Chat() {
                     <i key={i} style={{ height }} />
                   ))}
                 </span>
-                Use PitWall inside Claude or ChatGPT
+                Ask from Claude or ChatGPT
               </Link>
             </li>
           </ul>

@@ -61,3 +61,30 @@ test.describe("with motion", () => {
     await expect(page.getByRole("button", { name: "Play motion" })).toBeVisible();
   });
 });
+
+for (const server of ["awake", "asleep"]) {
+  test(`on a laptop nothing on the front page lies on something else, server ${server}`, async ({ page }) => {
+    if (server === "asleep") await page.route("**/health", () => {}); // no reply
+    await page.goto("/");
+    await expect(page.getByRole("list", { name: "Parts of the car" })).toBeVisible();
+    if (server === "asleep") await expect(page.locator(".wake")).toBeVisible();
+    const sizes = [[1920, 950], [1536, 864], [1440, 780], [1366, 650], [1280, 600], [1100, 640], [1024, 768]];
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      const edges = await page.evaluate(() => {
+        const box = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+        const shown = [...document.querySelectorAll(".landing .column *")]
+          .map((e) => e.getBoundingClientRect())
+          .filter((r) => r.height > 0);
+        return {
+          header: box(".topbar").bottom,
+          top: Math.min(...shown.map((r) => r.top)),
+          end: Math.max(...shown.map((r) => r.bottom)),
+          parts: box(".parts").top,
+        };
+      });
+      expect(edges.top, `top at ${width}x${height}`).toBeGreaterThanOrEqual(edges.header);
+      expect(edges.end, `end at ${width}x${height}`).toBeLessThanOrEqual(edges.parts);
+    }
+  });
+}

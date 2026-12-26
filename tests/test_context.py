@@ -594,6 +594,10 @@ def test_one_more_for_the_season_is_told_in_the_first_sentence():
     assert tell_extra_first(f"2 motors (Art. B8.2.2 f.). {more}", rules) == (
         f"2 motors (Art. B8.2.2 f.), and one more in 2026 (Art. B8.2.3 a.). {more}"
     )
+    later = more.replace("2026", "2026, 2027 and 2028")
+    assert tell_extra_first(f"2 motors (Art. B8.2.2). {later}", rules).startswith(
+        "2 motors (Art. B8.2.2), and one more in 2026, 2027 and 2028 (Art. B8.2.3 a.). Each"
+    )
     for kept in (
         f"3 engines (Art. B8.2.2), and one more in 2026 (Art. B8.2.3). {more}",
         f"Yes, 3 engines (Art. B8.2.2). {more}",

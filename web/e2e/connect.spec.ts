@@ -3,7 +3,7 @@ import { expect, listening, test } from "./fixtures";
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await listening(page);
-  await page.getByRole("link", { name: "Use PitWall inside Claude or ChatGPT" }).click();
+  await page.getByRole("link", { name: "Ask from Claude or ChatGPT" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Put your assistant on the pit wall radio");
   await listening(page);
 });
