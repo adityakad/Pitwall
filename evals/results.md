@@ -1,6 +1,6 @@
 # Eval results
 
-Generated 2026-12-26 08:46 UTC from commit `7ceca3d`.
+Generated 2026-12-26 09:15 UTC from commit `a2ed399`.
 Dataset: `evals/questions.jsonl` (all: 180 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `gemini-3.1-flash-lite`.
 Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).
 
@@ -8,7 +8,7 @@ Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | `hybrid` | 97.5% | 0.828 | 97.5% | 98.1% | 98.7% | 96.8% | 100.0% | 0 | 3.8 s | 3991 / 1704 | $5.46 |
 
-**What this measured.** The first version with all six sections that is good enough to go live. In one pass 165 of 180 were right: 140 of the 152 older questions, the same as on the version before, and 25 of the 28 new ones. Then four faults were fixed that reading the misses had shown (limits added up, "unless" turned around, an article named without a quote, a short answer said twice). Nine questions got another prompt by that and were asked again (`s042`, `s043`, `e005`, `e006`, `e033`, `e034`, `e035`, `n003`, `n017`); seven answers that code changed were judged again (`s006`, `s013`, `s035`, `s045`, `t064`, `t065`, `t075`). That gave 145 and 25. The other 164 are from the one pass.
+**What this measured.** The first version with all six sections that is good enough to go live. In one pass 165 of 180 were right: 140 of the 152 older questions, the same as on the version before, and 25 of the 28 new ones. Then five faults were fixed that reading the answers had shown (limits added up, one more engine this season not told at once, "unless" turned around, an article named without a quote, a short answer said twice). Nine questions got another prompt by that and were asked again (`s042`, `s043`, `e005`, `e006`, `e033`, `e034`, `e035`, `n003`, `n017`); seven answers that code changed were judged again (`s006`, `s013`, `s035`, `s045`, `t064`, `t065`, `t075`). That gave 145 and 25. The other 164 are from the one pass.
 
 161 in-scope and 19 out-of-scope questions per setup.
 

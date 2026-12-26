@@ -345,7 +345,7 @@
  },
  {
   "date": "2026-12-26",
-  "commit": "7ceca3d",
+  "commit": "a2ed399",
   "name": "The whole rulebook",
   "changed": "All six sections of the rules instead of two, with 28 questions about the new ones. The model thinks before it answers, gives the short answer first, and explains the rulebook's terms.",
   "rulebook": {

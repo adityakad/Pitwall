@@ -187,7 +187,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - *A name spelled out inside a quote* ("Total Time Classified Session (TTCS)") made the quote fail its check. It is matched to the rule's own words again.
 - *The judge sees what the answer was written with:* what abbreviations stand for, and what an article such as B8.2 is about. It had marked right answers down for things it couldn't know. This changes the measuring too, but not by much: of the 12 misses of the version that is live, the judge alone decided one.
 
-**The third one held** (26 December): 140 of 152 and 25 of 28 in one pass, then 145 and 25 after four faults were fixed that the misses had shown. The worst of them: "3 engines and one more this season" was told as "4 engines".
+**The third one held** (26 December): 140 of 152 and 25 of 28 in one pass, then 145 and 25 after five faults were fixed that the answers had shown. The worst of them: "3 engines and one more this season" was told as "4 engines".
 
 **Done when:** the new questions reach the same scores as the old ones, and the old ones don't drop. The old ones rose from 140 to 145 of 152. The new ones are close, not equal: 25 of 28 (89%) against 95%. Two of the three misses are refusals with the right rule in front of the model.
 
