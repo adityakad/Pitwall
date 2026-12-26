@@ -8,11 +8,14 @@ from pitwall.answer.context import (
     Context,
     check_references,
     drop_unbacked_changes,
+    mend_unless,
     name_abbreviations,
     name_articles,
     name_versions,
+    only_quoted,
     read_out_rows,
     right_numbers,
+    say_once,
     unbacked_years,
 )
 from pitwall.answer.prompt import build_prompt
@@ -525,6 +528,53 @@ def test_a_corrected_number_keeps_only_a_clause_the_article_has():
         assert right_numbers(said.format(clause), [(rule, quote)], [rule]) == (
             f"Each Competitor may carry out two events with a car (Art. B11.7.1{kept})."
         )
+
+
+def test_a_source_without_a_quote_is_left_out_beside_one_that_has_one():
+    quoted = {"B5.6.2", "B5.13.2", "Appendix B1"}
+    for said, kept in (
+        ("(Art. B5.6.2, B5.10.3)", "(Art. B5.6.2)"),
+        ("(Art. B5.10.3, B5.6.2)", "(Art. B5.6.2)"),
+        ("(Art. B5.13.2b, Art. B5.15.2f)", "(Art. B5.13.2b)"),
+        ("(Art. B5.10.3, 2027 version, Art. B5.6.2, 2027 version)", "(Art. B5.6.2, 2027 version)"),
+        ("(Appendix A1, Appendix B1)", "(Appendix B1)"),
+        # both have one, its section stands for it, or none has: nothing to take out
+        ("(Art. B5.6.2, Appendix B1)", None),
+        ("(Art. B5.13, Art. B5.6.2)", None),
+        ("(Art. B5.10.3, Art. B5.15.2)", None),
+        ("(Art. B5.1)", None),  # not the section of B5.13.2
+        ("(two of them)", None),
+    ):
+        assert only_quoted(f"Slow down {said}.", quoted) == f"Slow down {kept or said}."
+
+
+def test_an_unless_told_the_wrong_way_round_is_mended():
+    rule = make_chunk("B8.2.2", "Unless a driver\ndrives for more than one Competitor, use three.")
+    said = "Three. This does not apply {} a driver drives for two teams (Art. B8.2.2)."
+    assert mend_unless(said.format("unless"), [rule]) == said.format("if")
+    assert mend_unless(said.format("if"), [rule]) == said.format("if")
+    # the passage has no such exception, or says it in these very words
+    other = make_chunk("B9.1.1", "Three, unless the FIA says otherwise.")
+    same = make_chunk("B9.1.2", "This does not apply unless it rains.")
+    for shown in ([other], [rule, same], []):
+        assert mend_unless(said.format("unless"), shown) == said.format("unless")
+
+
+def test_a_short_answer_that_the_next_sentence_repeats_is_left_out():
+    full = "The number of forward gear ratios must be 8 (Art. C9.6.1)."
+    for short in ("8.", "8 (Art. C9.6.1).", "8 forward ratios (Art. C9.6.1 a)."):
+        assert say_once(f"{short} {full}") == full
+        assert say_once(f"{short} {full} One is reverse.") == f"{full} One is reverse."
+    long = "No team may have more than sixty people at work on its cars within the circuit, in all."
+    for kept in (
+        full,
+        f"7 or 8. {full}",  # says more than the next sentence
+        f"No, 8. {full.replace('must be', 'is no less than')}",
+        f"Sixty. {long}",  # the short answer to a long rule is worth having
+        "8 (Art. C9.6.1). The number of gears must be 8.",  # else the article would go too
+        "",
+    ):
+        assert say_once(kept) == kept
 
 
 def test_an_answer_names_an_article_it_cites():

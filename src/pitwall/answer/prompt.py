@@ -263,7 +263,11 @@ def seasons_met(question: str, hits: list[RetrievedChunk]) -> list[str]:
 
 def met_by_season(question: str, hits: list[RetrievedChunk]) -> str:
     """The model often read them together with the condition after it, and gave only that one."""
-    then = " Say so, and give its other conditions as cases of their own."
+    then = (
+        " Give the limit with its own number, then what this adds. Never give the two added up, "
+        'not in "direct" either: write "at most 7 (Art. B9.9.8), and one more in this season '
+        '(Art. B9.9.9)", not 8. Any other condition is a case of its own, joined with "or".'
+    )
     return "\n".join(line + then for line in seasons_met(question, hits))
 
 

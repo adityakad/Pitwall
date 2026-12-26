@@ -2,7 +2,7 @@
 
 import re
 from collections import defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Collection, Iterable, Sequence
 
 from pitwall.answer.meanings import Meanings
 from pitwall.ingest.changes import family_of
@@ -302,6 +302,74 @@ def right_numbers(answer: str, quotes: Sequence[tuple[Chunk, str]], shown: Seque
         return f"({word}{right.article_id}{clause}{rest})"
 
     return _SOURCE.sub(fix, answer)
+
+
+# "not apply unless" and the next three words
+_TWISTED = re.compile(r"\b((?:not|n't) apply) unless(\s+(?:\S+\s+){2}[\w-]+)", re.IGNORECASE)
+
+
+def mend_unless(answer: str, passages: Sequence[Chunk]) -> str:
+    """ "Unless the track was declared wet, ..." is easily told the wrong way round: "This does not
+    apply unless the track was declared wet". It doesn't apply *if* it was. Only for words that
+    follow "unless" in a passage; the rules themselves never say "not apply unless"."""
+    texts = [" ".join(c.text.lower().split()) for c in passages]
+
+    def fix(match: re.Match) -> str:
+        verb, words = match.groups()
+        exception = f"unless {' '.join(words.lower().split())}"
+        if not any(exception in t for t in texts) or any("not apply unless" in t for t in texts):
+            return match.group()
+        return f"{verb} if{words}"
+
+    return _TWISTED.sub(fix, answer)
+
+
+_SOURCES = re.compile(r"\(((?:Art\.|Appendix)[^()]*)\)")
+_ITEM = re.compile(r"(?:Art\.\s+)?((?:Appendix )?[A-F]\d+(?:\.\d+)*)")
+
+
+def only_quoted(answer: str, quoted: Collection[str]) -> str:
+    """Whoever reads "(Art. B5.6.2, B5.10.3)" must be able to check both. If only the first is
+    quoted, the second is left out: "(Art. B5.6.2)"."""
+
+    def fix(match: re.Match) -> str:
+        sources: list[tuple[bool, str]] = []
+        for item in re.split(r",\s*", match.group(1)):
+            named = _ITEM.match(item)
+            if named:
+                article_id = named.group(1)
+                backed = any(f"{q}.".startswith(f"{article_id}.") for q in quoted)
+                sources.append((backed, item))
+            elif sources:  # ", 2027 version" belongs to the article before it
+                sources[-1] = (sources[-1][0], f"{sources[-1][1]}, {item}")
+        kept = [item for backed, item in sources if backed]
+        if not kept or len(kept) == len(sources):
+            return match.group()
+        if not kept[0].startswith(("Art.", "Appendix")):
+            kept[0] = f"Art. {kept[0]}"
+        return f"({', '.join(kept)})"
+
+    return _SOURCES.sub(fix, answer)
+
+
+_REFERENCES = re.compile(r"\((?:Art\.|Appendix)(?:[^()]|\([a-z]\))*\)")
+SHORT = 15  # words
+_ANY_WORD = re.compile(r"[a-z]+|\d+(?:\.\d+)?")
+
+
+def say_once(answer: str) -> str:
+    """The short answer comes first, and sometimes the next sentence is all of it again, hardly
+    longer: "8. The number of forward gear ratios must be 8." Then that one is enough. Before a
+    long sentence the short answer stays, and so do "Yes" and "No"."""
+    first, *rest = _SENTENCE_END.split(answer.strip())
+    if not rest:
+        return answer
+    said, again = (_ANY_WORD.findall(_REFERENCES.sub("", s).lower()) for s in (first, rest[0]))
+    if not said or {"yes", "no"} & set(said) or not set(said) <= set(again):
+        return answer
+    if len(again) > SHORT or (_REFERENCES.search(first) and not _REFERENCES.search(rest[0])):
+        return answer
+    return answer.strip()[len(first) :].strip()
 
 
 def read_out_rows(answer: str) -> str:

@@ -9,11 +9,14 @@ from pitwall.answer.context import (
     Context,
     check_references,
     drop_unbacked_changes,
+    mend_unless,
     name_abbreviations,
     name_articles,
     name_versions,
+    only_quoted,
     read_out_rows,
     right_numbers,
+    say_once,
 )
 from pitwall.answer.generator import Generation, Generator
 from pitwall.answer.models import AskResponse, Citation, ReadPassage, Turn, Usage
@@ -233,9 +236,11 @@ class Answerer:
             text = name_abbreviations(read_out_rows(text), hits)
             text = check_references(text, list(by_id.values()))
             quotes = [(by_id[c.chunk_id], c.quote) for c in citations]
+            text = mend_unless(text, list(by_id.values()))
             text = right_numbers(text, quotes, list(by_id.values()))
+            text = only_quoted(text, {c.article_id for c in citations})
             cited = [by_id[c.chunk_id] for c in citations]
-            text = name_versions(name_articles(text, cited), cited)
+            text = say_once(name_versions(name_articles(text, cited), cited))
             obs.update(
                 output={
                     "verified": len(citations),
