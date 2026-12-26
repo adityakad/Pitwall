@@ -132,13 +132,13 @@ function Score({ count, best }: { count: Count | null; best: boolean }) {
 
 /* --- what the numbers decided ------------------------------------------------------------- */
 
-// Articles found in the first five results, of 31 everyday and 85 rulebook questions, with the
-// rulebooks of both seasons, 23 December 2026 (evals/results.md, "Search alone").
+// Articles found in the first five results, of 31 everyday and 85 rulebook questions, with all six
+// sections for both seasons, 26 December 2026 (evals/results.md, "Search alone").
 const SEARCHES = [
-  { name: "By words", everyday: 24, rulebook: 80 },
-  { name: "By meaning", everyday: 26, rulebook: 81 },
-  { name: "Both, merged", everyday: 30, rulebook: 84, used: true },
-  { name: "Both, then reranked", everyday: 28, rulebook: 83 },
+  { name: "By words", everyday: 23, rulebook: 80 },
+  { name: "By meaning", everyday: 26, rulebook: 80 },
+  { name: "Both, merged", everyday: 30, rulebook: 82, used: true },
+  { name: "Both, then reranked", everyday: 27, rulebook: 83 },
 ];
 
 // The same measure before lists and tables were searched item by item (README, "Everyday words").
@@ -173,7 +173,7 @@ function Decisions() {
           <p>
             A second model can read the best 30 results again and reorder them. In the first full test it
             found one more rule than plain hybrid search (81 against 80 of 85), but the answers cited the
-            right one less often (78 against 79). In the final version it finds fewer. It also adds 0.9
+            right one less often (78 against 79). Now it finds four fewer of all 161. It also adds 0.9
             seconds to every question, and needs about 560 MB on a host that stops at 512.
           </p>
         </div>
@@ -201,6 +201,17 @@ function Decisions() {
             answer without any becomes a refusal. The check was too strict at first: one rule refused 4 times
             out of 12 over a word the model had miscopied. A slip of one word in a long quote now gets the
             article&apos;s own words instead, unless the word has a number in it.
+          </p>
+        </div>
+      </article>
+
+      <article>
+        <h3>Time to think, not more instructions</h3>
+        <div>
+          <p>
+            With the whole rulebook to read, answers got worse: one more instruction for each mistake made them
+            longer, and less direct. Then the model was given time to think before it answers. Of 30 hard questions it had
+            15 right before and 23 after. An answer now takes about four seconds instead of one and a half. On the free tier it costs nothing more.
           </p>
         </div>
       </article>
@@ -336,7 +347,8 @@ function Limits() {
         </li>
         <li>
           <strong>One judge.</strong> Whether an answer is fully backed, and whether it leaves something out, is
-          decided by a single model, different from the one that answers. Nobody has checked yet how often it agrees with a person.
+          decided by a single model, different from the one that answers. It is tested with planted mistakes, but
+          nobody has checked yet how often it agrees with a person.
         </li>
         <li>
           <strong>Complete means a fixed list.</strong> An AI model wrote the facts each answer must state,

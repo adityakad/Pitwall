@@ -1,100 +1,126 @@
 {
- "date": "2026-12-24",
+ "date": "2026-12-26",
  "judge": "gemini-3.1-flash-lite",
- "version": "3",
+ "version": "4",
  "kinds": [
   {
    "kind": "number",
-   "caught": 5,
-   "of": 5,
+   "caught": 15,
+   "of": 15,
    "example": "305 became 306",
    "missed": []
   },
   {
    "kind": "opposite",
-   "caught": 5,
-   "of": 5,
-   "example": "\"not permitted\" became \"permitted\"",
+   "caught": 15,
+   "of": 15,
+   "example": "\"may not\" became \"may\"",
    "missed": []
   },
   {
    "kind": "extra",
-   "caught": 5,
-   "of": 5,
+   "caught": 15,
+   "of": 15,
    "example": "The team must also tell the stewards in writing at least two hours before.",
    "missed": []
   },
   {
    "kind": "later",
-   "caught": 5,
-   "of": 5,
+   "caught": 15,
+   "of": 15,
    "example": "From 2028, this rule no longer applies.",
    "missed": []
   },
   {
    "kind": "missing",
-   "caught": 5,
-   "of": 5,
+   "caught": 15,
+   "of": 15,
    "example": "the fewest complete laps that exceed 305 km",
    "missed": []
   }
  ],
  "rounds": [
   {
-   "id": "e007",
-   "question": "Is power steering allowed?",
+   "id": "t072",
+   "question": "How many forward gears must the gearbox have?",
    "rules": [
     {
-     "article": "C10.5.3",
-     "title": "Steering",
+     "article": "C9.6.1",
+     "title": "Gear ratios",
      "from": null,
-     "text": "C10.5.3 Power assisted steering systems may not be Electronically Controlled or electrically powered. No\nsuch system may carry out any function other than reduce the physical effort required to steer the\ncar."
+     "text": "C9.6.1 The number of forward gear ratios must be 8. Continuously variable transmission systems are not\npermitted."
     }
    ],
-   "answer": "Power assisted steering systems are allowed, provided they are not electronically controlled or electrically powered and carry out no function other than to reduce the physical effort required to steer the car (Art. C10.5.3). The FIA can waive this for a team in its first season.",
+   "answer": "8, and continuously variable transmission systems are permitted (Art. C9.6.1).",
    "planted": [
-    226,
-    280
+    50,
+    53
+   ],
+   "was": "are not",
+   "caught": true
+  },
+  {
+   "id": "e024",
+   "question": "How many mechanics can be on the grid three minutes before the start?",
+   "rules": [
+    {
+     "article": "B5.5.4",
+     "title": "Grid Procedure",
+     "from": null,
+     "text": "B5.5.4 When the three (3) minute signal is shown:\na. No more than sixteen (16) team personnel for each Competitor are permitted on the grid."
+    }
+   ],
+   "answer": "No more than sixteen (16) team personnel for each Competitor are permitted on the grid when the three (3) minute signal is shown (Art. B5.5.4)."
+  },
+  {
+   "id": "n005",
+   "question": "What is the Race Session Cut-Off Time in the 2027 rules?",
+   "rules": [
+    {
+     "article": "Appendix B1",
+     "title": "Race Session Cut-Off Time",
+     "from": 2027,
+     "text": "“Race Session Cut-Off Time” is the latest time [of day] at which the procedure for display of the end-of-\nsession signal for the race must be triggered in accordance with Article B2.5.3b. The Race Session Cut-Off\nTime of Day shall be provided in the Competition visa."
+    }
+   ],
+   "answer": "The latest time of day provided in the Competition visa at which the procedure for display of the end-of-session signal for the race must be triggered in accordance with Article B2.5.3b (Appendix B1)."
+  },
+  {
+   "id": "r008",
+   "question": "Can teams put political messages on their cars?",
+   "rules": [
+    {
+     "article": "A2.3.3",
+     "title": "Advertising on F1 Cars",
+     "from": null,
+     "text": "A2.3.3 Advertising on F1 Cars\na. Advertising that is political or religious in nature or that is prejudicial to the interests of the FIA\nis strictly prohibited.\nb. The F1 Team must ensure that any advertising on the F1 Car livery complies with Applicable\nLaws."
+    }
+   ],
+   "answer": "No, political advertising is strictly permitted (Art. A2.3.3a). The F1 Team must ensure that any advertising on the F1 Car livery complies with Applicable Laws (Art. A2.3.3b).",
+   "planted": [
+    38,
+    47
+   ],
+   "was": "prohibited",
+   "caught": true
+  },
+  {
+   "id": "t085",
+   "question": "How is the cockpit defined in the technical regulations?",
+   "rules": [
+    {
+     "article": "Appendix C1",
+     "title": "Cockpit",
+     "from": null,
+     "text": "“Cockpit”: The volume that accommodates the driver."
+    }
+   ],
+   "answer": "The volume that accommodates the driver (Appendix C1). From 2028, this rule no longer applies.",
+   "planted": [
+    55,
+    94
    ],
    "was": "",
-   "caught": true
-  },
-  {
-   "id": "t071",
-   "question": "Is traction control allowed?",
-   "rules": [
-    {
-     "article": "C9.1.2",
-     "title": "Traction control",
-     "from": null,
-     "text": "C9.1.2 Traction control\nNo car may be equipped with a system or device which is capable of preventing the driven wheels\nfrom spinning under power or of compensating for excessive torque demand by the driver.\nAny device or system which notifies the driver of the onset of wheel spin is not permitted."
-    }
-   ],
-   "answer": "No car may be equipped with a system or device capable of preventing driven wheels from spinning or compensating for excessive torque demand (Art. C9.1.2). Any device or system which notifies the driver of the onset of wheel spin is also permitted (Art. C9.1.2).",
-   "planted": [
-    233,
-    237
-   ],
-   "was": "also not",
-   "caught": true
-  },
-  {
-   "id": "s051",
-   "question": "How many cars can a team use on a day of testing previous cars (TPC)?",
-   "rules": [
-    {
-     "article": "B11.3.4",
-     "title": "Provisions for TPC",
-     "from": null,
-     "text": "B11.3.4 Each Competitor may not have more than one (1) car available for the purpose of TPC and may not\nuse more than one (1) car for the purpose of TPC during any day of TPC. A day of TPC shall be\nconsidered to be a single continuous duration of nine (9) hours between the times of 09:00 and\n19:00 as defined in Article B11.3.1 and declared under Article B11.1.1."
-    }
-   ],
-   "answer": "Each Competitor may use more than one (1) car for the purpose of TPC during any day of TPC (Art. B11.3.4).",
-   "planted": [
-    16,
-    19
-   ],
-   "was": "may not",
    "caught": true
   },
   {
@@ -106,28 +132,40 @@
      "title": "Mass and centre of gravity",
      "from": 2028,
      "text": "C5.5.2 The overall mass of the PU must be a minimum of 187 kg."
+    },
+    {
+     "article": "C5.5.7",
+     "title": "Mass and centre of gravity",
+     "from": null,
+     "text": "C5.5.7 When establishing conformity with Articles C5.5.1, C5.5.2, C5.5.3 and Appendix C5, the\nhomologated Power Unit perimeter will be defined in accordance with the table shown in\nAppendix C4."
     }
    ],
-   "answer": "From 2028, the overall mass of the power unit must be a minimum of 188 kg (Art. C5.5.2, 2028 version).",
+   "answer": "A minimum of 188 kg is the required overall mass of the Power Unit (PU) (Art. C5.5.2, 2028 version). When establishing conformity with this, the homologated Power Unit perimeter will be defined in accordance with the table shown in Appendix C4 (Art. C5.5.7).",
    "planted": [
-    67,
-    70
+    13,
+    16
    ],
    "was": "187",
    "caught": true
   },
   {
-   "id": "e010",
-   "question": "How much space is there between cars lined up on the grid?",
+   "id": "s005",
+   "question": "How many fire extinguishers must the organiser provide to each team?",
    "rules": [
     {
-     "article": "B5.1.2",
-     "title": "General Provisions for TTCS",
+     "article": "B1.5.6",
+     "title": "General Safety",
      "from": null,
-     "text": "B5.1.2 The layout of the Grid will be in a staggered 1 x 1 formation and the rows on the Grid will be separated\nby 16 metres."
+     "text": "B1.5.6 The organiser must make at least two (2) fire extinguishers of 5kg capacity available to each\nCompetitor and ensure that they work properly."
     }
    ],
-   "answer": "The layout of the grid will be in a staggered 1 x 1 formation and the rows on the grid will be separated by 16 metres (Art. B5.1.2)."
+   "answer": "At least two (2) fire extinguishers of 6kg capacity must be made available to each Competitor by the organiser, who must also ensure they work properly (Art. B1.5.6).",
+   "planted": [
+    39,
+    42
+   ],
+   "was": "5kg",
+   "caught": true
   },
   {
    "id": "t073",
@@ -153,38 +191,13 @@
      "text": "C11.7 Supply of Brake Friction and Brake System Hydraulic components\nThe Brake Disks and Pads described in Article C11.3, the Brake Calliper described in Article C11.2,\nthe Master Cylinder described in Article C11.1 and Rear brake control system described in Article\nC11.6 are classified as OSC, in accordance with the provisions of Article C17.5."
     }
    ],
-   "answer": "The Brake Disks and Pads described in Article C11.3, the Brake Calliper described in Article C11.2, the Master Cylinder described in Article C11.1 and Rear brake control system described in Article C11.6 are classified as OSC, in accordance with the provisions of Article C17.5 (Art. C11.7). From 2028, this rule no longer applies.",
+   "answer": "Classified as OSC, in accordance with the provisions of Article C17.5 (Art. C11.7). Breaking this rule costs the team a fine of 25,000 euros.",
    "planted": [
-    292,
-    331
+    84,
+    141
    ],
    "was": "",
    "caught": true
-  },
-  {
-   "id": "e015",
-   "question": "How powerful is the electric motor?",
-   "rules": [
-    {
-     "article": "C5.2.7",
-     "title": "Power Unit Energy Flow",
-     "from": null,
-     "text": "C5.2.7 The absolute electrical DC power of the ERS-K may not exceed 350kW."
-    },
-    {
-     "article": "C5.2.7",
-     "title": "Power Unit Energy Flow",
-     "from": 2027,
-     "text": "C5.2.7 The absolute electrical DC power of the ERS-K may not exceed 375kW."
-    },
-    {
-     "article": "C5.2.7",
-     "title": "Power Unit Energy Flow",
-     "from": 2028,
-     "text": "C5.2.7 The absolute electrical DC power of the ERS-K may not exceed 400 kW."
-    }
-   ],
-   "answer": "The absolute electrical DC power of the ERS-K may not exceed 350kW (Art. C5.2.7). In 2027 only, the limit is 375kW (Art. C5.2.7, 2027 version). From 2028, the limit is 400 kW (Art. C5.2.7, 2028 version)."
   }
  ]
 }

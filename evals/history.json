@@ -342,5 +342,103 @@
    ],
    "false_changes": 0
   }
+ },
+ {
+  "date": "2026-12-26",
+  "commit": "7ceca3d",
+  "name": "The whole rulebook",
+  "changed": "All six sections of the rules instead of two, with 28 questions about the new ones. The model thinks before it answers, gives the short answer first, and explains the rulebook's terms.",
+  "rulebook": {
+   "found": [
+    82,
+    85
+   ],
+   "cited": [
+    85,
+    85
+   ],
+   "faithful": [
+    85,
+    85
+   ],
+   "complete": [
+    82,
+    85
+   ],
+   "refused": [
+    12,
+    12
+   ],
+   "false_changes": 0
+  },
+  "everyday": {
+   "found": [
+    30,
+    31
+   ],
+   "cited": [
+    29,
+    31
+   ],
+   "faithful": [
+    30,
+    30
+   ],
+   "complete": [
+    28,
+    30
+   ],
+   "refused": [
+    4,
+    4
+   ],
+   "false_changes": 0
+  },
+  "next_season": {
+   "found": [
+    16,
+    16
+   ],
+   "cited": [
+    16,
+    16
+   ],
+   "faithful": [
+    15,
+    16
+   ],
+   "complete": [
+    16,
+    16
+   ],
+   "refused": [
+    1,
+    1
+   ],
+   "false_changes": 0
+  },
+  "other_sections": {
+   "found": [
+    29,
+    29
+   ],
+   "cited": [
+    27,
+    29
+   ],
+   "faithful": [
+    26,
+    27
+   ],
+   "complete": [
+    27,
+    27
+   ],
+   "refused": [
+    2,
+    2
+   ],
+   "false_changes": 0
+  }
  }
 ]
