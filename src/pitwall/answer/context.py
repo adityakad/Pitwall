@@ -352,6 +352,8 @@ def only_quoted(answer: str, quoted: Collection[str]) -> str:
     return _SOURCES.sub(fix, answer)
 
 
+# not after "one (1) Competitor"
+_FULL_STOP = re.compile(r"(?<=[.!?])(?<!Art\.)(?<!No\.)\s+(?=[A-Z“\"(])")
 _REFERENCES = re.compile(r"\((?:Art\.|Appendix)(?:[^()]|\([a-z]\))*\)")
 SHORT = 15  # words
 _ANY_WORD = re.compile(r"[a-z]+|\d+(?:\.\d+)?")
@@ -361,7 +363,7 @@ def say_once(answer: str) -> str:
     """The short answer comes first, and sometimes the next sentence is all of it again, hardly
     longer: "8. The number of forward gear ratios must be 8." Then that one is enough. Before a
     long sentence the short answer stays, and so do "Yes" and "No"."""
-    first, *rest = _SENTENCE_END.split(answer.strip())
+    first, *rest = _FULL_STOP.split(answer.strip())
     if not rest:
         return answer
     said, again = (_ANY_WORD.findall(_REFERENCES.sub("", s).lower()) for s in (first, rest[0]))
@@ -370,6 +372,32 @@ def say_once(answer: str) -> str:
     if len(again) > SHORT or (_REFERENCES.search(first) and not _REFERENCES.search(rest[0])):
         return answer
     return answer.strip()[len(first) :].strip()
+
+
+_ONE_MORE = re.compile(
+    r"\ban additional (?:unit|element)\b.*\bin the (20\d\d) Championship\b", re.I
+)
+_LAST_REFERENCE = re.compile(r"\(Art\. ([A-F][\d.]*\d)[^()]*\)\.?$")
+
+
+def tell_extra_first(answer: str, passages: list[Chunk]) -> str:
+    """Three engines a season, and one more in 2026: the model often opens with the three alone.
+    Who reads only the first sentence then takes a wrong number home."""
+    first, *rest = _FULL_STOP.split(answer.strip())
+    limit = _LAST_REFERENCE.search(first)
+    if not limit or first.lower().startswith(("yes", "no")):
+        return answer
+    for sentence in rest:
+        extra, more = _LAST_REFERENCE.search(sentence), _ONE_MORE.search(sentence)
+        if not extra or not more or extra[1] in first:
+            continue
+        if any(c.article_id == extra[1] and f"Article {limit[1]}" in c.text for c in passages):
+            numbers = re.findall(r"\d+", _REFERENCES.sub("", first))
+            each = " of each" if len(numbers) > 1 else ""
+            source = extra[0].rstrip(".")
+            told = f"{first.rstrip('.')}, and one more{each} in {more[1]} {source}."
+            return told + answer.strip()[len(first) :]
+    return answer
 
 
 def read_out_rows(answer: str) -> str:

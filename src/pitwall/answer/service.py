@@ -17,6 +17,7 @@ from pitwall.answer.context import (
     read_out_rows,
     right_numbers,
     say_once,
+    tell_extra_first,
 )
 from pitwall.answer.generator import Generation, Generator
 from pitwall.answer.models import AskResponse, Citation, ReadPassage, Turn, Usage
@@ -241,6 +242,7 @@ class Answerer:
             text = only_quoted(text, {c.article_id for c in citations})
             cited = [by_id[c.chunk_id] for c in citations]
             text = say_once(name_versions(name_articles(text, cited), cited))
+            text = tell_extra_first(text, cited)
             obs.update(
                 output={
                     "verified": len(citations),

@@ -16,6 +16,7 @@ from pitwall.answer.context import (
     read_out_rows,
     right_numbers,
     say_once,
+    tell_extra_first,
     unbacked_years,
 )
 from pitwall.answer.prompt import build_prompt
@@ -575,6 +576,34 @@ def test_a_short_answer_that_the_next_sentence_repeats_is_left_out():
         "",
     ):
         assert say_once(kept) == kept
+
+
+def test_one_more_for_the_season_is_told_in_the_first_sentence():
+    rules = [
+        make_chunk("B8.2.2", "Each driver may use no more than three engines and two motors."),
+        make_chunk("B8.2.3", "One more of each element listed in Article B8.2.2 in the 2026 ..."),
+    ]
+    limits = "3 engines and 2 motors, unless a driver drives for more than one (1) Competitor"
+    more = (
+        "Each driver may use an additional unit for each of the elements listed in Article B8.2.2 "
+        "in the 2026 Championship (Art. B8.2.3 a.)."
+    )
+    assert tell_extra_first(f"{limits} (Art. B8.2.2). It is so. {more}", rules) == (
+        f"{limits} (Art. B8.2.2), and one more of each in 2026 (Art. B8.2.3 a.). It is so. {more}"
+    )
+    assert tell_extra_first(f"2 motors (Art. B8.2.2 f.). {more}", rules) == (
+        f"2 motors (Art. B8.2.2 f.), and one more in 2026 (Art. B8.2.3 a.). {more}"
+    )
+    for kept in (
+        f"3 engines (Art. B8.2.2), and one more in 2026 (Art. B8.2.3). {more}",
+        f"Yes, 3 engines (Art. B8.2.2). {more}",
+        f"Ten grid places (Art. B8.2.8). {more}",  # another rule: nothing is added to that
+        f"3 engines. {more}",
+        "3 engines (Art. B8.2.2). An additional unit is for new makers (Art. B8.2.3 b.).",
+        "3 engines (Art. B8.2.2).",
+        "",
+    ):
+        assert tell_extra_first(kept, rules) == kept
 
 
 def test_an_answer_names_an_article_it_cites():
