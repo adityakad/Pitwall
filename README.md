@@ -11,7 +11,7 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 | In your own assistant | [Connect Claude, ChatGPT or a code editor](https://pitwall-web-one.vercel.app/connect) to `https://pitwall-r64n.onrender.com/mcp` |
 | Eval results | [Live page](https://pitwall-web-one.vercel.app/evals), and in detail in [`evals/results.md`](evals/results.md): 98% hit@5, 98% citation accuracy, 99% faithfulness, 97% completeness, 100% refusal accuracy and no false rule changes on the deployed setup |
 
-![PitWall in 19 seconds: points of light, one for each line of the regulations, form a Formula 1 car. A question is typed; the car dissolves into a map of the rules, with the cited articles in purple beside the answer and its checked quote. "How this was answered" shows where each search ranked every article. Then the page of changes: the car's parts light up where a rule is different in 2027. Last, the evals page: right 140 times out of 152](docs/demo.webp)
+![PitWall in 19 seconds: points of light, one for each line of the regulations, form a Formula 1 car. A question is typed; the car dissolves into a map of the rules, with the cited articles in purple beside the answer and its checked quote. "How this was answered" shows where each search ranked every article. Then the page of changes: the car's parts light up where a rule is different in 2027. Last, the evals page: right 170 times out of 180](docs/demo.webp)
 
 ![The page of Art. B2.5.3 as it reads from 2027: tabs for the seasons, the words that go struck through and the new ones highlighted, and beside it the rule's place on the map with the rules closest in meaning](docs/screenshot-article.png)
 
