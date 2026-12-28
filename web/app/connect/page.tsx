@@ -89,7 +89,7 @@ export default function ConnectPage() {
 
         <h2>Good to know</h2>
         <ul className="notes">
-          <li>The first call after a quiet spell can take a minute, as the free server sleeps when nobody asks.</li>
+          <li>The first call after a quiet spell can take most of a minute, as the free server sleeps when nobody asks.</li>
           <li>What your assistant asks here isn&apos;t kept.</li>
           <li>
             PitWall gives it the rules. The answer you read is still your assistant&apos;s own, so open the link to the

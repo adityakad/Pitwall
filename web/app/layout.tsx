@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { Flight } from "@/components/Flight";
+import { WakeServer } from "@/components/WakeServer";
 import "./globals.css";
 
 // Archivo (SIL Open Font License, see app/fonts/OFL.txt), served from here: its width axis does
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body>
         {children}
         <Flight />
+        <WakeServer />
       </body>
     </html>
   );
