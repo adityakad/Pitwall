@@ -3,6 +3,7 @@ import daily from "@/data/daily.json";
 import { addDays, isOpen, lastWeek, loadResults, longDay, readable, saveResult, tally, today, untilNext } from "./days";
 import { DEPTH, lettersFrom } from "./letters";
 import { FIRST, QUESTIONS, articleOf, questionOf } from "./questions";
+import { SEASON } from "../season";
 import { along, rail } from "./swarm";
 
 describe("the calendar", () => {
@@ -60,7 +61,8 @@ describe("the questions", () => {
       const article = articleOf(q);
       expect(article.lines, q.id).toBeGreaterThan(0);
       expect(article.name, q.id).toMatch(/^(Art\. [A-F]\d|Appendix )/);
-      expect(q.question.includes(article.year ?? "2027"), q.id).toBe(!!article.year);
+      if (article.year) expect(q.question, q.id).toContain(String(article.year));
+      else expect(q.question, q.id).not.toMatch(new RegExp(String(SEASON + 1)));
     }
     expect(articleOf(QUESTIONS.find((q) => q.entry.includes("Appendix"))!).title).toBe("Podium ceremony");
   });

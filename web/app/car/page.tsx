@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { CarNumbers } from "@/components/CarNumbers";
 import { PageHeader } from "@/components/PageHeader";
 import { type CarFile, findBox, inWords } from "@/lib/car";
+import { SEASON } from "@/lib/season";
 import { REPOSITORY } from "@/lib/site";
 import car from "@/public/car.json";
 
@@ -15,7 +16,7 @@ const one = (value: string | string[] | undefined) => (Array.isArray(value) ? va
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const { box: slug } = await searchParams;
-  const box = findBox(numbers[seasons[0]].boxes, one(slug));
+  const box = findBox(numbers[SEASON].boxes, one(slug));
   return {
     title: box ? `${box.name}: the box it has to fit in · PitWall` : "The car in numbers · PitWall",
     description: "How long, wide, high and heavy a Formula 1 car may be, and every box it has to fit in, built from the FIA's own instructions.",
@@ -25,7 +26,7 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 export default async function CarPage({ searchParams }: Props) {
   const query = await searchParams;
   const asked = Number(one(query.season));
-  const season = seasons.includes(asked) ? asked : seasons[0];
+  const season = seasons.includes(asked) ? asked : SEASON;
   const box = findBox(numbers[season].boxes, one(query.box));
   const view = box || one(query.view) === "boxes" ? "boxes" : "sizes";
   return (

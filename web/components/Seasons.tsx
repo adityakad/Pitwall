@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { type Season, entryHref, seasonHref, seasonNote } from "@/lib/regulations";
+import { SEASON, when } from "@/lib/season";
 
 /** The article through the seasons, as tabs on top of its text. */
 export function Seasons({ seasons, shown }: { seasons: Season[]; shown: number }) {
@@ -24,7 +25,7 @@ export function Seasons({ seasons, shown }: { seasons: Season[]; shown: number }
               </span>
             </li>
           ) : (
-            <li key={season.year} className={season.kind === "current" ? undefined : "later"}>
+            <li key={season.year} className={when(season.year, season.until) === "later" ? "later" : undefined}>
               <Link
                 href={seasonHref(season, seasons)}
                 aria-current={i === shown ? "page" : undefined}
@@ -39,7 +40,7 @@ export function Seasons({ seasons, shown }: { seasons: Season[]; shown: number }
       </ol>
       {gone?.merged_into && (
         <p>
-          From {gone.year}, Art. {gone.merged_into.split(":")[1].split("@")[0]} says this.{" "}
+          {gone.year > SEASON ? "From" : "Since"} {gone.year}, Art. {gone.merged_into.split(":")[1].split("@")[0]} says this.{" "}
           <Link href={entryHref(gone.merged_into)}>Read it</Link>
         </p>
       )}

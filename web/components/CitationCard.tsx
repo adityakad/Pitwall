@@ -7,7 +7,15 @@ import {
   pagesLabel,
 } from "@/lib/answerText";
 import { cells } from "@/lib/regulationText";
-import { entryHref, seasonLabel } from "@/lib/regulations";
+import { entryHref } from "@/lib/regulations";
+import { seasonLabel, when } from "@/lib/season";
+
+/** An answer can be older than the season: what was a change then may be the rule now. */
+const BADGES = {
+  past: { className: "badge gone", title: "No longer in force" },
+  now: { className: "badge current", title: "In force now" },
+  later: { className: "badge future", title: "Approved change, not yet in force" },
+};
 
 export function CitationCard({
   article,
@@ -34,7 +42,7 @@ export function CitationCard({
         <span className="article-id">Art. {article.article_id}</span>
         {article.title && <span className="citation-title">{article.title}</span>}
         {article.applies_from && (
-          <span className="badge future" title="Approved change, not yet in force">
+          <span {...BADGES[when(article.applies_from, article.applies_until)]}>
             {seasonLabel(article.applies_from, article.applies_until)}
           </span>
         )}

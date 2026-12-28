@@ -20,7 +20,7 @@ export interface Article {
   id: string;
   name: string; // "Art. B1.6.3"
   title: string;
-  year?: string; // when the text is a later season's
+  year?: number; // when the text is a later season's
   lines: number;
 }
 

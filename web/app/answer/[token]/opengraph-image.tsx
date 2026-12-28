@@ -2,6 +2,7 @@ import { labelFor } from "@/lib/atlas";
 import { INK, SIZE, drawable, headline, previewImage } from "@/lib/preview/image";
 import { mapPicture } from "@/lib/preview/map";
 import { placeLabels } from "@/lib/scene/labels";
+import { yearLabel } from "@/lib/season";
 import { openSoon } from "@/lib/shared";
 
 export const alt = "The question, and the rules that answer it, on PitWall's map of the regulations";
@@ -15,7 +16,7 @@ export default async function Image({ params }: { params: Promise<{ token: strin
   const map = mapPicture(shared?.citations.map((c) => c.entry_id) ?? [], { ...SIZE, centre: [910, 300], scale: 440 });
   const labels = map.spots.slice(0, 4).map(({ entry, x, y }) => {
     const { name, year } = labelFor(entry);
-    const text = year ? `${name} from ${year}` : name;
+    const text = year ? `${name} ${yearLabel(year).toLowerCase()}` : name;
     return { text, x, y, width: text.length * LABEL.letter + LABEL.padding, height: LABEL.height };
   });
   const places = placeLabels(labels, { left: 690, right: 1160, top: 50, bottom: 580 }, 46, 10);

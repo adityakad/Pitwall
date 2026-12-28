@@ -3,6 +3,7 @@
 // loads even while the free API host is waking up.
 
 import { type PartKey, partFor } from "./scene/parts";
+import { SEASON } from "./season";
 
 /** Lines in the current atlas, for text shown before it loads (a test keeps it in step). */
 export const RULE_LINES = 25_538;
@@ -14,6 +15,7 @@ export interface AtlasEntry {
   lines: number; // lines of text: one point each
   position: [number, number, number];
   part: PartKey | null;
+  year: number | null; // for a text that isn't in force: the season it is of, or comes in
 }
 
 export interface Atlas {
@@ -24,23 +26,25 @@ export interface Atlas {
   index: Map<string, number>; // entry id -> position in `entries`
 }
 
-type RawEntry = [string, string, number, number, number, number, number];
+type RawEntry = [string, string, number, number, number, number, number, number?]; // the last: the year it was the rule
 export interface RawAtlas {
   chapters: [string, string][];
   entries: RawEntry[];
 }
 
-export function parseAtlas(raw: RawAtlas): Atlas {
+export function parseAtlas(raw: RawAtlas, now = SEASON): Atlas {
   let lines = 0;
   const parts: Atlas["parts"] = new Map();
-  const entries = raw.entries.map(([id, title, chapter, count, x, y, z]): AtlasEntry => {
+  const entries = raw.entries.map(([id, title, chapter, count, x, y, z, past]): AtlasEntry => {
     const part = partFor(id);
+    const since = Number(/@(\d{4})/.exec(id)?.[1] ?? 0);
+    const year = past ?? (since > now ? since : null);
     lines += count;
-    if (part && !id.includes("@")) {
+    if (part && year === null) {
       const seen = parts.get(part) ?? { rules: 0, lines: 0, first: id };
       parts.set(part, { ...seen, rules: seen.rules + 1, lines: seen.lines + count });
     }
-    return { id, title, chapter, lines: count, position: [x, y, z], part };
+    return { id, title, chapter, lines: count, position: [x, y, z], part, year };
   });
   return {
     chapters: raw.chapters.map(([document, heading]) => ({ document, heading })),
@@ -62,12 +66,12 @@ export function loadAtlas(): Promise<Atlas | null> {
   return loading;
 }
 
-/** "sporting:B5.2.2@2027" -> { name: "B5.2.2", year: "2027" }; definitions go by their term. */
-export function labelFor(entry: AtlasEntry): { name: string; year?: string; title?: string } {
+/** "sporting:B5.2.2@2028" -> { name: "B5.2.2", year: 2028 }; definitions go by their term. */
+export function labelFor(entry: AtlasEntry): { name: string; year?: number; title?: string } {
   const [, article, definition] = entry.id.split(":");
-  if (definition) return { name: entry.title, year: article.split("@")[1] };
-  const [name, year] = article.split("@");
-  return { name, year, title: entry.title };
+  const year = entry.year ?? undefined;
+  if (definition) return { name: entry.title, year };
+  return { name: article.split("@")[0], year, title: entry.title };
 }
 
 export interface Region {

@@ -97,9 +97,23 @@ it("projects the target to the middle of the view, plus the shift", () => {
   expect(depth).toBeCloseTo(9, 4);
 });
 
+it("knows which text is the rule, whichever season it is", () => {
+  const raw = {
+    chapters: [["technical", "ARTICLE C3: AERODYNAMIC COMPONENTS"]] as [string, string][],
+    entries: [
+      ["technical:C3.10.1", "Front Wing", 0, 4, 0, 0, 0, 2026],
+      ["technical:C3.10.1@2027", "Front Wing", 0, 5, 0, 0, 0],
+      ["technical:C3.10.1@2028", "Front Wing", 0, 6, 0, 0, 0],
+    ] as RawAtlas["entries"],
+  };
+  const begun = parseAtlas(raw, 2027);
+  expect(begun.entries.map((e) => labelFor(e).year)).toEqual([2026, undefined, 2028]);
+  expect(begun.parts.get("front-wing")).toEqual({ rules: 1, lines: 5, first: "technical:C3.10.1@2027" });
+});
+
 it("labels entries by article and year, and definitions by name", () => {
   const byId = (id: string) => atlas.entries.find((e) => e.id === id)!;
-  expect(labelFor(byId("sporting:B5.2.2@2027"))).toMatchObject({ name: "B5.2.2", year: "2027" });
+  expect(labelFor(byId("sporting:B5.2.2@2027"))).toMatchObject({ name: "B5.2.2", year: 2027 });
   expect(labelFor(byId("technical:Appendix C1:car-mass"))).toEqual({ name: "Car Mass" });
   expect(chapterName("ARTICLE B4: LAP TIME CLASSIFIED SESSIONS (LTCS)")).toBe("Lap time classified sessions");
 });

@@ -10,6 +10,7 @@ import { Glass } from "@/lib/scene/glass";
 import { placeLabels } from "@/lib/scene/labels";
 import { readColor } from "@/lib/scene/look";
 import { type Press, dragAndPick, startSmallScene } from "@/lib/scene/small";
+import { SEASON } from "@/lib/season";
 
 const BESIDE = 960; // px: from here the text stands beside the car
 
@@ -235,7 +236,7 @@ export function CarNumbers({ numbers, start }: Props) {
         </div>
         {season !== first && (
           <p className="car-later">
-            <strong>Amber</strong> is what changes in {season}.
+            <strong>Amber</strong> is what {season > SEASON ? "changes" : "changed"} in {season}.
             {!failed && view === "boxes" && " The thin outline is how it was. The car in the picture was drawn for 2026, and its floor no longer fits."}
           </p>
         )}

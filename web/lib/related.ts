@@ -7,6 +7,7 @@ import carJson from "../public/car.json";
 import { type AtlasEntry, type RawAtlas, parseAtlas } from "./atlas";
 import { type CarFile, carHref, slugOf } from "./car";
 import { PARTS, type PartKey } from "./scene/parts";
+import { SEASON } from "./season";
 
 const atlas = parseAtlas(atlasJson as unknown as RawAtlas);
 const related = (relatedJson as { related: number[][] }).related;
@@ -21,12 +22,12 @@ export interface Place {
 
 const cars = (carJson as unknown as CarFile).seasons;
 
-/** The boxes on /car that this rule puts something in, in the season the rule is from. */
+/** The boxes on /car that this rule puts something in: this season's, or else those of the season
+ * the rule is from. */
 function boxesOf(entryId: string): Place["boxes"] {
-  const [year] = entryId.split("@").slice(1);
-  const season = Number(year ?? Object.keys(cars)[0]);
-  const named = cars[season]?.boxes.filter((b) => b.rules.some(([id]) => id === entryId)) ?? [];
-  return named.map((b) => ({ name: b.name, href: carHref({ season, box: slugOf(b) }) }));
+  const naming = (season: number) => cars[season]?.boxes.filter((b) => b.rules.some(([id]) => id === entryId)) ?? [];
+  const season = [SEASON, ...Object.keys(cars).map(Number)].find((year) => naming(year).length) ?? SEASON;
+  return naming(season).map((b) => ({ name: b.name, href: carHref({ season, box: slugOf(b) }) }));
 }
 
 /** The rules closest in meaning, outside the rule's own section. None for an entry newer than the

@@ -1,6 +1,8 @@
 // The start itself (Art. B5.7.2): five seconds of flashing blue, five red lights one second
 // apart, and a wait that only the starter knows. And what the rules make of when you go.
 
+import { SEASON } from "../season";
+
 export const BLUE = 5000;
 export const STEP = 1000;
 const WAIT = [300, 3200]; // our starter; the rules leave it open
@@ -34,16 +36,18 @@ export function judge(seq: Sequence, pressed: number): Verdict {
   return lit >= 3 ? { kind: "false", lit } : { kind: "wait" };
 }
 
-// Art. C3.10.10: how long the front wing may take from one position to the other, 2026 and 2027
-export const WING_MS = 400;
-export const WING_MS_2027 = 300;
+// Art. C3.10.10: how long the front wing may take from one position to the other
+export const WING_MS: Record<number, number> = { 2026: 400, 2027: 300 };
 
 /** A word on the time, measured against the rules. */
-export function remark(ms: number): string {
+export function remark(ms: number, season = SEASON): string {
+  const wing = WING_MS[season];
+  const [before, after] = [WING_MS[season - 1], WING_MS[season + 1]];
   if (ms < 100) return "That was a guess, and a legal one: only moving before the lights go out is a false start.";
-  if (ms < WING_MS_2027) return `Quicker than the front wing: it may take ${WING_MS} ms to change position, and ${WING_MS_2027} ms from 2027.`;
-  if (ms < WING_MS) return `Quicker than this year's front wing, which may take ${WING_MS} ms to change position. In 2027 it gets ${WING_MS_2027} ms.`;
-  return `The front wing was quicker: it may take ${WING_MS} ms to change position.`;
+  if (ms < (after ?? wing)) return `Quicker than the front wing: it may take ${wing} ms to change position${after ? `, and ${after} ms from ${season + 1}` : ""}.`;
+  if (ms < wing) return `Quicker than this year's front wing, which may take ${wing} ms to change position. In ${season + 1} it gets ${after} ms.`;
+  if (ms < before) return `Quicker than last year's front wing, which had ${before} ms to change position. This year's gets ${wing} ms.`;
+  return `The front wing was quicker: it may take ${wing} ms to change position.`;
 }
 
 /** 214 -> "0.214" */

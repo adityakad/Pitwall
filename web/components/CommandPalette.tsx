@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { type Atlas, loadAtlas } from "@/lib/atlas";
 import { type Destination, destinations, find } from "@/lib/palette";
+import { yearLabel } from "@/lib/season";
 
 /** Jump to any article, definition, chapter, part of the car or page: Ctrl+K, or Cmd+K on a Mac. */
 export function CommandPalette() {
@@ -121,7 +122,7 @@ export function CommandPalette() {
               >
                 {d.id && <span className="article-id">{d.id}</span>}
                 <span className="palette-label">{d.label}</span>
-                {d.year && <span className="badge future">From {d.year}</span>}
+                {d.year && <span className="badge future">{yearLabel(d.year)}</span>}
                 <span className="palette-detail">{d.detail}</span>
               </li>
             ))}

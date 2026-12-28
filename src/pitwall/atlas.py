@@ -135,7 +135,10 @@ def build(
         heading = headings.get(chapter_id(eid)) or chapter_of(first)
         chapter = chapters.setdefault((first.document, heading), len(chapters))
         lines = count_lines(join_parts([c.text for c in group]))
-        entries.append([eid, first.title or "", chapter, lines, *(round(float(v), 3) for v in xyz)])
+        entry = [eid, first.title or "", chapter, lines, *(round(float(v), 3) for v in xyz)]
+        if first.past:  # its id doesn't say so: that names the season for later texts only
+            entry.append(first.applies_until)
+        entries.append(entry)
     return {"sources": dict(sources), "chapters": [list(c) for c in chapters], "entries": entries}
 
 

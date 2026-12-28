@@ -107,3 +107,9 @@ def test_the_same_files_are_another_edition_once_the_next_season_has_begun():
     urls = [name.format(2026), name.format(2027)]
     assert edition(urls, 2026) == "2026-02-2027-02"
     assert edition(urls, 2027) == "2026-02-2027-02-in-2027"
+
+
+def test_the_website_shows_the_season_that_the_rule_data_is_built_for():
+    root = Path(__file__).parents[1]
+    [shown] = re.findall(r"SEASON: number = (\d+)", (root / "web/lib/season.ts").read_text())
+    assert int(shown) == json.loads((root / "data/sources.json").read_text()).get("season", 2026)

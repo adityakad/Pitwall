@@ -3,14 +3,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { SearchForm } from "@/components/SearchForm";
 import {
+  type EntrySummary,
   type Season,
   entryHref,
   getChanges,
   getContents,
   listTitle,
-  seasonLabel,
 } from "@/lib/regulations";
 import { chapterSlug } from "@/lib/rulebook";
+import { when } from "@/lib/season";
 import { sectionName } from "@/lib/sections";
 
 export const dynamic = "force-dynamic";
@@ -36,11 +37,12 @@ export default async function ContentsPage({ params, searchParams }: Props) {
   const contents = await getContents(document, typeof season === "string" ? season : undefined);
   if (!contents) notFound();
   const { document: doc, chapters } = contents;
-  const books = [doc, ...(doc.later ?? [])];
+  const books = [...(doc.earlier ?? []), doc, ...(doc.later ?? [])];
   const book = books.find((b) => b.season === contents.season) ?? doc;
-  // what is different about each rule of a later season
+  // what is different about each rule from the season before, where its rulebook is here too
+  const [first] = books;
   const kinds = new Map(
-    book === doc ? [] : (await getChanges()).map((c) => [c.entry.id, c.season.kind] as const),
+    book === first ? [] : (await getChanges()).flatMap((c) => (c.season.year === book.season ? [[c.entry.id, c.season.kind] as const] : [])),
   );
   return (
     <>
@@ -71,7 +73,7 @@ export default async function ContentsPage({ params, searchParams }: Props) {
               <span>{b === doc ? "in force" : b.issue}</span>
             </Link>
           ))}
-          {book !== doc && <Link href={`/regulations/changes?in=${doc.key}`}>What changes</Link>}
+          {book !== first && <Link href={`/regulations/changes?in=${doc.key}`}>{when(book.season) === "later" ? "What changes" : "What changed"}</Link>}
         </nav>
       )}
       <div className="contents">
@@ -99,13 +101,7 @@ export default async function ContentsPage({ params, searchParams }: Props) {
                           {entry.article_id.startsWith("Appendix") ? "" : entry.article_id}
                         </span>
                         <span>{listTitle(entry, section.heading)}</span>
-                        {entry.applies_from && (
-                          <span className="badge future">
-                            {book === doc
-                              ? seasonLabel(entry.applies_from, entry.applies_until)
-                              : KINDS[kinds.get(entry.id) ?? "amended"]}
-                          </span>
-                        )}
+                        <Different entry={entry} kind={kinds.get(entry.id)} book={book.season} />
                       </Link>
                     </li>
                   ))}
@@ -117,4 +113,10 @@ export default async function ContentsPage({ params, searchParams }: Props) {
       </div>
     </>
   );
+}
+
+/** What sets a rule apart from the season before, or, in a rulebook that is over, from the rules now. */
+function Different({ entry, kind, book }: { entry: EntrySummary; kind?: Season["kind"]; book: number }) {
+  if (kind) return KINDS[kind] ? <span className="badge future">{KINDS[kind]}</span> : null;
+  return when(book, book) === "past" && entry.applies_from ? <span className="badge gone">Until {entry.applies_until}</span> : null;
 }

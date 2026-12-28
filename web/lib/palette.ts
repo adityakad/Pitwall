@@ -3,6 +3,7 @@
 import { type Atlas, chapterName, labelFor } from "./atlas";
 import { entryHref } from "./regulations";
 import { PARTS } from "./scene/parts";
+import { changesTitle } from "./season";
 import { SECTIONS, sectionShort } from "./sections";
 
 export interface Destination {
@@ -10,13 +11,13 @@ export interface Destination {
   label: string;
   id?: string; // article number, matched from its start
   detail: string;
-  year?: string;
+  year?: number; // of a text that is not in force
   href: string;
   siblings?: string; // clauses of one section that all carry its title
 }
 
 const PAGES: Destination[] = [
-  { kind: "page", label: "What changes in 2027 and after", detail: "Every rule that changes, word by word", href: "/regulations/changes" },
+  { kind: "page", label: changesTitle(), detail: "Every rule that changes, word by word", href: "/regulations/changes" },
   { kind: "page", label: "The car in numbers", detail: "Its sizes, and the boxes it has to fit in", href: "/car" },
   { kind: "page", label: "The question of the day", detail: "One a day, and the article that settles it", href: "/daily" },
   { kind: "page", label: "Forty minutes to lights out", detail: "The start of a race, and your reaction time", href: "/start" },
@@ -74,7 +75,7 @@ const words = (text: string) => plain(text).split(/[^a-z0-9.]+/).filter(Boolean)
 export function score(d: Destination, query: string): number {
   const q = plain(query);
   const id = d.id?.toLowerCase();
-  const late = d.year ? 2 : 0; // today's rule before next year's
+  const late = d.year ? 2 : 0; // today's rule before another year's
   if (id === q) return 200 - late;
   // "b5.2", or "5.2" without the letter: first what is inside B5.2, then B5.20 and on. Without the
   // letter, the race and the car come before the money.

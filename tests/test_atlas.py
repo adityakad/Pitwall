@@ -65,6 +65,14 @@ def test_later_versions_are_in_the_chapter_of_the_current_rules():
     ]
 
 
+def test_a_text_that_has_ended_says_when_as_its_id_does_not():
+    now = make_chunk("B1.1.1", "now", chunk_id="sporting:B1.1.1@2027")
+    before = make_chunk("B1.1.1", "then", past=True, applies_from=2026, applies_until=2026)
+    vectors = {c.chunk_id: [1.0, 0.0] for c in (now, before)}
+    atlas = build([now, before], vectors, {}, lambda means: np.zeros((len(means), 3)))
+    assert [e[7:] for e in atlas["entries"]] == [[], [2026]]
+
+
 def test_committed_atlas_matches_the_pinned_documents():
     """The atlas is a build output: `make atlas` again after changing data/sources.json."""
     atlas = json.loads((ROOT / "web/public/atlas.json").read_text())
@@ -72,7 +80,7 @@ def test_committed_atlas_matches_the_pinned_documents():
     ids = [e[0] for e in atlas["entries"]]
     assert len(ids) == len(set(ids)) > 1000
     assert {"sporting:B5.2.2", "sporting:B5.2.2@2027", "technical:C2.3.3"} <= set(ids)
-    assert all(len(e) == 7 and e[2] < len(atlas["chapters"]) for e in atlas["entries"])
+    assert all(e[2] < len(atlas["chapters"]) for e in atlas["entries"])
 
 
 def test_related_rules_come_from_elsewhere_and_are_in_force():

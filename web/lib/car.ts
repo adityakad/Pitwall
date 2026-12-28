@@ -1,6 +1,8 @@
 // The car in numbers: its measurements, and the boxes it has to fit in, with the steps the rules
 // give for making each. public/car.json is built offline by src/pitwall/solids.py from Appendix C2.
 
+import { SEASON } from "./season";
+
 /** Corners (x, y, z in mm, one after the other), the lines to draw between them, and triangles. */
 export interface Picture {
   v: number[];
@@ -103,7 +105,7 @@ export function carHref({ season, box, view }: { season?: number; box?: string; 
   const query = new URLSearchParams();
   if (box) query.set("box", box);
   else if (view === "boxes") query.set("view", view);
-  if (season && season !== 2026) query.set("season", String(season));
+  if (season && season !== SEASON) query.set("season", String(season));
   return `/car${query.size ? `?${query}` : ""}`;
 }
 

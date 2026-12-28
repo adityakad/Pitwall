@@ -1,6 +1,9 @@
 // Regulations browser data: GET /regulations... on the API (see src/pitwall/library.py).
 
 import { API_URL, ApiError } from "./api";
+import { SEASON, when } from "./season";
+
+export { seasonLabel } from "./season";
 
 export interface EntrySummary {
   id: string; // e.g. "sporting:B5.2.2", "sporting:B5.2.2@2027", "technical:Appendix C1:plank"
@@ -24,7 +27,8 @@ export interface Edit {
 export interface Season {
   year: number;
   until: number | null;
-  // restored: an earlier text applies again. moved: the same words under another number.
+  // current: the first text there is. restored: an earlier text applies again. moved: the same
+  // words under another number.
   kind: "current" | "amended" | "new" | "restored" | "moved" | "removed";
   entry_id: string; // of a removed rule: the text that no longer applies
   edits: Edit[];
@@ -78,7 +82,7 @@ export interface Entry extends EntrySummary {
   terms?: Term[];
   references?: Record<string, string>; // article id in the text -> entry id
   same_as?: string | null; // the version this one repeats word for word
-  repeated?: Printed | null; // the later rulebook that has this rule word for word
+  repeated?: Printed | null; // another season's rulebook that has this rule word for word
   previous: EntrySummary | null;
   next: EntrySummary | null;
 }
@@ -103,7 +107,8 @@ export interface Rulebook {
 
 export interface RegulationDocument extends Rulebook {
   key: string;
-  later: Rulebook[]; // for the seasons after this one
+  earlier?: Rulebook[]; // for the seasons before this one
+  later: Rulebook[]; // for the seasons after it
 }
 
 export interface Contents {
@@ -121,8 +126,8 @@ export interface SearchHit {
 // Regulation text only changes when the API is redeployed with a new issue: cache it for an
 // hour, so most page views never wait for the (sleeping) free API host.
 const REVALIDATE_SECONDS = 3600;
-// That cache outlives a deploy. Part of every address, so that a new edition of the rulebooks
-// is asked for at once: change it with data/sources.json. Until the API has that edition too (its
+// That cache outlives a deploy. Part of every address, so that a new edition of the rulebooks, or
+// a new season, is asked for at once: change it with data/sources.json. Until the API has that edition too (its
 // deploy takes minutes longer), it answers 409, and what it has instead is kept for a minute only.
 const EDITION = "2026-08-03-11-07-09-21-2027-01-01-02-01-02-05";
 
@@ -138,7 +143,7 @@ async function get<T>(path: string): Promise<T | null> {
 
 export const getDocuments = async () => (await get<RegulationDocument[]>("/regulations")) ?? [];
 
-/** The contents of the rulebook in force, or of a later season's. */
+/** The contents of the rulebook in force, or of another season's. */
 export const getContents = (document: string, season?: string) =>
   get<Contents>(
     `/regulations/${encodeURIComponent(document)}/contents${season ? `?season=${encodeURIComponent(season)}` : ""}`,
@@ -183,20 +188,14 @@ export function entryIdFrom(document: string, article: string): string {
   return `${document}:${decoded}`;
 }
 
-/** "From 2027", or "2027 only" when a later change ends it. */
-export function seasonLabel(from: number, until?: number | null): string {
-  if (!until) return `From ${from}`;
-  return until === from ? `${from} only` : `${from} to ${until}`;
-}
-
 /** The season to show: the one asked for if this text is in force then, else the text's own. */
-export function shownSeason(entry: Entry, wanted?: string): number {
+export function shownSeason(entry: Entry, wanted?: string, now = SEASON): number {
   const seasons = entry.seasons ?? [];
   const shows = (s: Season) => s.kind !== "removed"; // nothing to read in that season
   const asked = seasons.findIndex((s) => String(s.year) === wanted && s.entry_id === entry.id && shows(s));
   if (asked !== -1) return asked;
-  const year = entry.applies_from;
-  return year ? seasons.findLastIndex((s) => s.year <= year && shows(s)) : 0;
+  const year = entry.applies_from ?? now;
+  return Math.max(0, seasons.findLastIndex((s) => s.year <= year && shows(s)));
 }
 
 /** Where a season of an article opens. A text that comes back later needs the year in the link. */
@@ -206,11 +205,18 @@ export function seasonHref(season: Season, seasons: Season[]): string {
 }
 
 /** What a season does to the text, in a few words. */
-export function seasonNote(season: Season, seasons: Season[]): string {
+export function seasonNote(season: Season, seasons: Season[], now = SEASON): string {
+  const state = when(season.year, season.until, now);
   if (season.kind === "current") {
     const renumbered = seasons.some((s) => s.article_id && s.article_id !== season.article_id);
+    if (state === "past") return renumbered ? `it was ${season.article_id}` : "no longer in force";
     return renumbered ? `in force as ${season.article_id}` : "in force";
   }
+  const words = whatHappens(season, seasons);
+  return state === "now" && season.kind !== "removed" ? `in force, ${words}` : words;
+}
+
+function whatHappens(season: Season, seasons: Season[]): string {
   if (season.kind === "new") return "new article";
   if (season.kind === "removed") return "removed";
   const before = seasons[seasons.indexOf(season) - 1]?.article_id;

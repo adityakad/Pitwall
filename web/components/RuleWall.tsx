@@ -7,6 +7,7 @@ import { air, moving } from "@/lib/flight/flight";
 import { blocksOf, wallPicture } from "@/lib/flight/places";
 import { type RawRule, type RuleNote, type State, loadRulebook, noteFor } from "@/lib/rulebook";
 import { pointsOf } from "@/lib/scene/points";
+import { SEASON } from "@/lib/season";
 
 const LEGEND: { state: Exclude<State, "same">; name: string }[] = [
   { state: "amended", name: "reworded" },
@@ -74,7 +75,7 @@ export function RuleWall({ next, counts, children }: { next: number; counts: Rec
     <>
       <div className="wall-legend">
         <p>
-          <i aria-hidden /> {counts.same.toLocaleString("en")} stay as they are in {next}
+          <i aria-hidden /> {counts.same.toLocaleString("en")} {SEASON < next ? "stay as they are" : "stayed as they were"} in {next}
         </p>
         {LEGEND.map(({ state, name }) => (
           <button key={state} type="button" aria-pressed={only === state} onClick={() => setOnly(only === state ? null : state)}>

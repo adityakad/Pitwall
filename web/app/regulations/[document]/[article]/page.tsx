@@ -8,21 +8,20 @@ import { labelFor } from "@/lib/atlas";
 import {
   type Entry,
   type Printed,
-  type Season,
   entryHref,
   entryIdFrom,
   entryLabel,
   getEntry,
   seasonHref,
-  seasonLabel,
   shownSeason,
 } from "@/lib/regulations";
 import { closestRules, placeOf } from "@/lib/related";
+import { type When, seasonLabel, when, yearLabel } from "@/lib/season";
 import { sectionName } from "@/lib/sections";
 
 export const dynamic = "force-dynamic";
 
-type Query = { quote?: string | string[]; season?: string | string[] };
+type Query = { quote?: string | string[]; season?: string | string[]; compare?: string | string[] };
 type Props = {
   params: Promise<{ document: string; article: string }>;
   searchParams: Promise<Query>;
@@ -35,7 +34,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const entry = await getEntry(entryIdFrom(document, article));
   if (!entry) return { title: "Not found · PitWall" };
   return {
-    title: `${entryLabel(entry)}${entry.applies_from ? ` (from ${entry.applies_from})` : ""} · PitWall`,
+    title: `${entryLabel(entry)}${entry.applies_from ? ` (${yearLabel(entry.applies_from).toLowerCase()})` : ""} · PitWall`,
     description: entry.text.slice(0, 200),
   };
 }
@@ -58,8 +57,11 @@ export default async function EntryPage({ params, searchParams }: Props) {
     ? `${entry.article_id}${entry.title ? `: ${entry.title}` : ""}`
     : `Art. ${entry.article_id}`;
   const pages = entry.page === entry.page_end ? `page ${entry.page}` : `pages ${entry.page}–${entry.page_end}`;
-  const later = season && season.kind !== "current" ? season : undefined;
-  const ask = `Explain ${isAppendix ? entry.title ?? entry.article_id : `Art. ${entry.article_id}`}${later ? ` (from ${later.year})` : ""} of the ${sectionName(entry.document)}.`;
+  const changed = season && season.kind !== "current" ? season : undefined; // from the text before
+  const { year, until } = season ?? { year: entry.applies_from, until: entry.applies_until };
+  const state = when(year, until);
+  const asIt = { past: ` as it was in ${year}`, now: "", later: ` (from ${year})` }[state];
+  const ask = `Explain ${isAppendix ? entry.title ?? entry.article_id : `Art. ${entry.article_id}`}${asIt} of the ${sectionName(entry.document)}.`;
   const place = placeOf(entry.id);
   const closest = closestRules(entry.id);
 
@@ -79,7 +81,7 @@ export default async function EntryPage({ params, searchParams }: Props) {
           {!isAppendix && entry.title && <span> {entry.title}</span>}
         </h1>
         <p className="entry-meta">
-          <Status entry={entry} later={later} />
+          <Status state={state} from={year} until={until} />
           {entry.repeated && <Repeated by={entry.repeated} />}
           <span>
             {entry.document_title}, {entry.issue}, {pages}
@@ -93,23 +95,23 @@ export default async function EntryPage({ params, searchParams }: Props) {
       </header>
 
       <div className="entry-body">
-        <div className={seasons.length > 1 || later ? "rule with-seasons" : "rule"}>
-          {(seasons.length > 1 || later) && (
+        <div className={seasons.length > 1 || changed ? "rule with-seasons" : "rule"}>
+          {(seasons.length > 1 || changed) && (
             <Seasons seasons={seasons} shown={shown} />
           )}
-          {later && later.edits.length > 0 && (
+          {changed && changed.edits.length > 0 && (
             <label className="compare">
-              {/* a quote is read as it stands, so the marks wait until asked for */}
-              <input type="checkbox" defaultChecked={!quote} key={`${later.year}`} />
+              {/* a quote, and the rule in force, are read as they stand: the marks wait until asked for */}
+              <input type="checkbox" defaultChecked={!quote && (state === "later" || !!query.compare)} key={`${changed.year}`} />
               <span>
-                Compared with {later.year - 1}: <ins>new words</ins> and <del>words that go</del>
+                Compared with {changed.year - 1}: <ins>new words</ins> and <del>words that {state === "later" ? "go" : "went"}</del>
               </span>
             </label>
           )}
           <EntryText
             text={entry.text}
             quote={quote}
-            edits={later?.edits}
+            edits={changed?.edits}
             terms={entry.terms}
             references={entry.references}
           />
@@ -163,7 +165,7 @@ export default async function EntryPage({ params, searchParams }: Props) {
   );
 }
 
-/** The later rulebook has the same words: where to see them. */
+/** Another season's rulebook has the same words: where to see them. */
 function Repeated({ by: { season, page, issue, pdf_url } }: { by: Printed }) {
   const place = `the same in ${season} (${issue}, page ${page})`;
   return pdf_url ? (
@@ -178,19 +180,10 @@ function Repeated({ by: { season, page, issue, pdf_url } }: { by: Printed }) {
   );
 }
 
-/** Is this the rule today, or one approved for later? */
-function Status({ entry, later }: { entry: Entry; later?: Season }) {
-  const from = later?.year ?? entry.applies_from;
-  if (from) {
-    return (
-      <span className="badge future">
-        Approved change: {seasonLabel(from, later ? later.until : entry.applies_until).toLowerCase()}
-      </span>
-    );
-  }
-  return (
-    <span className="badge current">
-      Current rule{entry.applies_until ? `, until the end of ${entry.applies_until}` : ""}
-    </span>
-  );
+/** Is this the rule today, one approved for later, or one that has ended? */
+function Status({ state, from, until }: { state: When; from: number | null; until?: number | null }) {
+  if (state === "now") return <span className="badge current">Current rule{until ? `, until the end of ${until}` : ""}</span>;
+  const label = seasonLabel(from!, until).toLowerCase();
+  if (state === "later") return <span className="badge future">Approved change: {label}</span>;
+  return <span className="badge gone">No longer in force: {label}</span>;
 }

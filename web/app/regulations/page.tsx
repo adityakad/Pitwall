@@ -4,6 +4,7 @@ import { RuleWall } from "@/components/RuleWall";
 import { SearchForm } from "@/components/SearchForm";
 import { chapterName } from "@/lib/atlas";
 import { type RawChapter, type RawRulebook, chapterHref, countStates, stateOf } from "@/lib/rulebook";
+import { SEASON } from "@/lib/season";
 import { sectionOf, sectionShort } from "@/lib/sections";
 import data from "@/public/rulebook.json";
 
@@ -11,11 +12,13 @@ const { sections } = data as unknown as RawRulebook;
 const chapters = sections.flatMap((s) => s.chapters);
 const counts = countStates(chapters);
 const total = Object.values(counts).reduce((a, b) => a + b);
-const [now, next] = sections[0].books.map((b) => b.season);
+const seasons = sections[0].books.map((b) => b.season);
+const [, next] = seasons;
+const begun = SEASON >= next; // then it isn't what changes, but what has
 
 export const metadata: Metadata = {
   title: "Regulations · PitWall",
-  description: `All six sections of the FIA Formula 1 Regulations at a glance: ${total.toLocaleString("en")} rules, and what ${next} changes.`,
+  description: `All six sections of the FIA Formula 1 Regulations at a glance: ${total.toLocaleString("en")} rules, and what ${begun ? "changed in " : ""}${next}${begun ? "" : " changes"}.`,
 };
 
 export default function RegulationsHome() {
@@ -35,7 +38,7 @@ export default function RegulationsHome() {
             <a key={key} href={`#section-${letter}`}>
               <strong>{letter}</strong> <span>{sectionShort(key)}</span>
               <small>
-                {(same + changed).toLocaleString("en")} rules, {changed || "none"} {changed === 1 ? "changes" : "change"}
+                {(same + changed).toLocaleString("en")} rules, {changed || "none"} {begun ? "changed" : changed === 1 ? "changes" : "change"}
               </small>
             </a>
           );
@@ -47,7 +50,7 @@ export default function RegulationsHome() {
         ))}
       </RuleWall>
       <Link href="/regulations/changes" className="changes-link">
-        <strong>See what changes in {next}</strong>
+        <strong>See what {begun ? "changed" : "changes"} in {next}</strong>
         <span>Every rule compared with the season before, word by word</span>
       </Link>
     </>
@@ -73,7 +76,7 @@ function Section({ section: { key, letter, books, chapters: own } }: { section: 
           <ul className="wall-books">
             {books.map(({ season, issue, pdf }) => (
               <li key={season}>
-                <Link href={`/regulations/${key}${season === now ? "" : `?season=${season}`}`}>
+                <Link href={`/regulations/${key}${season === SEASON ? "" : `?season=${season}`}`}>
                   <strong>{season}</strong> {issue}
                 </Link>
                 {pdf && (
@@ -107,7 +110,7 @@ function Chapter({ document, chapter }: { document: string; chapter: RawChapter 
   const at = chapters.indexOf(chapter);
   return (
     <li style={{ "--columns": columns(rules.length), "--at": at } as React.CSSProperties}>
-      <Link href={chapterHref(document, chapter, [now, next])} data-chapter={`${document}:${id}`} prefetch={false}>
+      <Link href={chapterHref(document, chapter, seasons)} data-chapter={`${document}:${id}`} prefetch={false}>
         <span className="cells" aria-hidden dangerouslySetInnerHTML={{ __html: blocks }} />
         <span className="wall-label">
           <span className="article-id">{id}</span> {chapterName(heading)}

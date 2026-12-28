@@ -14,12 +14,13 @@ import {
   getDocuments,
 } from "@/lib/regulations";
 import { PARTS } from "@/lib/scene/parts";
+import { NEWEST, SEASON, changesTitle } from "@/lib/season";
 import { SECTIONS, sectionShort } from "@/lib/sections";
 import car from "@/public/car.json";
 
 export const metadata: Metadata = {
-  title: "What changes in 2027 and after · PitWall",
-  description: "Every rule that changes in the 2027 F1 regulations, compared with 2026 word by word.",
+  title: `${changesTitle()} · PitWall`,
+  description: `Every rule that ${SEASON < NEWEST ? "changes" : "changed"} in the ${NEWEST} F1 regulations, compared with ${NEWEST - 1} word by word.`,
 };
 export const dynamic = "force-dynamic";
 
@@ -40,7 +41,8 @@ export default async function ChangesPage({ searchParams }: Props) {
   const chapters = byChapter(shown, !!filter.part);
   const perPart = countByPart(changes, season);
   const most = Math.max(...perPart.values());
-  const published = documents.some((d) => d.later?.some((r) => r.season === season));
+  const published = documents.some((d) => [...(d.earlier ?? []), d, ...(d.later ?? [])].some((r) => r.season === season));
+  const begun = season <= SEASON;
   const sections = SECTIONS.filter(({ key }) => all.some((c) => c.entry.document === key));
   const boxes = (car as unknown as CarFile).seasons[season]?.boxes.some((b) => b.moved.length);
   const href = (next: Partial<typeof filter>) => changesHref({ season, ...next }, seasons);
@@ -50,7 +52,7 @@ export default async function ChangesPage({ searchParams }: Props) {
       <nav className="breadcrumbs" aria-label="Breadcrumb">
         <Link href="/regulations">Regulations</Link>
       </nav>
-      <h1>What changes next</h1>
+      <h1>{begun ? `What changed in ${season}` : "What changes next"}</h1>
       <p className="lede">
         {published
           ? `The FIA has published the rulebook for ${season}. PitWall compared every article in all six sections with the one before, word by word.`
@@ -63,7 +65,9 @@ export default async function ChangesPage({ searchParams }: Props) {
           return (
             <Link key={year} href={changesHref({ season: year }, seasons)} aria-current={year === season ? "page" : undefined} scroll={false}>
               <strong>{year}</strong>
-              <span>{length === 1 ? "1 rule changes" : `${length} rules change`}</span>
+              <span>
+                {length === 1 ? "1 rule" : `${length} rules`} {year <= SEASON ? "changed" : length === 1 ? "changes" : "change"}
+              </span>
             </Link>
           );
         })}
@@ -94,7 +98,7 @@ export default async function ChangesPage({ searchParams }: Props) {
       <section aria-labelledby="list-heading" className="change-list">
         <header>
           <h2 id="list-heading">
-            {scopeOf(filter) ?? "Every rule that changes"} in {season}
+            {scopeOf(filter) ?? `Every rule that ${begun ? "changed" : "changes"}`} in {season}
           </h2>
           <p>
             {shown.length} {shown.length === 1 ? "rule" : "rules"}: {tally(shown)}.
@@ -155,8 +159,10 @@ function Chapter({ chapter: { heading, open, count, changes, moved } }: { chapte
 }
 
 function Change({ change: { entry, before, season, excerpts, more } }: { change: ChangedEntry }) {
-  // A text that comes back is the current article's page, opened on the later season.
-  const href = entryHref(entry.id) + (season.kind === "restored" ? `?season=${season.year}` : "");
+  // A text that comes back is an article's page, opened on the later season. One that is the rule
+  // by now opens as it stands, unless what changed is what was asked for.
+  const query = season.kind === "restored" ? `?season=${season.year}` : season.year <= SEASON && season.kind === "amended" ? "?compare=yes" : "";
+  const href = entryHref(entry.id) + query;
   const merged = season.merged_into;
   return (
     <article className="change">

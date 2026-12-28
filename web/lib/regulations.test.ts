@@ -65,12 +65,12 @@ describe("seasons", () => {
   const entry = (id: string, applies_from: number | null = null) => ({ id, applies_from, seasons }) as Entry;
 
   it("open on the text's own season, or the one asked for", () => {
-    expect(shownSeason(entry("sporting:B2.5.2"))).toBe(0);
-    expect(shownSeason(entry("sporting:B2.5.2"), "2028")).toBe(2);
-    expect(shownSeason(entry("sporting:B2.5.2"), "2027")).toBe(0); // another text is in force then
-    expect(shownSeason(entry("sporting:B2.5.2@2027", 2027))).toBe(1);
-    expect(shownSeason(entry("sporting:B2.5.2@2028", 2028))).toBe(2); // a copy of the current text
-    expect(shownSeason({ ...entry("sporting:B2.5.2"), seasons: undefined })).toBe(0);
+    expect(shownSeason(entry("sporting:B2.5.2"), undefined, 2026)).toBe(0);
+    expect(shownSeason(entry("sporting:B2.5.2"), "2028", 2026)).toBe(2);
+    expect(shownSeason(entry("sporting:B2.5.2"), "2027", 2026)).toBe(0); // another text is in force then
+    expect(shownSeason(entry("sporting:B2.5.2@2027", 2027), undefined, 2026)).toBe(1);
+    expect(shownSeason(entry("sporting:B2.5.2@2028", 2028), undefined, 2026)).toBe(2); // a copy of the current text
+    expect(shownSeason({ ...entry("sporting:B2.5.2"), seasons: undefined }, undefined, 2026)).toBe(0);
   });
 
   it("link to each text once by its own address", () => {
@@ -82,30 +82,43 @@ describe("seasons", () => {
   });
 
   it("say what happens to the text", () => {
-    expect(seasons.map((s) => seasonNote(s, seasons))).toEqual(["in force", "1 edit", "2026 text returns"]);
-    expect(seasonNote({ ...seasons[1], edits: [edit, edit] }, seasons)).toBe("2 edits");
-    expect(seasonNote({ ...seasons[2], entry_id: "sporting:B2.5.2@2027" }, seasons)).toBe("2027 text returns");
-    expect(seasonNote({ ...seasons[1], kind: "new" }, seasons)).toBe("new article");
+    expect(seasons.map((s) => seasonNote(s, seasons, 2026))).toEqual(["in force", "1 edit", "2026 text returns"]);
+    expect(seasonNote({ ...seasons[1], edits: [edit, edit] }, seasons, 2026)).toBe("2 edits");
+    expect(seasonNote({ ...seasons[2], entry_id: "sporting:B2.5.2@2027" }, seasons, 2026)).toBe("2027 text returns");
+    expect(seasonNote({ ...seasons[1], kind: "new" }, seasons, 2026)).toBe("new article");
   });
 
   it("say when the number changes, or the rule goes", () => {
     const now: Season = { year: 2026, until: 2026, kind: "current", entry_id: "sporting:B8.2.9", article_id: "B8.2.9", edits: [] };
     const next = (kind: Season["kind"], article_id: string, edits = [edit]) => {
       const season: Season = { ...now, year: 2027, until: null, kind, article_id, edits };
-      return seasonNote(season, [now, season]);
+      return seasonNote(season, [now, season], 2026);
     };
-    expect(seasonNote(now, [now])).toBe("in force");
-    expect(seasonNote(now, [now, { ...now, year: 2027, kind: "moved", article_id: "B8.2.7" }])).toBe("in force as B8.2.9");
+    expect(seasonNote(now, [now], 2026)).toBe("in force");
+    expect(seasonNote(now, [now, { ...now, year: 2027, kind: "moved", article_id: "B8.2.7" }], 2026)).toBe("in force as B8.2.9");
     expect(next("moved", "B8.2.7", [])).toBe("now B8.2.7");
     expect(next("amended", "B8.2.7")).toBe("now B8.2.7, 1 edit");
     expect(next("amended", "B8.2.9")).toBe("1 edit");
     expect(next("removed", "B8.2.9", [])).toBe("removed");
   });
 
+  it("move on when the next one begins", () => {
+    // the texts keep their addresses, and the one of 2027 is the rule without a year of its own
+    expect(shownSeason(entry("sporting:B2.5.2@2027"), undefined, 2027)).toBe(1);
+    expect(shownSeason(entry("sporting:B2.5.2", 2026), undefined, 2027)).toBe(0);
+    expect(shownSeason(entry("sporting:B2.5.2", 2026), "2028", 2027)).toBe(2);
+    expect(seasons.map((s) => seasonNote(s, seasons, 2027))).toEqual(["no longer in force", "in force, 1 edit", "2026 text returns"]);
+    const was: Season = { ...seasons[0], article_id: "B8.2.9" };
+    const is: Season = { ...seasons[1], until: null, kind: "moved", article_id: "B8.2.7" };
+    expect([was, is].map((s) => seasonNote(s, [was, is], 2027))).toEqual(["it was B8.2.9", "in force, now B8.2.7"]);
+    const removed: Season = { ...is, kind: "removed" };
+    expect(seasonNote(removed, [was, removed], 2027)).toBe("removed");
+  });
+
   it("never open on the season a rule is gone", () => {
     const gone: Season = { year: 2027, until: null, kind: "removed", entry_id: "sporting:B8.2.4", edits: [] };
     const only = { id: "sporting:B8.2.4", applies_from: null, seasons: [{ ...seasons[0], entry_id: "sporting:B8.2.4" }, gone] };
-    expect(shownSeason(only as unknown as Entry, "2027")).toBe(0);
+    expect(shownSeason(only as unknown as Entry, "2027", 2026)).toBe(0);
   });
 });
 

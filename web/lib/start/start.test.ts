@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BLUE, type Sequence, WING_MS, judge, litAt, remark, seconds, sequence } from "./lights";
+import { BLUE, type Sequence, judge, litAt, remark, seconds, sequence } from "./lights";
 import { carGeometry, crowd, lampPoints, worldPoints } from "./renderer";
 import { FORMATION, LIGHTS, STEPS, clock, clockAt, placeFrom } from "./steps";
 import { CARS, GANTRY, LEAVE, YOU, carAt, lampsAt, launch, poseAt, reaction, slotX, slotZ, startAt } from "./story";
@@ -64,9 +64,13 @@ describe("the lights", () => {
   it("time you to the millisecond, with a word from the rules", () => {
     expect(seconds(214)).toBe("0.214");
     expect(remark(40)).toContain("a guess");
-    expect(remark(214)).toContain(`${WING_MS} ms`);
-    expect(remark(350)).toContain("this year's");
-    expect(remark(500)).toContain("The front wing was quicker");
+    // 400 ms for the front wing in 2026, 300 ms in 2027
+    expect(remark(214, 2026)).toContain("400 ms to change position, and 300 ms from 2027.");
+    expect(remark(350, 2026)).toContain("this year's front wing, which may take 400 ms");
+    expect(remark(500, 2026)).toContain("The front wing was quicker: it may take 400 ms");
+    expect(remark(214, 2027)).toBe("Quicker than the front wing: it may take 300 ms to change position.");
+    expect(remark(350, 2027)).toContain("last year's front wing, which had 400 ms");
+    expect(remark(500, 2027)).toContain("The front wing was quicker: it may take 300 ms");
   });
 });
 

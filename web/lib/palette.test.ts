@@ -22,7 +22,7 @@ describe("the palette", () => {
 
   it("puts today's rule before next year's", () => {
     const [now, later] = find(all, "B5.2.2");
-    expect([now.year, later.year]).toEqual([undefined, "2027"]);
+    expect([now.year, later.year]).toEqual([undefined, 2027]);
   });
 
   it("finds parts of the car, chapters and definitions by name", () => {

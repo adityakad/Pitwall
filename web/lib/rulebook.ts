@@ -1,13 +1,15 @@
-// The whole rulebook at a glance: every rule by section and chapter, and what becomes of it next
-// season. public/rulebook.json is built offline by src/pitwall/wall.py, so the page that shows it
+// The whole rulebook at a glance: every rule by section and chapter, in two seasons, and what
+// becomes of it from the first to the second. public/rulebook.json is built offline by src/pitwall/wall.py, so the page that shows it
 // opens while the API sleeps.
 
 import { chapterName } from "./atlas";
 import { entryHref } from "./regulations";
+import { SEASON } from "./season";
 
 export type Fate = "amended" | "new" | "moved" | "removed";
 
-/** Id now, name, fate next season, id then: the last two are there if something happens to it. */
+/** Id in the first season, name, fate in the second, id then: the last two are there if something
+ * happens to it. */
 export type RawRule = [string, string, Fate?, string?];
 
 export interface RawRulebook {
@@ -35,12 +37,26 @@ export function countStates(chapters: RawChapter[]): Record<State, number> {
 export const chapterSlug = (id: string) => id.toLowerCase().replace(/\s+/g, "-");
 
 /** The chapter's place on the contents page, open; an appendix in one piece opens itself. */
-export function chapterHref(document: string, { id, rules }: RawChapter, seasons: number[]): string {
-  const [now, , , then] = rules[0];
-  if (rules.length === 1) return entryHref(now || then!);
+export function chapterHref(document: string, { id, rules }: RawChapter, seasons: number[], now = SEASON): string {
+  if (rules.length === 1) return entryHref(idsOf(rules[0], now >= seasons[1]).shown);
   const slug = chapterSlug(id);
-  const onlyThen = rules.every(([current]) => !current); // e.g. an article that is void today
-  return `/regulations/${document}?${onlyThen ? `season=${seasons[1]}&` : ""}chapter=${slug}#${slug}`;
+  // an article can be void in one of the seasons: then the other one's contents have it
+  const at = now >= seasons[1] ? 1 : 0;
+  const elsewhere = rules.every((rule) => !inBoth(rule)[at]);
+  return `/regulations/${document}?${elsewhere ? `season=${seasons[1 - at]}&` : ""}chapter=${slug}#${slug}`;
+}
+
+/** The rule's id in the first season and in the second; none where it isn't a rule. */
+const inBoth = ([first, , fate, then]: RawRule): [string | undefined, string | undefined] => [
+  first || undefined,
+  then ?? (fate === "removed" ? undefined : first),
+];
+
+/** The id to open, which is the rule in force if there is one, and the one it has in the other season. */
+function idsOf(rule: RawRule, begun: boolean): { shown: string; other?: string } {
+  const [first, second] = inBoth(rule);
+  const [shown, other] = begun ? [second, first] : [first, second];
+  return shown ? { shown, other } : { shown: other! };
 }
 
 export interface RuleNote {
@@ -52,15 +68,17 @@ export interface RuleNote {
 
 const numberOf = (id: string) => id.split(":")[1].split("@")[0];
 
-/** What the wall says about one rule. */
-export function noteFor([now, name, fate, then]: RawRule, next: number): RuleNote {
-  const id = now || then!;
-  const [number, later] = [numberOf(id), then ? numberOf(then) : null];
-  const renumbered = later && later !== number ? later : null;
+/** What the wall says about one rule. `next`: the second of its seasons. */
+export function noteFor(rule: RawRule, next: number, now = SEASON): RuleNote {
+  const [, name, fate] = rule;
+  const begun = now >= next;
+  const { shown: id, other } = idsOf(rule, begun);
+  const number = numberOf(id);
+  const renumbered = other && numberOf(other) !== number ? `, ${begun ? "was" : "as"} ${numberOf(other)}` : "";
   const note = {
-    amended: `Reworded in ${next}${renumbered ? `, as ${renumbered}` : ""}`,
+    amended: `Reworded in ${next}${renumbered}`,
     new: `New in ${next}`,
-    moved: `Same words in ${next}${renumbered ? `, as ${renumbered}` : ""}`,
+    moved: `Same words in ${next}${renumbered}`,
     removed: `Gone in ${next}`,
   };
   return {

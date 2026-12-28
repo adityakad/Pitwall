@@ -13,6 +13,7 @@ import { questionAbout } from "@/lib/prepared";
 import { PARTS, type PartKey } from "@/lib/scene/parts";
 import { pointsOf } from "@/lib/scene/points";
 import { Renderer } from "@/lib/scene/renderer";
+import { yearLabel } from "@/lib/season";
 
 export interface SceneProps {
   mode: "car" | "map";
@@ -354,7 +355,7 @@ export default function Scene(props: SceneProps) {
             >
               <Link href={entryHref(id)}>
                 <span className="article-id">{name}</span>
-                {year && <span className="star-year">from {year}</span>}
+                {year && <span className="star-year">{yearLabel(year).toLowerCase()}</span>}
                 {title && <span className="star-title">{title}</span>}
               </Link>
             </li>

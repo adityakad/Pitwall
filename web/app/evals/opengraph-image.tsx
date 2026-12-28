@@ -29,7 +29,7 @@ export default async function Image() {
         ))}
       </div>
       <div style={{ display: "flex", marginTop: 26, fontSize: 29, color: INK.muted }}>
-        Every test question on the 2026 F1 regulations, and what went wrong.
+        Every test question on the F1 regulations, and what went wrong.
       </div>
     </div>,
   );

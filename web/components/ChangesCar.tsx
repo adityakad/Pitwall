@@ -7,6 +7,7 @@ import { changesHref } from "@/lib/changes";
 import type { Engine } from "@/lib/scene/engine";
 import type { PartKey } from "@/lib/scene/parts";
 import { type Press, dragAndPick, startSmallScene } from "@/lib/scene/small";
+import { SEASON } from "@/lib/season";
 
 interface Props {
   ids: string[];
@@ -62,11 +63,11 @@ export function ChangesCar({ ids, season, seasons, part, boxes }: Props) {
         })}
       />
       <figcaption>
-        Every point is a line of the rules. <span className="lit">Amber</span> is a rule that changes in {season}.
+        Every point is a line of the rules. <span className="lit">Amber</span> is a rule that {season > SEASON ? "changes" : "changed"} in {season}.
         {boxes && (
           <>
             {" "}
-            <Link href={boxes}>See which of its sizes change</Link>
+            <Link href={boxes}>See which of its sizes {season > SEASON ? "change" : "changed"}</Link>
           </>
         )}
       </figcaption>

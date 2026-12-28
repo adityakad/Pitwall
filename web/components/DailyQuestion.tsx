@@ -7,6 +7,7 @@ import { type Results, addDays, lastWeek, loadResults, longDay, readable, saveRe
 import type { Article, Question } from "@/lib/daily/questions";
 import { type Swarm, startSwarm } from "@/lib/daily/swarm";
 import { entryHref } from "@/lib/regulations";
+import { SEASON } from "@/lib/season";
 import { ShareButton } from "./ShareButton";
 
 interface Props {
@@ -114,7 +115,7 @@ export function DailyQuestion({ day, today, first, question, article }: Props) {
               <p>
                 {article.lines === 1 ? "One line" : `${article.lines} lines`} of {RULE_LINES.toLocaleString("en")} settle{article.lines === 1 && "s"} it:{" "}
                 <Link href={entryHref(article.id, question.quote)}>{article.name}</Link>, {article.title}
-                {article.year && `, from ${article.year} on`}.
+                {article.year && (article.year > SEASON ? `, from ${article.year} on` : `, as it was in ${article.year}`)}.
               </p>
               <blockquote className="quote">
                 <span>{readable(question.quote)}</span>
