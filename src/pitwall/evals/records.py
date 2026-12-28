@@ -14,6 +14,7 @@ class JudgeVerdict(BaseModel):
 class RetrievedRef(BaseModel):
     chunk_id: str
     article_id: str
+    applies_from: int | None = None  # as in Chunk
     score: float
 
 

@@ -25,9 +25,12 @@ def article_matches(article_id: str, expected: list[str]) -> bool:
 
 
 def rule_of(ref: RetrievedRef | Citation) -> str:
-    """The article a result or a citation stands for, with its season if it isn't today's rule."""
+    """The article a result or a citation stands for, with the season its text came in if that isn't
+    the first there is. A text that has ended is given its season too: 'B2.5.2@2026'."""
     season = re.search(r"@\d{4}", ref.chunk_id)
-    return ref.article_id + (season[0] if season else "")
+    if season:
+        return ref.article_id + season[0]
+    return f"{ref.article_id}@{ref.applies_from}" if ref.applies_from else ref.article_id
 
 
 def first_hit_rank(retrieved: list[str], expected: list[str], k: int = 5) -> int | None:

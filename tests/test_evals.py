@@ -10,7 +10,7 @@ from pitwall.answer.models import Usage
 from pitwall.evals.dataset import EvalQuestion, load_questions
 from pitwall.evals.judge import build_judge_prompt
 from pitwall.evals.metrics import article_matches, compute_metrics, first_hit_rank, rule_of
-from pitwall.evals.records import EvalRecord, JudgeVerdict
+from pitwall.evals.records import EvalRecord, JudgeVerdict, RetrievedRef
 from pitwall.evals.report import render
 from pitwall.evals.runner import Throttle, load_cached, run_setup
 from pitwall.ingest.models import Chunk
@@ -84,11 +84,26 @@ def test_duplicate_ids_rejected(tmp_path):
         ("B8.2.7@2027", ["B8.2.7@2027"], True),
         ("B8.2.7", ["B8.2.7@2027"], False),  # another rule had that number in 2026
         ("B8.2.7@2028", ["B8.2.7@2027"], False),
+        ("B8.2.7@2026", ["B8.2.7@2026"], True),  # the text of a season that is over
+        ("B8.2.7@2027", ["B8.2.7@2026"], False),
         ("C3.10.10@2027", ["C3.10@2027"], True),
     ],
 )
 def test_article_matches(article_id, expected, match):
     assert article_matches(article_id, expected) is match
+
+
+def test_a_rule_is_named_with_the_season_of_its_text():
+    def ref(chunk_id, applies_from=None):
+        return RetrievedRef(
+            chunk_id=chunk_id, article_id="B2.5.2", applies_from=applies_from, score=1
+        )
+
+    assert rule_of(ref("sporting:B2.5.2")) == "B2.5.2"
+    assert rule_of(ref("sporting:B2.5.2@2027#1", 2027)) == "B2.5.2@2027"
+    # in 2027: this season's text, and last season's
+    assert rule_of(ref("sporting:B2.5.2@2027")) == "B2.5.2@2027"
+    assert rule_of(ref("sporting:B2.5.2", 2026)) == "B2.5.2@2026"
 
 
 def test_first_hit_rank_only_looks_at_top_k():

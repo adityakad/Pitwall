@@ -165,7 +165,10 @@ def run_setup(
             retrieval_ms = (time.perf_counter() - start) * 1000
             retrieved = [
                 RetrievedRef(
-                    chunk_id=h.chunk.chunk_id, article_id=h.chunk.article_id, score=h.score
+                    chunk_id=h.chunk.chunk_id,
+                    article_id=h.chunk.article_id,
+                    applies_from=h.chunk.applies_from,
+                    score=h.score,
                 )
                 for h in hits[: max(k, 5)]
             ]
