@@ -3,11 +3,15 @@
 import logging
 import time
 from collections.abc import Callable
-from typing import Protocol
+from threading import Lock
+from typing import TYPE_CHECKING, Protocol
 
 from pydantic import BaseModel
 
 from pitwall.answer.models import LLMAnswer, Usage
+
+if TYPE_CHECKING:
+    from google import genai
 
 logger = logging.getLogger("pitwall")
 
@@ -56,21 +60,35 @@ class GeminiJSON:
         max_output_tokens: int = 4096,
         attempts: int = 4,
     ) -> None:
+        self.model = model
+        self._api_key, self._attempts = api_key, attempts
+        self._thinking = thinking
+        self._max_output_tokens = max_output_tokens
+        self._client: genai.Client | None = None
+        self._one_at_a_time = Lock()
+
+    def _connect(self) -> "genai.Client":
+        """Made for the first call: importing it takes time that a visitor would wait for when a
+        sleeping host starts the app. One for all: a second one would close its connections as
+        soon as Python drops it, also in the middle of a call."""
+        with self._one_at_a_time:
+            if self._client is None:
+                self._client = self._make_client()
+        return self._client
+
+    def _make_client(self) -> "genai.Client":
         from google import genai
         from google.genai import types
 
-        self.model = model
         # Retry rate limits and "high demand" overloads, which free-tier models hit often.
         retry = types.HttpRetryOptions(
-            attempts=attempts,
+            attempts=self._attempts,
             initial_delay=1.0,
             max_delay=8.0,
             http_status_codes=[429, 500, 503, 504],
         )
         options = types.HttpOptions(retry_options=retry, timeout=TIMEOUT_MS)
-        self._client = genai.Client(api_key=api_key, http_options=options)
-        self._thinking = thinking
-        self._max_output_tokens = max_output_tokens
+        return genai.Client(api_key=self._api_key, http_options=options)
 
     def __call__[M: BaseModel](self, system: str, prompt: str, schema: type[M]) -> tuple[M, Usage]:
         from google.genai import types
@@ -86,7 +104,7 @@ class GeminiJSON:
         if self._thinking:
             level = types.ThinkingLevel(self._thinking.upper())
             config.thinking_config = types.ThinkingConfig(thinking_level=level)
-        response = self._client.models.generate_content(
+        response = self._connect().models.generate_content(
             model=self.model, contents=prompt, config=config
         )
         parsed = response.parsed

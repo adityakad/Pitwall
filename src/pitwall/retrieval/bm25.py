@@ -1,8 +1,8 @@
 """Lexical retrieval: BM25 over stemmed tokens, with article ids kept as single tokens."""
 
 import re
-import sys
 from collections import Counter
+from functools import lru_cache
 
 from py_rust_stemmers import SnowballStemmer
 from rank_bm25 import BM25Okapi
@@ -26,14 +26,18 @@ def stem(word: str) -> str:
     return _stemmer.stem_word(word)
 
 
+@lru_cache(maxsize=20_000)
+def _term(word: str) -> str:
+    """What a word is searched by; "" if it isn't. Kept, as the same few thousand words come back
+    in every article: the index is built three times as fast, and holds one copy of each."""
+    if word in _STOPWORDS:
+        return ""
+    return word if any(c.isdigit() for c in word) else stem(word)
+
+
 def tokenize(text: str) -> list[str]:
     """'Tyres used in B6.3.2?' -> ['tyre', 'use', 'b6.3.2']."""
-    tokens = []
-    for token in _TOKEN.findall(text.lower()):
-        if token in _STOPWORDS:
-            continue
-        tokens.append(token if any(c.isdigit() for c in token) else stem(token))
-    return tokens
+    return [term for word in _TOKEN.findall(text.lower()) if (term := _term(word))]
 
 
 class _Index(BM25Okapi):
@@ -53,8 +57,7 @@ class BM25Retriever:
 
     def __init__(self, chunks: list[Chunk]) -> None:
         self.chunks = chunks
-        # one copy of each word: the same few thousand come back in every article
-        self._words = [Counter(map(sys.intern, tokenize(index_text(c)))) for c in chunks]
+        self._words = [Counter(tokenize(index_text(c))) for c in chunks]
         self._seasons = Seasons(chunks)
         self._abbreviations = Abbreviations(chunks)
         self._indexes: dict[int, tuple[list[Chunk], _Index]] = {}

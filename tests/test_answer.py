@@ -160,7 +160,7 @@ def test_fabricated_and_out_of_range_citations_are_dropped():
 def test_gemini_requests_give_up_instead_of_hanging():
     from pitwall.answer.generator import TIMEOUT_MS, GeminiJSON
 
-    options = GeminiJSON("no-key", "some-model")._client._api_client._http_options
+    options = GeminiJSON("no-key", "some-model")._connect()._api_client._http_options
     assert options.timeout == TIMEOUT_MS <= 60_000
     assert options.retry_options.attempts > 1
 

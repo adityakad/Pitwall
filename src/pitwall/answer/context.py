@@ -23,7 +23,8 @@ _NAMED = re.compile(r"\b([A-F]\d+(?:\.\d+)?)(?!\.?\d)")  # "B8" and "B8.2", whic
 
 
 def mentions(text: str, article_id: str) -> bool:
-    return bool(re.search(rf"\b{re.escape(article_id)}(?!\.?\d)", text))
+    # most texts don't have it at all, and looking for that is far quicker
+    return article_id in text and bool(re.search(rf"\b{re.escape(article_id)}(?!\.?\d)", text))
 
 
 class Context:

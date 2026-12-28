@@ -1,6 +1,7 @@
 """The rules for other AI assistants: what the tools say, and that real clients can call them."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import anyio
@@ -9,15 +10,17 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from mcp import Client
 from mcp.server.mcpserver.exceptions import ToolError
+from starlette.routing import Route
 
 from fakes import make_chunk
 from pitwall import api
 from pitwall.answer import Answerer
+from pitwall.assistants import Assistants
 from pitwall.atlas import source_hashes
 from pitwall.config import Settings
 from pitwall.ingest.editions import combine
 from pitwall.library import Library
-from pitwall.mcp_server import EXAMPLES, MAX_CHARS, Rulebook, make_server, route
+from pitwall.mcp_server import EXAMPLES, MAX_CHARS, Rulebook, make_server
 from pitwall.retrieval.base import RetrievedChunk
 from test_answer import ScriptedGenerator, StubRetriever, llm
 
@@ -205,10 +208,17 @@ def served(rules):
         cors_origin_regex=r"https://pitwall-[a-z]+\.example",
         web_app_url=SITE,
     )
-    server = make_server(lambda: rules)
-    app = FastAPI(lifespan=lambda _: server.session_manager.run())
-    app.router.routes.append(route(server, settings.trusts_origin, settings.connect_page))
+    started = []
+
+    def load():
+        started.append(1)
+        return make_server(lambda: rules)
+
+    assistants = Assistants(load, settings.trusts_origin, settings.connect_page)
+    app = FastAPI(lifespan=lambda _: assistants.run())
+    app.router.routes.append(Route("/mcp", endpoint=assistants))
     with TestClient(app) as client:
+        client.started = started
         yield client
 
 
@@ -218,6 +228,34 @@ def test_a_single_request_is_enough(served):
     assert answer.status_code == 200
     assert "three engines" in answer.json()["result"]["content"][0]["text"]
     assert "mcp-session-id" not in answer.headers
+
+
+def test_the_server_starts_at_the_first_call_and_once(served):
+    """Its library takes long to load, and most visitors never need it."""
+    served.get("/mcp", headers={"accept": "text/html"}, follow_redirects=False)
+    served.post("/mcp", json=CALL, headers={**HEADERS, "origin": "https://evil.com"})
+    assert served.started == []
+    with ThreadPoolExecutor(4) as pool:
+        answers = pool.map(lambda _: served.post("/mcp", json=CALL, headers=HEADERS), range(4))
+    assert [a.status_code for a in answers] == [200] * 4
+    assert served.started == [1]
+
+
+def test_a_failed_start_is_tried_again(rules):
+    tries = []
+
+    def load():
+        tries.append(1)
+        if len(tries) == 1:
+            raise RuntimeError("no memory")
+        return make_server(lambda: rules)
+
+    assistants = Assistants(load, lambda _: True, None)
+    app = FastAPI(lifespan=lambda _: assistants.run())
+    app.router.routes.append(Route("/mcp", endpoint=assistants))
+    with TestClient(app, raise_server_exceptions=False) as client:
+        assert client.post("/mcp", json=CALL, headers=HEADERS).status_code == 500
+        assert client.post("/mcp", json=CALL, headers=HEADERS).status_code == 200
 
 
 @pytest.mark.parametrize(

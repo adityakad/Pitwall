@@ -14,7 +14,7 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi import Path as PathParam
@@ -23,10 +23,12 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
+from starlette.routing import Route
 
 from pitwall import __version__, feedback
 from pitwall.answer import Answerer, AskRequest, AskResponse, Turn
 from pitwall.answer.generator import is_quota_error
+from pitwall.assistants import MCP_HEADERS, Assistants
 from pitwall.config import Settings, get_settings
 from pitwall.headlines import Headline, headlines
 from pitwall.ingest.chunker import without_table_marks
@@ -42,12 +44,15 @@ from pitwall.library import (
     entry_id,
 )
 from pitwall.limits import AnswerCache, RateLimiter
-from pitwall.mcp_server import MCP_HEADERS, Rulebook, make_server
-from pitwall.mcp_server import route as mcp_route
-from pitwall.memory import release_unused_memory
+from pitwall.memory import finish_loading
 from pitwall.prepared import named, servable
 from pitwall.share import MAX_TOKEN_CHARS, SharedAnswer, make_token, read_token
 from pitwall.tracing import Tracer, make_tracer
+
+if TYPE_CHECKING:
+    from mcp.server import MCPServer
+
+    from pitwall.mcp_server import Rulebook
 
 logger = logging.getLogger("pitwall.api")
 STATIC_DIR = Path(__file__).parent / "static"
@@ -199,15 +204,32 @@ def get_library() -> Library:
 
 
 @lru_cache
-def _rulebook() -> Rulebook:
+def _rulebook() -> "Rulebook":
     """What other assistants get: the same rules and the same search as here."""
+    from pitwall.mcp_server import Rulebook
+
     retriever = _answerer().retriever
     return Rulebook(
         _library(), lambda query, k: retriever.search(query, k=k), get_settings().web_app_url
     )
 
 
-assistants = make_server(lambda: _rulebook())
+def _assistant_server() -> "MCPServer":
+    from pitwall.mcp_server import make_server
+
+    return make_server(lambda: _rulebook())
+
+
+assistants = Assistants(
+    _assistant_server, get_settings().trusts_origin, get_settings().connect_page
+)
+
+
+def _load_the_rest() -> None:
+    """What the first question needs, but the first page doesn't."""
+    from google import genai  # noqa: F401
+
+    finish_loading()
 
 
 @asynccontextmanager
@@ -221,7 +243,6 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         answerer = _answerer()
         answerer.retriever.search("warm-up", k=1)
         entries = len(_library())
-        release_unused_memory()
         logger.info(
             "ready: %s, %d regulation entries, %d prepared answers",
             answerer.retriever.name,
@@ -230,8 +251,10 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         )
     except (NotConfiguredError, FileNotFoundError) as exc:
         logger.error("not ready: %s", exc)
-    async with assistants.session_manager.run():
+    rest = asyncio.create_task(run_in_threadpool(_load_the_rest))
+    async with assistants.run():
         yield
+    await rest
     get_tracer().shutdown()  # flush buffered spans before the process exits
 
 
@@ -261,9 +284,7 @@ def add_cors(target: FastAPI, settings: Settings) -> None:
 
 
 add_cors(app, get_settings())
-app.router.routes.append(
-    mcp_route(assistants, get_settings().trusts_origin, get_settings().connect_page)
-)
+app.router.routes.append(Route("/mcp", endpoint=assistants))
 
 
 @app.get("/", include_in_schema=False)
