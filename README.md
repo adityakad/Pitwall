@@ -629,7 +629,7 @@ At startup the app loads the index and model before taking traffic, so `/health`
 | Start until `/health` answers | Before | Now |
 |---|---:|---:|
 | In a container with a tenth of a processor and 512 MB | 101 to 114 s | 38 s |
-| Live on Render, after idling | 61 s | not timed yet |
+| Live on Render, after idling (one try each) | 61 s | 38 s |
 
 Every page of the web app also wakes the API when it opens, so much of that passes while the visitor reads.
 
@@ -732,7 +732,7 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 
 **Hosting and the demo**
 
-- **Free hosting sleeps.** Render's free plan stops the service after 15 idle minutes, so the first question after that waits for a cold start (the page says so, and [starts the server](#deploy) as soon as it opens). The memory figures above come from local tests of the same image under a 512 MB limit.
+- **Free hosting sleeps.** Render's free plan stops the service after 15 idle minutes, so the first question after that waits about 40 seconds (the page says so, and [starts the server](#deploy) as soon as it opens). The memory figures above come from local tests of the same image under a 512 MB limit.
 - **Unknown article pages return HTTP 200.** They say "Not in the regulations" and tell search engines not to index them, but the loading message (shown while a sleeping API wakes) starts the response before the page knows the article is missing. Other unknown pages return 404.
 - **The demo's limits are best-effort.** They live in memory, reset on restart and assume one instance. Client IPs come from proxy headers, which can be spoofed; the daily cap is what actually protects the quota.
 - **Gemini free-tier quota.** `gemini-3.5-flash` allows just 20 requests per day, so answers use `gemini-3.5-flash-lite` and the judge `gemini-3.1-flash-lite`; each model has its own daily quota. Each allows 500 requests a day. A full eval of all setups is about 1,000 calls and doesn't fit in one day's quota; the runner stops on a daily-quota error and resumes on the next run. The live app, CI and local evals share these quotas when their keys come from the same Google project: a big eval can use up the live app's day (it did once, which is why there is a second model), and a CI eval can fail for lack of quota. Keys from separate projects avoid both.

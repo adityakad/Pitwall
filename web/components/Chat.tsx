@@ -259,8 +259,8 @@ export function Chat() {
       <main className="column">
         {health === "waking" && (
           <p className="wake" role="status">
-            <b>Tyre warmers on.</b> The free server cools down when nobody asks and needs about half a
-            minute to warm up. Suggested questions answer at once. Your own is answered as soon as
+            <b>Tyre warmers on.</b> The free server cools down when nobody asks and needs about 40
+            seconds to warm up. Suggested questions answer at once. Your own is answered as soon as
             it&apos;s ready, so ask away.
           </p>
         )}

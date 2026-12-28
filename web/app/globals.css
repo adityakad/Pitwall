@@ -397,7 +397,7 @@ kbd {
 
 @media (prefers-reduced-motion: no-preference) {
   .wake::after {
-    animation: warm 34s cubic-bezier(0.3, 0.5, 0.6, 1) both;
+    animation: warm 40s cubic-bezier(0.3, 0.5, 0.6, 1) both;
   }
 }
 
