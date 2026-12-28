@@ -6,21 +6,22 @@ from hashlib import sha256
 
 from pitwall.answer.context import mentions
 from pitwall.answer.models import LLMAnswer
-from pitwall.ingest.changes import family_of, season
+from pitwall.ingest.changes import current_season, family_of, season
 from pitwall.ingest.chunker import spell_out_tables
 from pitwall.ingest.models import Change, Chunk
 from pitwall.retrieval.base import RetrievedChunk
 from pitwall.retrieval.glossary import translations
-from pitwall.retrieval.seasons import in_force, years_asked
+from pitwall.retrieval.seasons import asks_about_the_past, in_force, years_asked
 
-SYSTEM = """\
+_SYSTEM = """\
 You answer questions about the FIA Formula 1 Regulations (general, sporting, technical, \
-financial and operational): those in force in 2026, and those already approved for later seasons. \
+financial and operational): those in force in {now}, and those already approved for later \
+seasons.{past} \
 You use ONLY the passages provided. You are precise and never use outside knowledge.
 
 Start with "notes": the passages that bear on the question and what each one contributes. For a \
 passage that adds to another, write what it adds, on what condition, and whether that condition \
-is met today, in the 2026 season.
+is met today, in the {now} season.
 Then fill "exceptions": read each passage you will answer from once more, to its last line, \
 and list what it says that limits, extends or lifts the rule in the situation asked about: who \
 or what is excepted, when the limit doesn't apply or is a different one, another value in the \
@@ -58,14 +59,14 @@ marks is a table row, each value after the name of its column: quote the whole r
 may add an allowance or an exception. If it applies to what was asked, give the limit, then \
 what is added and on what condition, and cite both. Conditions listed as a., b., c. are \
 separate cases, and one that is met is enough: never merge two of them into one. The season now \
-is 2026, so an allowance "in the 2026 Championship" applies to every driver today.
+is {now}, so an allowance "in the {now} Championship" applies to every driver today.
 
 Later years:
 5. Each passage states when it applies. A passage marked "NOT IN FORCE YET" is never the \
 current rule.
 6. If the question doesn't mention a later year, answer with the current rule. Then, only if \
 an APPROVED CHANGES line alters a value or fact you just gave, add one short sentence with the \
-new value and when it applies, e.g. "In 2027 only, the limit is 20 (Art. B9.9.9, 2027 \
+new value and when it applies, e.g. "In {next} only, the limit is 20 (Art. B9.9.9, {next} \
 version).", citing the passage for that year. Otherwise do not mention later years at all.
 7. If the question is about a later year, it is supported whenever the passages cover the \
 subject. If it asks about later seasons in general, say what applies in each of them. Use the \
@@ -73,7 +74,7 @@ text approved for that year if there is one, under the number it has in that yea
 says that year's rulebook repeats it, or that there is no approved change, the current rule \
 carries on: say so, give the rule, and cite it. If a change only removes text, or the whole \
 article is not in that year's rulebook, say so and quote the current text that goes, as the rule \
-until then ("Until the end of 2026, ..."). If the question asks about one thing in an article, \
+until then ("Until the end of {now}, ..."). If the question asks about one thing in an article, \
 say whether that very thing changes: when only something else in the article does, the answer is \
 that this stays the same, with the rule cited.
 8. The FIA renumbers articles, so one number can be two different rules in two years. Only an \
@@ -81,14 +82,45 @@ APPROVED CHANGES line says how a rule changes. Never call two passages the old a
 of a rule because they share a number.
 """
 
+_PAST = """
+Earlier seasons:
+9. A passage marked "NO LONGER IN FORCE" is the rule of an earlier season. It is never the \
+current rule, and never a limit that applies today. Use it if the question asks about that \
+season: then answer with the rule it had, under the number it had, and say the year ("In \
+{before}, the limit was 20 (Art. B9.9.9, {before} version)."). Use it also if the question asks \
+what has changed: "WHAT CHANGED" lines say exactly that, and if a rule is the same word for word \
+as in {before}, say that it didn't change. If only such a passage has the rule that was asked \
+about, say that the rule ended with the {before} season, and what it said. Otherwise don't \
+mention earlier seasons at all.
+"""
+
+
+def system_prompt(now: int, before: int | None = None) -> str:
+    """`now`: the season in force. `before`: the earlier one whose rules are here as well."""
+    past = f" You are also given some rules of {before}, which have ended." if before else ""
+    text = _SYSTEM.format(now=now, next=now + 1, past=past)
+    return text + (_PAST.format(before=before) if before else "")
+
+
+SYSTEM = system_prompt(2026)
+
 
 def when_in_force(chunk: Chunk) -> str:
+    if chunk.past:
+        again = [c.year for c in chunk.changes if c.kind == "restored"]
+        returns = f", and again from {again[0]}" if again else ""
+        return f"NO LONGER IN FORCE: the rule in {chunk.applies_until}{returns}"
     if chunk.applies_from is None:
+        was = ""
+        if chunk.same_in:
+            if chunk.same_in > (now := current_season([chunk])):
+                if chunk.applies_until is None:
+                    return f"current rule; the {chunk.same_in} rulebook repeats it word for word"
+            elif chunk.same_in < now:
+                was = f", word for word the same as in {chunk.same_in}"
         if chunk.applies_until is None:
-            if chunk.same_in:
-                return f"current rule; the {chunk.same_in} rulebook repeats it word for word"
-            return "current rule; no approved change for later years"
-        return f"current rule, in force until the end of {chunk.applies_until}"
+            return f"current rule{was}; no approved change for later years"
+        return f"current rule{was}, in force until the end of {chunk.applies_until}"
     if chunk.applies_until == chunk.applies_from:
         return f"NOT IN FORCE YET: approved for {chunk.applies_from} only"
     until = f" to {chunk.applies_until}" if chunk.applies_until else " onwards"
@@ -100,8 +132,37 @@ def _number(eid: str) -> str:
     return eid.split(":")[1].partition("@")[0]
 
 
-def describe_change(change: Change, article: str = "") -> str:
-    """`article` is the number the rule has now, to say when it gets another one."""
+def _entry_now(chunk: Chunk, now: int) -> str:
+    """The rule as it is this season, whatever season the text is from."""
+    done = [c for c in chunk.changes if c.year <= now]
+    return done[-1].entry_id if done else family_of(chunk)
+
+
+def describe_past_change(change: Change, before: str = "") -> str:
+    """What this season made of a rule. `before`: the number it had."""
+    number, year = _number(change.entry_id), change.year
+    if change.kind == "new":
+        return f"New in {year}: there was no such rule before."
+    if change.kind == "removed":
+        gone = f"The {year} rulebook no longer has this rule. Its number may be another rule's now."
+        into = change.merged_into and _number(change.merged_into)
+        return f"{gone} Most of its text is in Article {into} now." if into else gone
+    if change.kind == "moved":
+        return f"Since {year}: the same rule, word for word; it was Article {before} before."
+    renumbered = f" (it was Article {before} before)" if before not in ("", number) else ""
+    summary = change.summary
+    for now, then in (
+        ("becomes “", "became “"),
+        ("is removed", "was removed"),
+        ("is added", "was added"),
+    ):
+        summary = summary.replace(f"” {now}", f"” {then}")
+    return f"Since {year}{renumbered}: {summary}."
+
+
+def describe_change(change: Change, article: str = "", current: str | None = None) -> str:
+    """`article` is the number the rule has now, to say when it gets another one. `current`: its
+    entry now, to tell an earlier season's rule that comes back from this season's."""
     if change.until == change.year:
         when = f"In {change.year} only"
     elif change.until:
@@ -122,6 +183,8 @@ def describe_change(change: Change, article: str = "") -> str:
     if change.kind == "moved":
         return f"{when}: the same rule, word for word, is Article {number}."
     if change.kind == "restored":
+        if current and change.entry_id != current:
+            return f"{when}: {change.summary}. This goes back to an earlier rule."
         rule = f"{change.entry_id.partition('@')[2] or 'current'} rule"
         return f"{when}: the {rule} applies again, word for word."
     renumbered = f" (it is Article {number} then)" if article and number != article else ""
@@ -147,6 +210,8 @@ def _passages(numbers: list[int]) -> str:
 def format_passages(hits: list[RetrievedChunk]) -> str:
     blocks = []
     explained: set[str] = set()
+    now = current_season([h.chunk for h in hits])
+    ended = {family_of(h.chunk) for h in hits if h.chunk.past}
     for n, hit in enumerate(hits, start=1):
         c = hit.chunk
         head = f"PASSAGE {n}: Article {c.article_id}"
@@ -165,31 +230,39 @@ def format_passages(hits: list[RetrievedChunk]) -> str:
         lines = [head]
         if c.changes and family_of(c) not in explained:  # once per article, not per version
             explained.add(family_of(c))
-            now = _number(family_of(c))
-            lines.append(f"APPROVED CHANGES to Article {now}:")
-            lines += [f"- {describe_change(change, now)}" for change in c.changes]
-            lines.append("TEXT:")
+            entry, before = _entry_now(c, now), _number(family_of(c))
+            done = [ch for ch in c.changes if ch.year <= now]
+            if done and family_of(c) in ended:
+                lines.append(f"WHAT CHANGED in Article {_number(entry)}:")
+                lines += [f"- {describe_past_change(change, before)}" for change in done]
+            if later := [ch for ch in c.changes if ch.year > now]:
+                lines.append(f"APPROVED CHANGES to Article {_number(entry)}:")
+                lines += [f"- {describe_change(ch, _number(entry), entry)}" for ch in later]
+            if len(lines) > 1:
+                lines.append("TEXT:")
         blocks.append("\n".join([*lines, spell_out_tables(c.text)]))
     return "\n\n".join(blocks)
 
 
 def about_later_years(question: str, hits: list[RetrievedChunk]) -> str:
     """For a question that names a later year: what becomes of each of these articles by then."""
-    now = _this_season(hits)
+    now = current_season([h.chunk for h in hits])
     notes = []
     for year in years_asked(question, now):
         if year <= now:
             continue
         # a rule is named by the number it has now; one that is new then, by its only number
-        articles = {_number(family_of(h.chunk)): h.chunk for h in hits}
+        articles = {_number(_entry_now(h.chunk, now)): h.chunk for h in hits if not _over(h, now)}
         different, gone, repeated, unchanged = [], [], [], []
         for article, chunk in articles.items():
             change = next(
-                (ch for ch in chunk.changes if ch.year <= year <= (ch.until or year)), None
+                (ch for ch in chunk.changes if now < ch.year <= year <= (ch.until or year)), None
             )
             if change and change.kind == "removed":
                 gone.append(article)
-            elif change and change.kind != "restored":
+            elif change and (
+                change.kind != "restored" or change.entry_id != _entry_now(chunk, now)
+            ):
                 number = _number(change.entry_id)
                 different.append(article + (f" (then {number})" if number != article else ""))
             elif chunk.same_in and year <= chunk.same_in:
@@ -223,6 +296,57 @@ def about_later_years(question: str, hits: list[RetrievedChunk]) -> str:
     return "\n".join(notes)
 
 
+def _over(hit: RetrievedChunk, now: int) -> bool:
+    """The rule itself has ended, not just this text of it."""
+    return any(ch.kind == "removed" and ch.year <= now for ch in hit.chunk.changes)
+
+
+def about_the_season_before(question: str, hits: list[RetrievedChunk]) -> str:
+    """For a question about an earlier season, or about what is different now: which of these
+    articles changed, and which stayed as they were."""
+    now = current_season([h.chunk for h in hits])
+    before = max((h.chunk.applies_until or 0 for h in hits if h.chunk.past), default=0)
+    before = before or min((season(h.chunk) for h in hits), default=now)
+    if before >= now or not asks_about_the_past(question, now):
+        return ""
+    articles = {family_of(h.chunk): h for h in hits}
+    different, gone, new, same = [], [], [], []
+    to_come = {family_of(h.chunk) for h in hits if h.chunk.applies_from and not h.chunk.past}
+    to_come -= {family_of(h.chunk) for h in hits if h.chunk.past or not h.chunk.applies_from}
+    for family, hit in articles.items():
+        if family in to_come:
+            continue
+        done = [ch for ch in hit.chunk.changes if ch.year <= now]
+        article, number = _number(_entry_now(hit.chunk, now)), _number(family)
+        if _over(hit, now):
+            gone.append(number)
+        elif not done or done[-1].kind == "moved":
+            same.append(article + (f" ({number} in {before})" if number != article else ""))
+        elif done[-1].kind == "new":
+            new.append(article)
+        else:
+            different.append(article + (f" ({number} in {before})" if number != article else ""))
+    if any(year < now for year in years_asked(question, now)):
+        note = (
+            f"The question asks about {before}, which is over. Say what applied then, from the "
+            f"rules of {before} and those that are the same now. "
+        )
+    else:
+        note = f"The question asks what is different in {now} from {before}. "
+    if different:
+        note += f"Changed from {before} to {now}: {', '.join(different)}. "
+    if gone:
+        note += f"In the rules of {before} and no longer in those of {now}: {', '.join(gone)}. "
+    if new:
+        note += f"New in {now}, so not a rule in {before}: {', '.join(new)}. "
+    if same:
+        note += (
+            f"Word for word the same in both seasons: {', '.join(same)}; an answer saying so is "
+            "supported. "
+        )
+    return note.strip()
+
+
 def rulebook_words(question: str) -> str:
     """What the regulations call the things asked about, as the search was told."""
     words = "; ".join(f'"{said}": {official}' for said, official in translations(question).items())
@@ -234,11 +358,6 @@ _IN_SEASONS = re.compile(
 )
 
 
-def _this_season(hits: list[RetrievedChunk]) -> int:
-    # a text for a later season says that this one is an earlier one
-    return min((season(h.chunk) - bool(h.chunk.applies_from) for h in hits), default=0)
-
-
 def _with_version(chunk: Chunk) -> str:
     """As answers name it, in case one repeats the words."""
     return chunk.article_id + (f" ({chunk.applies_from} version)" if chunk.applies_from else "")
@@ -246,12 +365,14 @@ def _with_version(chunk: Chunk) -> str:
 
 def seasons_met(question: str, hits: list[RetrievedChunk]) -> list[str]:
     """Conditions that only name the season ("a. In the 2026 Championship") are met by everyone."""
-    now = _this_season(hits)
+    now = current_season([h.chunk for h in hits])
+    first = now - any(h.chunk.past for h in hits)
     lines = []
-    for year in [y for y in years_asked(question, now) if y >= now] or [now]:
+    for year in [y for y in years_asked(question, now) if y >= first] or [now]:
         when = "today" if year == now else f"in {year}"
+        applies = "applied" if year < now else "applies"
         lines += [
-            f"Article {_with_version(hit.chunk)} applies to every driver {when}, because its "
+            f"Article {_with_version(hit.chunk)} {applies} to every driver {when}, because its "
             f'condition "{condition}" is met by itself.'
             for hit in hits
             if in_force(hit.chunk, year)
@@ -312,6 +433,7 @@ def build_prompt(question: str, hits: list[RetrievedChunk]) -> str:
     parts = [
         f"Passages:\n\n{format_passages(hits)}",
         about_later_years(question, hits),
+        about_the_season_before(question, hits),
         abbreviations(hits),
         articles_named(hits),
         rulebook_words(question),
@@ -321,9 +443,11 @@ def build_prompt(question: str, hits: list[RetrievedChunk]) -> str:
     return "\n\n".join([*filter(None, parts), f"Question: {question}"])
 
 
-def prompt_sha(question: str, hits: list[RetrievedChunk], thinking: str = "") -> str:
+def prompt_sha(
+    question: str, hits: list[RetrievedChunk], thinking: str = "", system: str = SYSTEM
+) -> str:
     """Identifies everything the model is sent and how long it thinks about it, so evals know when
     an answer is out of date."""
     form = json.dumps(LLMAnswer.model_json_schema())  # the model reads its descriptions too
-    sent = f"{SYSTEM}\n{form}\n{build_prompt(question, hits)}\n{thinking}"
+    sent = f"{system}\n{form}\n{build_prompt(question, hits)}\n{thinking}"
     return sha256(sent.encode()).hexdigest()[:16]

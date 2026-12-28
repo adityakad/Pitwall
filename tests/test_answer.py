@@ -358,7 +358,7 @@ def test_an_abbreviation_spelled_out_in_a_quote_is_put_back():
 def test_an_answer_is_out_of_date_when_the_model_thinks_longer():
     generator = ScriptedGenerator(llm())
     answerer = Answerer(StubRetriever(["sporting:B1.7.1"]), generator)
-    hits = answerer.passages(answerer.search("How many drivers?"))
+    hits = answerer.passages("How many drivers?", answerer.search("How many drivers?"))
     before = answerer.fingerprint("How many drivers?", hits)
     generator.thinking = "high"
     assert answerer.fingerprint("How many drivers?", hits) != before

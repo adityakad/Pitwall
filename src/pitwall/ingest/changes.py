@@ -7,12 +7,14 @@ here means the answer model is told the exact change, and never has to spot it (
 
 import re
 from collections import defaultdict
+from collections.abc import Iterable
 from difflib import SequenceMatcher
 from itertools import accumulate
 
 from pitwall.ingest.chunker import join_parts
 from pitwall.ingest.models import Change, Chunk, Edit
 
+EARLIEST = 2026  # the first season whose rules are here
 CONTEXT = (5, 3)  # words of unchanged text shown before and after an edit
 MAX_EDITS = 6
 MAX_WORDS = 30  # longest passage quoted in a summary
@@ -43,8 +45,22 @@ def family_of(chunk: Chunk) -> str:
 
 
 def season(chunk: Chunk) -> int:
-    """First season the text applies to; the current rules are those of the document's year."""
-    return chunk.applies_from or int(chunk.document_title[:4])
+    """First season the text applies to. The rules in force are those of their rulebook's year, and
+    older if the rulebook before it had the same words."""
+    first = chunk.applies_from or int(chunk.document_title[:4])
+    return min(first, chunk.same_in or first)
+
+
+def current_season(chunks: Iterable[Chunk]) -> int:
+    """The season whose rules are in force, 0 if there are none. Every text tells it: one in force
+    by its rulebook, one that is over or still to come by when it was or will be the rule."""
+
+    def now(chunk: Chunk) -> int:
+        if chunk.past:
+            return (chunk.applies_until or 0) + 1
+        return season(chunk) - 1 if chunk.applies_from else int(chunk.document_title[:4])
+
+    return min(map(now, chunks), default=0)
 
 
 def comparable(chunk: Chunk, text: str) -> list[str]:

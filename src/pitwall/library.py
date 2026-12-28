@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from pitwall.annotations import Definitions, Term, reference_ids
 from pitwall.excerpts import Words, excerpts
-from pitwall.ingest.changes import family_of, mark_edits, season
+from pitwall.ingest.changes import current_season, family_of, mark_edits, season
 from pitwall.ingest.chunker import join_parts, without_table_marks
 from pitwall.ingest.editions import Edition, load_editions
 from pitwall.ingest.models import Chunk, Edit
@@ -33,7 +33,10 @@ class EntrySummary(BaseModel):
     article_id: str
     title: str | None
     page: int
-    applies_from: int | None = None
+    applies_from: int | None = Field(
+        default=None,
+        description="Set for a text of another season than this one: the first it applies to.",
+    )
     applies_until: int | None = Field(
         default=None, description="Last season this text applies to, if an approved change ends it."
     )
@@ -48,7 +51,8 @@ class Season(BaseModel):
     year: int
     until: int | None = Field(default=None, description="Last season, if it is replaced again.")
     kind: Literal["current", "amended", "new", "restored", "moved", "removed"] = Field(
-        description="'restored': an earlier text applies again. 'moved': the same text under "
+        description="'current': the first text there is, the only one if nothing changes. "
+        "'restored': an earlier text applies again. 'moved': the same text under "
         "another number. 'removed': no such rule from this season on."
     )
     entry_id: str = Field(description="Entry holding the text (the last one, if it is removed).")
@@ -90,7 +94,8 @@ class Entry(EntrySummary):
         default=None, description="Id of the version this one repeats word for word, if any."
     )
     repeated: Printed | None = Field(
-        default=None, description="The later rulebook that has this rule word for word, if any."
+        default=None,
+        description="Another season's rulebook that has this rule word for word, if any.",
     )
     terms: list[Term] = Field(
         default_factory=list, description="Defined terms the text uses, with their definitions."
@@ -139,6 +144,9 @@ class Rulebook(BaseModel):
 
 class Document(Rulebook):
     key: str
+    earlier: list[Rulebook] = Field(
+        default_factory=list, description="Rulebooks of the seasons before this one."
+    )
     later: list[Rulebook] = Field(
         default_factory=list, description="Rulebooks published for the seasons after this one."
     )
@@ -204,11 +212,14 @@ class Library:
         }  # where a later rulebook prints an entry
         self._seasons: dict[str, list[Season]] = {}
         self._changes: list[ChangedEntry] | None = None
-        # document -> season -> entries in reading order. None: the rules in force now.
-        self._order: dict[str, dict[int | None, list[str]]] = {}
+        self.now = current_season(chunks)  # the season whose rules are in force
+        books = [self.now, *(e.season for e in editions)]
+        self.first, self.latest = min(books), max(books)  # seasons that have a rulebook here
+        # document -> season -> entries in reading order
+        self._order: dict[str, dict[int, list[str]]] = {}
         for eid, parts in self._entries.items():
-            order = self._order.setdefault(parts[0].document, {None: []})
-            order.setdefault(parts[0].applies_from, []).append(eid)
+            order = self._order.setdefault(parts[0].document, {self.now: []})
+            order.setdefault(parts[0].applies_from or self.now, []).append(eid)
         for edition in editions:
             if edition.document in self._order:
                 self._order[edition.document][edition.season] = [
@@ -262,9 +273,20 @@ class Library:
     def documents(self) -> list[Document]:
         out = []
         for key, seasons in self._order.items():
-            now = seasons[None] or next(iter(seasons.values()))
+            now = seasons[self.now] or next(filter(None, seasons.values()))
             first = self._entries[now[0]][0]
             year = int(first.document_title[:4])
+            others = [
+                Rulebook(
+                    season=e.season,
+                    title=e.title,
+                    issue=e.issue,
+                    entries=len(e.entries),
+                    pdf_url=self._pdf_urls.get((key, e.season)),
+                )
+                for e in self._editions.values()
+                if e.document == key
+            ]
             out.append(
                 Document(
                     key=key,
@@ -273,32 +295,22 @@ class Library:
                     issue=first.issue,
                     entries=len(now),
                     pdf_url=self._pdf_urls.get((key, year)),
-                    later=[
-                        Rulebook(
-                            season=e.season,
-                            title=e.title,
-                            issue=e.issue,
-                            entries=len(e.entries),
-                            pdf_url=self._pdf_urls.get((key, e.season)),
-                        )
-                        for e in self._editions.values()
-                        if e.document == key
-                    ],
+                    earlier=[book for book in others if book.season < year],
+                    later=[book for book in others if book.season > year],
                 )
             )
         return out
 
     def contents(self, document: str, season: int | None = None) -> Contents | None:
-        """What a rulebook holds: the one in force, or the one published for a later season."""
+        """What a rulebook holds: the one in force, or another season's."""
         doc = next((d for d in self.documents() if d.key == document), None)
         if doc is None:
             return None
-        if season == doc.season:
-            season = None
-        if season is not None and (document, season) not in self._editions:
+        season = season or doc.season
+        if season != doc.season and (document, season) not in self._editions:
             return None
         chapters: dict[str, tuple[str, dict[str | None, list[EntrySummary]]]] = {}
-        for eid in self._order[document][season]:
+        for eid in self._order[document][self.now if season == doc.season else season]:
             first = self._entries[eid][0]
             path = first.heading_path
             heading = path[0] if path else f"{first.article_id.upper()}: {first.title or ''}"
@@ -307,7 +319,7 @@ class Library:
             sections.setdefault(section, []).append(self._summary(eid))
         return Contents(
             document=doc,
-            season=season or doc.season,
+            season=season,
             chapters=[
                 Chapter(
                     heading=heading,
@@ -322,11 +334,11 @@ class Library:
         if parts is None:
             return None
         first, last = parts[0], parts[-1]
-        order = self._order[first.document][first.applies_from]
+        order = self._order[first.document][first.applies_from or self.now]
         i = order.index(eid)
         siblings = self._versions[family_of(first)]
         text = self.text(eid)
-        year = season(first)
+        year = first.applies_from or self.now
         url = self._pdf_urls.get((first.document, int(first.document_title[:4])))
         return Entry(
             **self._summary(eid).model_dump(),
@@ -383,10 +395,12 @@ class Library:
     def _compare_seasons(self, eid: str) -> list[Season]:
         versions = self._versions[self.family(eid)]
         first = self._entries[eid][0]
+        changed = first.changes[0].year if first.changes else self.now + 1
         out = []
         for vid in versions:
             chunk = self._entries[vid][0]
-            if chunk.applies_from is None:
+            in_force_before = chunk.past or chunk.applies_from is None
+            if in_force_before and season(chunk) < changed:
                 until = first.changes[0].year - 1 if first.changes else None
                 out.append(
                     Season(
@@ -484,11 +498,10 @@ class Library:
         }
 
     @cached_property
-    def _numbers(self) -> dict[int | None, dict[str, str]]:
-        """Season -> article id -> its entry, for each rulebook (None: the one in force), as a
-        number can move to another rule. A heading without a text of its own (C3.10) stands for
-        the first clause under it."""
-        books: dict[int | None, dict[str, str]] = {}
+    def _numbers(self) -> dict[int, dict[str, str]]:
+        """Season -> article id -> its entry, for each rulebook, as a number can move to another
+        rule. A heading without a text of its own (C3.10) stands for the first clause under it."""
+        books: dict[int, dict[str, str]] = {}
         for seasons in self._order.values():
             for year, order in seasons.items():
                 numbers = books.setdefault(year, {})
@@ -504,8 +517,7 @@ class Library:
 
     def _article(self, article: str, year: int) -> str | None:
         """The entry for an article as it reads in `year`."""
-        published = [season for _, season in self._editions if season <= year]
-        eid = self._numbers.get(max(published, default=None), {}).get(article)
+        eid = self._numbers.get(self._published(year), {}).get(article)
         if eid is None:
             return None
         return self.in_force(eid, year)
@@ -522,8 +534,13 @@ class Library:
 
     def rulebook(self, year: int) -> list[str]:
         """Every entry of the newest rulebooks published for `year` or before it."""
-        published = max((s for _, s in self._editions if s <= year), default=None)
+        published = self._published(year)
         return [e for seasons in self._order.values() for e in seasons.get(published, ())]
+
+    def _published(self, year: int) -> int:
+        """The season of the newest rulebooks for `year` or before it, else the earliest."""
+        books = {self.now, *(season for _, season in self._editions)}
+        return max((season for season in books if season <= year), default=min(books))
 
     def in_force(self, eid: str, year: int) -> str:
         """The entry with a rule's text in `year`."""

@@ -43,13 +43,13 @@ logger = logging.getLogger("pitwall.mcp")
 INSTRUCTIONS = """\
 The official FIA Formula 1 Regulations, word for word: all six sections (A General Provisions, \
 B Sporting, C Technical, D Financial for F1 teams, E Financial for power unit manufacturers, \
-F Operational), for the 2026 season and as published for 2027, with the changes already approved \
-for later years.
+F Operational), for the 2026 and 2027 seasons, with the changes already approved for later years.
 
-Look a rule up before you state it: many changed for 2026, and what you remember may be an older \
-season's. Start with search_rules, or read_rule if you know the article number. A rule often has \
-an exception in the same article or the next one, so read the whole article before you answer. \
-Name the article you rely on, such as "Art. B5.2.2", and say which season it holds for.
+Look a rule up before you state it: many changed for 2026 and again for 2027, and what you \
+remember may be an older season's. Start with search_rules, or read_rule if you know the article \
+number. A rule often has an exception in the same article or the next one, so read the whole \
+article before you answer. Name the article you rely on, such as "Art. B5.2.2", and say which \
+season it holds for.
 
 These are the rules, not results, standings or news."""
 
@@ -111,11 +111,11 @@ class Rulebook:
     def __init__(self, library: Library, search: Search, site: str | None = None) -> None:
         self.library, self._search = library, search
         self.site = site.rstrip("/") if site else None
-        self.now = min(d.season for d in library.documents())
+        self.now, self.first = library.now, library.first
 
     def _year(self, season: int | None) -> int:
-        if season is not None and season < self.now:
-            raise ToolError(f"Only the rules from {self.now} on are here, not those of {season}.")
+        if season is not None and season < self.first:
+            raise ToolError(f"Only the rules from {self.first} on are here, not those of {season}.")
         return season or self.now
 
     def _links(self, entry: Entry) -> list[str]:
@@ -166,7 +166,10 @@ class Rulebook:
         if len(found) > 1:
             return self._listed(article, found, year)
         entry = self.library.entry(found[0])
-        gone = next((s for s in entry.seasons if s.kind == "removed" and s.year <= year), None)
+        gone = next(
+            (s for s in entry.seasons if s.kind == "removed" and s.year <= max(year, self.now)),
+            None,
+        )
         lines = [f"# {self._heading(entry)}"]
         if gone:
             lines.append(f"Not in the rules any more from {gone.year} on. This is its last text.")
@@ -189,8 +192,9 @@ class Rulebook:
         lines = [f"# {self._heading(entry)}", *self._seasons(entry)]
         if len(lines) == 1:
             book = entry.repeated
+            says = "has" if book and book.season < self.now else "repeats"
             lines.append(
-                f"No change: the {book.season} rulebook ({book.issue}) repeats it word for word."
+                f"No change: the {book.season} rulebook ({book.issue}) {says} it word for word."
                 if book
                 else "No change is approved."
             )
@@ -202,7 +206,7 @@ class Rulebook:
         return _cut("\n".join([*lines, "", *self._links(entry)]))
 
     def list_changes(self, season: int | None = None, part: str | None = None) -> str:
-        year = season or self.now + 1
+        year = season or self.library.latest
         found = [c for c in self.library.changes() if c.season.year == year]
         if not found:
             years = sorted({c.season.year for c in self.library.changes()})
@@ -228,15 +232,23 @@ class Rulebook:
 
     def _holds(self, entry: Entry) -> str:
         """Which season's rule this is, and what becomes of it."""
+        first = self.library.parts(entry.id)[0]
+        page = f"{entry.document_title}, {entry.issue}, page {entry.page}"
+        if first.past:
+            ended = any(s.kind == "removed" for s in entry.seasons)
+            after = "the rules no longer have it" if ended else "it has changed since"
+            when = _when(entry.applies_from or self.first, entry.applies_until)
+            return f"Held for {when}; {after}. {page}."
         after = ""
         if any(s.kind == "removed" for s in entry.seasons):
             after = "; it isn't in the rules after that"
         elif entry.applies_until:
             after = "; it changes after that"
+        elif entry.repeated and entry.repeated.season < self.now:
+            after = f"; it was the same, word for word, in {entry.repeated.season}"
         elif entry.repeated:
             after = f"; the {entry.repeated.season} rulebook repeats it word for word"
         when = _when(entry.applies_from or self.now, entry.applies_until)
-        page = f"{entry.document_title}, {entry.issue}, page {entry.page}"
         return f"Holds for {when}{after}. {page}."
 
     def _seasons(self, entry: Entry) -> list[str]:
@@ -348,7 +360,7 @@ def make_server(rulebook: Callable[[], Rulebook]) -> MCPServer:
     server = MCPServer(
         "PitWall",
         title="PitWall: the F1 rulebook",
-        description="The FIA Formula 1 Regulations, word for word, for this season and the next.",
+        description="The FIA Formula 1 Regulations, word for word, for 2026 and 2027.",
         instructions=INSTRUCTIONS,
         version=__version__,
         log_level=None,
@@ -396,7 +408,10 @@ def make_server(rulebook: Callable[[], Rulebook]) -> MCPServer:
     @server.tool(title="List F1 rule changes", annotations=READ_ONLY, structured_output=False)
     def list_changes(
         season: Annotated[
-            int | None, Field(description="The season the changes are for. Left out: the next one.")
+            int | None,
+            Field(
+                description="The season the changes are for. Left out: the latest with rulebooks."
+            ),
         ] = None,
         part: Annotated[
             str | None,

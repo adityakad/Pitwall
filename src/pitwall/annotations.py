@@ -10,6 +10,7 @@ from collections.abc import Mapping
 
 from pydantic import BaseModel, Field
 
+from pitwall.ingest.changes import season
 from pitwall.ingest.models import Chunk
 
 _OPEN, _CLOSE = "\N{LEFT DOUBLE QUOTATION MARK}", "\N{RIGHT DOUBLE QUOTATION MARK}"
@@ -82,7 +83,9 @@ class Definitions:
             options = [
                 d
                 for d in self._found[form]
-                if (d[0].applies_from or 0) <= year and applies_in(d[0].document, document, form)
+                if season(d[0]) <= year
+                and not (d[0].past and year > (d[0].applies_until or year))
+                and applies_in(d[0].document, document, form)
             ]
             if not options:
                 continue
@@ -91,7 +94,7 @@ class Definitions:
                 key=lambda d: (
                     d[0].document == document,
                     d[0].document == "general",
-                    d[0].applies_from or 0,
+                    season(d[0]),
                 ),
             )
             if eid == exclude:

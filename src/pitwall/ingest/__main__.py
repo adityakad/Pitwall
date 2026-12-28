@@ -10,7 +10,7 @@ from typing import NamedTuple
 from pitwall.config import get_settings
 from pitwall.ingest.changes import family_of
 from pitwall.ingest.chunker import chunk_pages
-from pitwall.ingest.deleted import deleted_rules, save_deleted
+from pitwall.ingest.deleted import deleted_rules, from_before, not_seen_before, save_deleted
 from pitwall.ingest.download import download_sources
 from pitwall.ingest.editions import combine, save_editions
 from pitwall.ingest.models import Chunk, DeletedRule
@@ -18,12 +18,17 @@ from pitwall.ingest.pdf import detect_document, read_pages
 from pitwall.ingest.updates import check
 
 
-def build(raw_dir: Path, out: Path, max_chars: int, sources: Path) -> None:
+def build(
+    raw_dir: Path, out: Path, max_chars: int, sources: Path, season: int | None = None
+) -> None:
+    """`season`: the one whose rules are in force. Set in data/sources.json, unless it is given."""
     pdfs = sorted(raw_dir.glob("*.pdf"))
     if not pdfs:
         raise SystemExit(f"No PDFs in {raw_dir}. Run `make download` first.")
     out.parent.mkdir(parents=True, exist_ok=True)
-    urls = {d["filename"]: d["url"] for d in json.loads(sources.read_text())["documents"]}
+    pinned = json.loads(sources.read_text())
+    season = season or pinned.get("season")
+    urls = {d["filename"]: d["url"] for d in pinned["documents"]}
 
     with ProcessPoolExecutor() as pool:
         read = list(pool.map(read_pages, pdfs))
@@ -39,9 +44,13 @@ def build(raw_dir: Path, out: Path, max_chars: int, sources: Path) -> None:
     with out.open("w") as fh:
         for key, seasons in rulebooks.items():
             seasons.sort(key=lambda r: r.season)
-            chunks, later = combine([r.chunks for r in seasons])
+            chunks, later = combine([r.chunks for r in seasons], season)
             editions += later
-            deleted += seasons[0].deleted
+            for book in seasons:
+                if book.season == (season or seasons[0].season):
+                    deleted += not_seen_before(book.deleted, chunks)
+                elif season and book.season < season:
+                    deleted += from_before(book.deleted, chunks, book.season)
             for chunk in chunks:
                 fh.write(chunk.model_dump_json() + "\n")
             total += len(chunks)
@@ -76,6 +85,7 @@ def main() -> None:
     sub.add_parser("download", help="fetch pinned PDFs from data/sources.json")
     b = sub.add_parser("build", help="parse PDFs in data/raw into chunks.jsonl")
     b.add_argument("--max-chars", type=int, default=2000)
+    b.add_argument("--season", type=int, help="show the rules as of this season")
     b.add_argument("--out", type=Path, default=settings.processed_dir / "chunks.jsonl")
     sub.add_parser("check", help="print what the FIA has published since data/sources.json")
     args = parser.parse_args()
@@ -86,7 +96,7 @@ def main() -> None:
         if found := check(settings.sources_path):
             print(found)
     else:
-        build(settings.raw_dir, args.out, args.max_chars, settings.sources_path)
+        build(settings.raw_dir, args.out, args.max_chars, settings.sources_path, args.season)
 
 
 if __name__ == "__main__":

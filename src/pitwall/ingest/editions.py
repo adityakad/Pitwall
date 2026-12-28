@@ -38,8 +38,8 @@ class Printed(BaseModel):
 
 
 class Edition(BaseModel):
-    """The rulebook of a later season: its entries in reading order. Those that say the same as
-    before are the current ones."""
+    """The rulebook of another season than the current one, the next or the one before: its entries
+    in reading order. Those that say the same as now are the current ones."""
 
     document: str
     season: int
@@ -188,14 +188,78 @@ def add_edition(current: list[Chunk], later: list[Chunk]) -> tuple[list[Chunk], 
     return chunks, edition
 
 
-def combine(rulebooks: Sequence[list[Chunk]]) -> tuple[list[Chunk], list[Edition]]:
-    """One document's rulebooks, earliest season first, as one list."""
+def as_of_the_later(
+    chunks: list[Chunk], edition: Edition, later: Sequence[Chunk]
+) -> tuple[list[Chunk], Edition]:
+    """The same rules once the later season has begun: its rulebook is the one in force, and what
+    it no longer has is a text of the season before. Every rule keeps its id, so links to it
+    stay good. `later`: that rulebook, as it was given to `add_edition`. What comes back
+    with the rules is the rulebook of the season before."""
+    entries: dict[str, list[Chunk]] = {}
+    for chunk in chunks:
+        entries.setdefault(entry_of(chunk), []).append(chunk)
+    before = [parts for parts in entries.values() if parts[0].applies_from is None]
+    past = int(before[0][0].document_title[:4])
+    first = before[0][0]
+    printed = Edition(
+        document=first.document,
+        season=past,
+        title=first.document_title,
+        issue=first.issue,
+        entries=[Printed(entry_id=entry_of(p[0]), page=p[0].page_start) for p in before],
+    )
+
+    now: list[Chunk] = []
+    articles: dict[str, list[Chunk]] = {}
+    for chunk in later:
+        if chunk.applies_from is None:
+            articles.setdefault(entry_of(chunk), []).append(chunk)
+    for place, parts in zip(edition.entries, articles.values(), strict=True):
+        own = entries.pop(place.entry_id)
+        if own[0].applies_from is None:  # word for word the same: as this rulebook prints it
+            now += [
+                part.model_copy(
+                    update={
+                        "same_in": past,
+                        "applies_until": own[0].applies_until,
+                        "changes": own[0].changes,
+                    }
+                )
+                for part in parts
+            ]
+            continue
+        for part in own:
+            part.applies_from = None
+            if twin := part.same_as:  # only its number is new: now the other one is the double
+                part.same_as = None
+                for chunk in entries[twin]:
+                    chunk.same_as, chunk.family = place.entry_id, twin
+        now += own
+
+    rest = [chunk for parts in entries.values() for chunk in parts]
+    for chunk in rest:
+        if chunk.applies_from is None:
+            chunk.applies_from = chunk.applies_until = past
+            chunk.past = True
+    return [*now, *rest], printed
+
+
+def combine(
+    rulebooks: Sequence[list[Chunk]], season: int | None = None
+) -> tuple[list[Chunk], list[Edition]]:
+    """One document's rulebooks, earliest season first, as one list. `season`: the one whose rules
+    are in force, the first or the second of them. The first, if it isn't given."""
     current, *later = rulebooks
     chunks = current if later else mark_changes(current)
     editions = []
     for rulebook in later:
         chunks, edition = add_edition(chunks, rulebook)
         editions.append(edition)
+    seasons = [int(book[0].document_title[:4]) for book in rulebooks]
+    if season and season != seasons[0]:
+        if season not in seasons[1:2] or len(seasons) > 2:
+            raise ValueError(f"no rulebooks to show {season} as the current season: {seasons}")
+        chunks, editions[0] = as_of_the_later(chunks, editions[0], later[0])
     _file_under_chapters(chunks)
     return chunks, editions
 
@@ -204,6 +268,7 @@ def _file_under_chapters(chunks: Sequence[Chunk]) -> None:
     """An announced text is printed as "Changes for 2028 > C5.5", without its chapter, "Power
     unit". The rule it changes says which that is, and search needs to know."""
     home = {entry_of(c): c.heading_path for c in chunks if not c.announced}
+    home |= {family_of(c): c.heading_path for c in chunks if c.applies_from is None}
     for chunk in chunks:
         if chunk.announced and (path := home.get(family_of(chunk))):
             chunk.heading_path = [*chunk.heading_path[:2], *path]

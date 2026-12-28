@@ -85,8 +85,9 @@ def test_the_pinned_files_can_be_read_and_the_web_app_knows_their_edition():
     issues = [issue_of(d["url"]) for d in documents]
     assert [(i.season, i.key) for i in issues] == [(d["season"], d["key"]) for d in documents]
     # every address the web app asks for carries this, so that a cache can't outlive an update
-    known = re.search(r'EDITION = "([\d-]+)"', Path("web/lib/regulations.ts").read_text())[1]
-    assert known == edition(d["url"] for d in documents)
+    known = re.search(r'EDITION = "([\w-]+)"', Path("web/lib/regulations.ts").read_text())[1]
+    season = json.loads(Path("data/sources.json").read_text()).get("season", 2026)
+    assert known == edition((d["url"] for d in documents), season)
 
 
 def test_an_edition_names_every_issue_whatever_their_order():
@@ -96,6 +97,13 @@ def test_an_edition_names_every_issue_whatever_their_order():
         name.format(2026, "c_technical", 21),
         name.format(2026, "b_sporting", "09"),
     ]
-    assert edition(urls) == "2026-09-21-2027-02"
-    assert edition([*urls, "https://fia.com/other.pdf"]) == edition(reversed(urls))
-    assert edition([]) == ""
+    assert edition(urls, 2026) == "2026-09-21-2027-02"
+    assert edition([*urls, "https://fia.com/other.pdf"], 2026) == edition(reversed(urls), 2026)
+    assert edition([], 2026) == ""
+
+
+def test_the_same_files_are_another_edition_once_the_next_season_has_begun():
+    name = "https://fia.com/fia_{}_f1_regulations_-_section_b_sporting_-_iss_02_-_2026-12-10.pdf"
+    urls = [name.format(2026), name.format(2027)]
+    assert edition(urls, 2026) == "2026-02-2027-02"
+    assert edition(urls, 2027) == "2026-02-2027-02-in-2027"

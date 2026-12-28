@@ -5,7 +5,7 @@ from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
 
 from pitwall.answer.meanings import Meanings
-from pitwall.ingest.changes import family_of
+from pitwall.ingest.changes import EARLIEST, current_season, family_of
 from pitwall.ingest.chunker import join_parts
 from pitwall.ingest.models import Chunk
 from pitwall.library import entry_id
@@ -33,6 +33,8 @@ class Context:
 
     def __init__(self, chunks: Iterable[Chunk] = ()) -> None:
         chunks = list(chunks)
+        self.now = current_season(chunks)
+        self.before = max((c.applies_until or 0 for c in chunks if c.past), default=0) or None
         self._meanings = Meanings(chunks)
         self._versions: dict[str, list[Chunk]] = defaultdict(list)
         self._parts: dict[str, list[Chunk]] = defaultdict(list)
@@ -58,10 +60,11 @@ class Context:
                 ]
 
     def complete(
-        self, hits: Sequence[RetrievedChunk], places: int = PLACES
+        self, hits: Sequence[RetrievedChunk], places: int = PLACES, past: bool = False
     ) -> list[RetrievedChunk]:
         """The best `places` articles with what belongs to them. `hits` can hold more: from the
-        rest comes what fills a place that is left, and what refers to the best result."""
+        rest comes what fills a place that is left, and what refers to the best result. `past`:
+        also what the season before had instead."""
         best = self._whole_articles(hits, places)
         hits = self._add_neighbours(self._add_referring(best, hits))
         return [
@@ -71,7 +74,7 @@ class Context:
                     "refers_to": self._refers_to(h.chunk),
                 }
             )
-            for h in self._add_versions(self._add_meanings(hits))
+            for h in self._add_versions(self._add_meanings(hits), past)
         ]
 
     def _refers_to(self, chunk: Chunk) -> dict[str, str]:
@@ -175,13 +178,18 @@ class Context:
                     added += 1
         return out
 
-    def _add_versions(self, hits: Sequence[RetrievedChunk]) -> list[RetrievedChunk]:
-        """An answer about 2026 must not rest on the 2027 text alone, or the other way round."""
+    def _add_versions(
+        self, hits: Sequence[RetrievedChunk], past: bool = False
+    ) -> list[RetrievedChunk]:
+        """An answer about 2026 must not rest on the 2027 text alone, or the other way round. What
+        applied before this season is left out, unless it was asked for or comes back."""
         present = {h.chunk.chunk_id for h in hits}
         out: list[RetrievedChunk] = []
         for hit in hits:
             out.append(hit)
             for other in self._versions.get(family_of(hit.chunk), ()):
+                if other.past and not (past or any(c.kind == "restored" for c in other.changes)):
+                    continue
                 same_part = other.part == min(hit.chunk.part, other.total_parts)
                 if other.chunk_id not in present and same_part:
                     present.add(other.chunk_id)
@@ -194,7 +202,7 @@ class Context:
 # --- change claims ----------------------------------------------------------------
 
 _SENTENCE_END = re.compile(r"(?<=[.!?)])(?<!Art\.)(?<!No\.)\s+(?=[A-Z“\"(])")
-_LATER_YEAR = re.compile(r"\b(20[2-9]\d)\b")
+_ANY_YEAR = re.compile(r"\b(20[2-9]\d)\b")
 _CHANGES = re.compile(
     r"\b(?:chang|becom|amend|replac|increas|reduc|decreas|rais|lower|remov|introduc|extend|"
     r"shorten|will (?:then )?be|new\b)",
@@ -224,18 +232,21 @@ def _says_change(sentence: str, cited: Sequence[Chunk]) -> bool:
 
 
 def _unbacked(sentence: str, cited: Sequence[Chunk]) -> list[str]:
-    """Later years the sentence names although no cited article has an approved change for
-    them, and none of their texts names them (as the table in Art. C8.1.8 does). A later rulebook
-    that repeats the article backs what it says, but not that it changes."""
+    """Other years than this one that the sentence names although no cited article has an approved
+    change for them, and none of their texts names them (as the table in Art. C8.1.8 does). Another
+    rulebook that repeats the article backs what it says, but not that it changes."""
     season = min((int(c.document_title[:4]) for c in cited), default=0)
     backed = {y for c in cited for ch in c.changes for y in (ch.year, ch.until)}
     backed |= {c.applies_from for c in cited}
+    # what an article says since this season, it didn't say before
+    backed |= {ch.year - 1 for c in cited for ch in c.changes if ch.year <= season}
     if not _says_change(sentence, cited):
         backed |= {c.same_in for c in cited}
     return [
         year
-        for year in dict.fromkeys(_LATER_YEAR.findall(sentence))
-        if int(year) > season
+        for year in dict.fromkeys(_ANY_YEAR.findall(sentence))
+        if int(year) != season
+        and int(year) >= EARLIEST
         and int(year) not in backed
         and not any(year in c.text for c in cited)
         and not _NO_CHANGE.search(sentence)

@@ -170,7 +170,7 @@ def run_setup(
                 for h in hits[: max(k, 5)]
             ]
             if answerer is not None:
-                passages = answerer.passages(hits)
+                passages = answerer.passages(q.question, hits)
                 prompt = answerer.fingerprint(q.question, passages)
                 old = cached.get(q.id)
                 if old is not None and _answer_reusable(old, model, prompt):

@@ -32,6 +32,9 @@ class DeletedRule(BaseModel):
     text: str = Field(description="Its opening paragraph, to recognise it by. Not a rule.")
     document: str = Field(description="DocumentInfo.key")
     issue: str
+    season: int | None = Field(
+        default=None, description="Of the rulebook that shows it, if that isn't the current one."
+    )
     page: int = Field(description="1-based PDF page it is shown on.")
     pdf_url: str | None = None
     number_now: str | None = Field(
@@ -83,18 +86,23 @@ class Chunk(BaseModel):
     page_start: int
     page_end: int
     applies_from: int | None = Field(
-        default=None, description="Set for the text of a later season: the first it applies to."
+        default=None,
+        description="Set for a text that isn't in force now, but in a later season or an "
+        "earlier one: the first it applies to.",
     )
     applies_until: int | None = Field(
         default=None, description="Last season this text applies to, if an approved change ends it."
     )
+    past: bool = Field(default=False, description="An earlier season's text: no longer in force.")
     family: str | None = Field(
         default=None,
         description="Entry this is another season's version of, where its number doesn't say so: "
         "'sporting:B8.2.9' for 'sporting:B8.2.7@2027'.",
     )
     same_in: int | None = Field(
-        default=None, description="Later season whose rulebook repeats this text word for word."
+        default=None,
+        description="Another season whose rulebook has this text word for word: the next one, or "
+        "the one before.",
     )
     same_as: str | None = Field(
         default=None,

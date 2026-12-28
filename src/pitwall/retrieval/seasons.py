@@ -1,6 +1,6 @@
 """Which rules a question is searched in: those in force in the season it asks about.
 
-Next season's rulebook is stored next to this season's, and most changed articles read almost the
+Another season's rulebook is stored next to this season's, and most changed articles read almost the
 same in both. Searching all of it at once made the results worse: two versions of a rule took two
 places, word search preferred one and meaning search the other so that neither got the credit of
 both, and every repeated word counted as less rare. Searching one season's rules ranks them as if
@@ -14,22 +14,40 @@ import re
 from collections import defaultdict
 from collections.abc import Iterable
 
-from pitwall.ingest.changes import family_of, season
+from pitwall.ingest.changes import current_season, family_of, season
 from pitwall.ingest.models import Chunk
 
 _YEAR = re.compile(r"\b20[2-9]\d\b")
 _NEXT_YEAR = re.compile(r"\bnext (?:year|season|championship)\b", re.IGNORECASE)
+_LAST_YEAR = re.compile(r"\blast (?:year|season|championship)\b", re.IGNORECASE)
 _IN_YEAR = re.compile(
     r"\s*\b(?:(?:in|for|from|by|until|during|since) )?(?:the )?"
-    r"(?:20[2-9]\d|next (?:year|season|championship))\b",
+    r"(?:20[2-9]\d|(?:next|last) (?:year|season|championship))\b",
     re.IGNORECASE,
 )
 _ABOUT_CHANGES = re.compile(r"\b(?:chang|new\b|differ|updat|amend)", re.IGNORECASE)
+# "What changed this year?", "Is the rain hazard still a thing?", "Did it use to be longer?"
+_SINCE_BEFORE = re.compile(
+    r"\b(?:chang|differ|updat|amend)\w* (?:this|for|since|from|compared)\b|"
+    r"\bwhat(?:'s| is| has| have)? (?:\w+ )?(?:new|chang\w+|differ\w+)\b|"
+    r"\b(?:used? to be|previous(?:ly)?|compared (?:to|with)|any ?more|no longer|still)\b",
+    re.IGNORECASE,
+)
 
 
 def years_asked(question: str, now: int) -> list[int]:
     years = {int(year) for year in _YEAR.findall(question)}
-    return sorted(years | {now + 1} if _NEXT_YEAR.search(question) else years)
+    years |= {now + 1} if _NEXT_YEAR.search(question) else set()
+    return sorted(years | {now - 1} if _LAST_YEAR.search(question) else years)
+
+
+def asks_about_the_past(question: str, now: int) -> bool:
+    """Whether the rules of the season before belong in the answer: it is asked about by its year,
+    or what is different now."""
+    years = years_asked(question, now)
+    if any(year < now for year in years) or _SINCE_BEFORE.search(question):
+        return True
+    return now in years and bool(_ABOUT_CHANGES.search(question))
 
 
 def in_force(chunk: Chunk, year: int) -> bool:
@@ -41,16 +59,15 @@ class Seasons:
         self._articles: dict[str, list[Chunk]] = defaultdict(list)
         for chunk in chunks:
             self._articles[family_of(chunk)].append(chunk)
-        self._years = sorted({season(c) for parts in self._articles.values() for c in parts})
+        chunks = [c for parts in self._articles.values() for c in parts]
+        self._now = current_season(chunks)
+        self._years = sorted({self._now, *(season(c) for c in chunks)})
         self._rules: dict[int, frozenset[str]] = {}
 
     def asked(self, question: str) -> int:
-        """The season a question is about: this one, unless it names a later one."""
-        if not self._years:
-            return 0
-        now = self._years[0]
-        wanted = max(years_asked(question, now), default=now)
-        return max((y for y in self._years if y <= wanted), default=now)
+        """The season a question is about: this one, unless it names another."""
+        wanted = max(years_asked(question, self._now), default=self._now)
+        return max((y for y in self._years if y <= wanted), default=self._now)
 
     def rules(self, year: int) -> frozenset[str]:
         """Chunk ids to search for a season. An article without any text in force then is kept

@@ -299,7 +299,7 @@ def _asked_before(answerer: Answerer, question: str) -> AskResponse | None:
     article that the answer cites."""
     if not (alike := get_cache().alike(question)):
         return None
-    hits = answerer.passages(answerer.search(question))
+    hits = answerer.passages(question, answerer.search(question))
     found = {entry_id(hit.chunk) for hit in hits}
     return next((a for a in alike if {c.entry_id for c in a.citations} <= found), None)
 
@@ -486,10 +486,11 @@ def browsed_library(
     ] = None,
 ) -> Library:
     """The web app is deployed minutes before this API and keeps what it gets for an hour. It says
-    which issues it was built for, so that it doesn't keep the text of the ones before."""
+    which issues and season it was built for, so that it doesn't keep the text of the ones
+    before."""
     if edition:
-        books = [book for d in library.documents() for book in (d, *d.later)]
-        ours = edition_of(book.pdf_url for book in books if book.pdf_url)
+        books = [book for d in library.documents() for book in (d, *d.earlier, *d.later)]
+        ours = edition_of((book.pdf_url for book in books if book.pdf_url), library.now)
         if ours and edition != ours:
             raise HTTPException(status_code=409, detail=f"This API has edition {ours}")
     return library

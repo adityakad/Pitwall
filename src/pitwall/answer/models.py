@@ -38,13 +38,14 @@ class Citation(BaseModel):
     title: str | None
     page: int = Field(description="1-based PDF page where the article starts.")
     applies_from: int | None = Field(
-        default=None, description="Set when the quote is an approved change for a future year."
+        default=None,
+        description="Set when the quote isn't the rule in force: the first season it applies to.",
     )
     applies_until: int | None = Field(
         default=None, description="Last season the quoted text applies to, if a change ends it."
     )
     same_in: int | None = Field(
-        default=None, description="Later season whose own rulebook repeats this rule word for word."
+        default=None, description="Another season whose own rulebook has this rule word for word."
     )
     quote: str = Field(description="Verbatim snippet from the article supporting the answer.")
     table_heading: list[str] | None = Field(

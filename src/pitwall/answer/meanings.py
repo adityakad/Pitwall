@@ -17,7 +17,7 @@ from collections.abc import Iterable
 
 from pitwall.abbreviations import abbreviation
 from pitwall.annotations import Definitions
-from pitwall.ingest.changes import season
+from pitwall.ingest.changes import current_season
 from pitwall.ingest.models import Chunk
 from pitwall.library import entry_id
 
@@ -54,15 +54,18 @@ def _tells(chunk: Chunk, name: str = "") -> bool:
 class Meanings:
     def __init__(self, chunks: Iterable[Chunk] = ()) -> None:
         chunks = list(chunks)
+        self._now = current_season(chunks)
         by_id = {entry_id(c): c for c in chunks}
+        articles = {(c.document, c.article_id, c.applies_from): c for c in by_id.values()}
         self._said_in: dict[str, Chunk] = {}  # definition -> the text that says what it means
         for eid, chunk in by_id.items():
             if ":" not in eid.partition(":")[2]:
                 continue
             said_in = chunk
             if elsewhere := _ELSEWHERE.search(" ".join(chunk.text.split())):
-                article = f"{chunk.document}:{elsewhere[1]}"
-                said_in = by_id.get(f"{article}@{chunk.applies_from}") or by_id.get(article)
+                article = (chunk.document, elsewhere[1])
+                said_in = articles.get((*article, chunk.applies_from))
+                said_in = said_in or articles.get((*article, None))
             if said_in is not None and _tells(said_in, chunk.title or ""):
                 self._said_in[eid] = said_in
         self._definitions = Definitions({eid: (by_id[eid], "") for eid in self._said_in})
@@ -80,9 +83,13 @@ class Meanings:
         uses = Counter(eid for c in chunks for eid in self._used_in(c))
         self._rare = {eid for eid in self._said_in if uses[eid] <= MAX_USES}
 
+    def _year(self, chunk: Chunk) -> int:
+        """The season whose definitions a text goes by."""
+        return chunk.applies_from or self._now
+
     def _used_in(self, chunk: Chunk) -> dict[str, str]:
         used = self._definitions.used_in(
-            chunk.text, chunk.document, season(chunk), exclude=entry_id(chunk)
+            chunk.text, chunk.document, self._year(chunk), exclude=entry_id(chunk)
         )
         return {term.entry_id: term.forms[0] for term in used}
 
@@ -96,5 +103,5 @@ class Meanings:
 
     def abbreviations(self, chunk: Chunk) -> dict[str, str]:
         """{'TTCS': 'Total Time Classified Session (such as ...)'}, for those the text uses."""
-        used = self._abbreviations.used_in(chunk.text, chunk.document, season(chunk))
+        used = self._abbreviations.used_in(chunk.text, chunk.document, self._year(chunk))
         return {term.forms[0]: self._short[term.entry_id] for term in used}

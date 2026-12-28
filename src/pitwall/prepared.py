@@ -68,10 +68,12 @@ def load_saved(path: Path) -> list[Prepared]:
 
 
 def quotes_hold(response: AskResponse, find_parts: Callable[[str], list[Chunk]]) -> bool:
-    """Every quote is still in the article it is from."""
+    """Every quote is still in the article it is from, and that holds for the same seasons: what
+    was the rule when the answer was written may have ended since."""
     return all(
         any(
-            quote_in_text(c.quote, part.text) or table_row(c.quote, part.text)
+            part.applies_from == c.applies_from
+            and (quote_in_text(c.quote, part.text) or table_row(c.quote, part.text))
             for part in find_parts(c.entry_id)
         )
         for c in response.citations
@@ -120,7 +122,7 @@ def prepare(
     for i, q in enumerate(questions):
         old = saved.get(q.slug)
         hits = answerer.search(q.question)
-        sha = answerer.fingerprint(q.question, answerer.passages(hits))
+        sha = answerer.fingerprint(q.question, answerer.passages(q.question, hits))
         same = old is not None and old.response.question == q.question and old.prompt_sha == sha
         if same and q.slug not in again:
             answerer.explain(old.response, q.question, hits)  # searching again costs nothing
@@ -155,7 +157,7 @@ def checked(
         if not (r.in_scope and r.judge and outcome(r) == "right") or r.dropped_claims:
             continue
         hits = answerer.search(r.question)
-        if answerer.fingerprint(r.question, answerer.passages(hits)) != r.prompt_sha:
+        if answerer.fingerprint(r.question, answerer.passages(r.question, hits)) != r.prompt_sha:
             continue
         old = saved.get(r.id)
         same = old and (old.response.question, old.response.answer) == (r.question, r.answer)

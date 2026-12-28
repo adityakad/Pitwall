@@ -32,7 +32,9 @@ class SharedAnswer(BaseModel):
     citations: list[Citation] = Field(default_factory=list)
     answered_on: date
     outdated: bool = Field(
-        default=False, description="A quote is no longer in the regulations as published now."
+        default=False,
+        description="A quote is no longer in the regulations as published now, or was the rule "
+        "when the answer was given and isn't any more.",
     )
     trace_id: str | None = Field(default=None, exclude=True)  # ours, to file a rating under
 
@@ -96,6 +98,8 @@ def read_token(
         if chunk is None:
             outdated = True
             chunk = parts[0] if parts else None
+        elif chunk.past and int(content["d"][:4]) <= chunk.applies_until:
+            outdated = True
         citations.append(_citation(chunk_id, page, quote, chunk, row[0] if row else None))
     return SharedAnswer(
         question=content["q"],

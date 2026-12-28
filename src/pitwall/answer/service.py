@@ -21,7 +21,7 @@ from pitwall.answer.context import (
 )
 from pitwall.answer.generator import Generation, Generator
 from pitwall.answer.models import AskResponse, Citation, ReadPassage, Turn, Usage
-from pitwall.answer.prompt import SYSTEM, build_prompt, prompt_sha
+from pitwall.answer.prompt import SYSTEM, build_prompt, prompt_sha, system_prompt
 from pitwall.answer.verify import (
     as_abbreviated,
     list_quote,
@@ -36,6 +36,7 @@ from pitwall.ingest.models import Chunk, DeletedRule
 from pitwall.library import entry_id
 from pitwall.pricing import estimate_cost
 from pitwall.retrieval.base import RetrievedChunk, Retriever, summarize
+from pitwall.retrieval.seasons import asks_about_the_past
 from pitwall.tracing import Tracer, span
 
 logger = logging.getLogger("pitwall.answer")
@@ -80,6 +81,8 @@ class Answerer:
         self.prices = prices
         self.condenser = condenser
         self.context = context or Context()
+        now, before = self.context.now, self.context.before
+        self.system = system_prompt(now, before) if now else SYSTEM
         self.deleted = deleted
 
     def search(self, question: str) -> list[RetrievedChunk]:
@@ -87,14 +90,15 @@ class Answerer:
         the best can be parts of one article, and one further down can build on the best."""
         return self.retriever.search(question, k=REACH * self.k)
 
-    def passages(self, hits: list[RetrievedChunk]) -> list[RetrievedChunk]:
+    def passages(self, question: str, hits: list[RetrievedChunk]) -> list[RetrievedChunk]:
         """What the model reads: the best k articles, those that build on them, what their terms
         mean and other years' versions."""
-        return self.context.complete(hits, self.k)
+        past = asks_about_the_past(question, self.context.now)
+        return self.context.complete(hits, self.k, past)
 
     def fingerprint(self, question: str, passages: list[RetrievedChunk]) -> str:
         """Changes with anything that could change the answer to these passages."""
-        return prompt_sha(question, passages, self.generator.thinking)
+        return prompt_sha(question, passages, self.generator.thinking, self.system)
 
     def ask(
         self, question: str, history: Sequence[Turn] = (), on_event: Events | None = None
@@ -118,7 +122,7 @@ class Answerer:
             with span("retrieval", as_type="retriever", input={"query": query}) as obs:
                 hits = self.search(query)
                 obs.update(output=summarize(hits), metadata={"setup": setup})
-            emit("sources", {"passages": [passage_summary(h) for h in self.passages(hits)]})
+            emit("sources", {"passages": [passage_summary(h) for h in self.passages(query, hits)]})
             response = self.answer(query, hits, on_event=emit)
             response.question = question
             self.explain(response, query, hits)
@@ -147,7 +151,7 @@ class Answerer:
         """Adds what the model read and how each article was found: its place in the word search,
         the meaning search and both together."""
         read: dict[str, ReadPassage] = {}
-        for hit in self.passages(hits):
+        for hit in self.passages(query, hits):
             c = hit.chunk
             read.setdefault(  # the best part of an article that is stored in several
                 entry_id(c),
@@ -206,7 +210,7 @@ class Answerer:
         return response
 
     def _answer(self, question: str, hits: list[RetrievedChunk], emit: Events) -> AskResponse:
-        hits = self.passages(hits)
+        hits = self.passages(question, hits)
         base = {"question": question, "retrieval_setup": self.retriever.name}
         if not hits or (self.min_score is not None and hits[0].score < self.min_score):
             return AskResponse(
@@ -273,11 +277,14 @@ class Answerer:
         )
 
     def _generate(self, prompt: str) -> Generation:
-        messages = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": prompt}]
+        messages = [
+            {"role": "system", "content": self.system},
+            {"role": "user", "content": prompt},
+        ]
         with span(
             "generation", as_type="generation", model=self.generator.model, input=messages
         ) as obs:
-            generation = self.generator.generate(SYSTEM, prompt)
+            generation = self.generator.generate(self.system, prompt)
             usage = generation.usage
             cost = estimate_cost(usage.model, usage.input_tokens, usage.output_tokens, self.prices)
             usage.cost_usd = cost.total if cost else None
@@ -325,10 +332,11 @@ def total_cost(response: AskResponse) -> float | None:
 
 def say_deleted(rule: DeletedRule) -> str:
     number = f" Its number now belongs to “{rule.number_now}”." if rule.number_now else ""
+    book = f"{rule.season} " if rule.season else ""
     return (
         f"The FIA has deleted the “{rule.title}” rule, so it no longer applies. {rule.issue} of "
-        f"the {rule.document.capitalize()} Regulations still shows it on page {rule.page}, as "
-        f"Art. {rule.article_id}, with a line through it.{number}"
+        f"the {book}{rule.document.capitalize()} Regulations still shows it on page {rule.page}, "
+        f"as Art. {rule.article_id}, with a line through it.{number}"
     )
 
 

@@ -44,14 +44,18 @@ def issue_of(url: str) -> Issue | None:
     return Issue(int(m["season"]), SECTIONS[m["section"].upper()].key, int(m["number"]), url)
 
 
-def edition(urls: Iterable[str]) -> str:
-    """Which files the texts are from: "2026-09-21-2027-02-05" stands for Issue 09 of the 2026
-    Sporting Regulations, Issue 21 of the Technical ones, and so on."""
+def edition(urls: Iterable[str], season: int) -> str:
+    """Which files the texts are from, and which season they are read for:
+    "2026-09-21-2027-02-05" stands for Issue 09 of the 2026 Sporting Regulations, Issue 21 of the
+    Technical ones, and so on. "-in-2027" follows once a later season than the first is current,
+    as the same files then say something else."""
     issues = sorted(i for url in urls if (i := issue_of(url)))
-    return "-".join(
-        f"{season}-" + "-".join(f"{i.number:02d}" for i in found)
-        for season, found in groupby(issues, key=lambda i: i.season)
+    files = "-".join(
+        f"{year}-" + "-".join(f"{i.number:02d}" for i in found)
+        for year, found in groupby(issues, key=lambda i: i.season)
     )
+    first = issues[0].season if issues else season
+    return files if season <= first else f"{files}-in-{season}"
 
 
 def listed(html: str) -> list[Issue]:

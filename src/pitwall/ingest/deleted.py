@@ -62,6 +62,28 @@ def deleted_rules(
     return found
 
 
+def from_before(
+    rules: Iterable[DeletedRule], chunks: Sequence[Chunk], season: int
+) -> list[DeletedRule]:
+    """The rules an earlier season's rulebook showed crossed out, seen from the current one, as
+    people go on asking about them: without those that are rules again."""
+    now = [c for c in chunks if c.applies_from is None]
+    titles = {c.article_id: c.title for c in now}
+    return [
+        rule.model_copy(update={"season": season, "number_now": titles.get(rule.article_id)})
+        for rule in rules
+        if not any(rule.title.lower() in f"{c.title} {c.text}".lower() for c in now)
+    ]
+
+
+def not_seen_before(rules: Iterable[DeletedRule], chunks: Sequence[Chunk]) -> list[DeletedRule]:
+    """The rules a new season's rulebook shows crossed out, without those that applied in the
+    season before: their text is still here, and says what became of it. One of them only
+    moved ("[Moved to C7.5]")."""
+    known = {(c.article_id, c.title) for c in chunks if c.past}
+    return [rule for rule in rules if (rule.article_id, rule.title) not in known]
+
+
 def _words(text: str) -> list[str]:
     """Lowercase words, without a plural "s"."""
     return [w[:-1] if len(w) > 3 and w.endswith("s") else w for w in _WORD.findall(text.lower())]

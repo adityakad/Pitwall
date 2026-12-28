@@ -42,7 +42,8 @@ _SYMBOLS = {"\uf0fb": "✗", "\uf0fc": "✓"}
 _LIGATURES = str.maketrans({"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl"})
 # One file calls its "ff" shape an opening quote ("different" is "di" + quote + "erent"). A quote
 # never opens straight after a letter.
-_FF_AS_QUOTE = re.compile("(?<=[A-Za-z])\N{LEFT SINGLE QUOTATION MARK}")
+# Another calls it "a" in its headings: "affecting" is "aaecting".
+_FF_MISNAMED = re.compile("(?<=[A-Za-z])\N{LEFT SINGLE QUOTATION MARK}|(?<=\\ba)a(?=ect)")
 
 _WRAP = "\ue000"  # where the text of a table cell goes on in the next line
 
@@ -738,7 +739,7 @@ class _PageText:
         self.page[NameObject("/Contents")] = stream
         try:
             text = (self.page.extract_text() or "").translate(_LIGATURES)
-            return _FF_AS_QUOTE.sub("ff", text)
+            return _FF_MISNAMED.sub("ff", text)
         finally:
             self.page[NameObject("/Contents")] = original
 

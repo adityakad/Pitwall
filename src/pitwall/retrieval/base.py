@@ -70,7 +70,7 @@ def index_text(chunk: Chunk) -> str:
 
 def _seasons(chunk: Chunk) -> str:
     """Later years this text applies in, so a question about 2028 can find it."""
-    if chunk.applies_from:
+    if chunk.applies_from and not chunk.past:
         only = " only" if chunk.applies_until == chunk.applies_from else ""
         return f"(Approved change applying from {chunk.applies_from}{only})"
     again = [c.year for c in chunk.changes if c.kind == "restored"]

@@ -1,8 +1,8 @@
 """The whole rulebook at a glance, for the front page of the web app's regulations.
 
 `web/public/rulebook.json` holds every rule of every section: where it is, what it is called and
-what becomes of it next season. No regulation text beyond a title or a few opening words. It is
-built with the atlas (`make atlas`) and committed, so that the page opens without the API.
+what becomes of it in the season after. No regulation text beyond a title or a few opening words.
+It is built with the atlas (`make atlas`) and committed, so that the page opens without the API.
 """
 
 from collections.abc import Mapping
@@ -14,8 +14,8 @@ from pitwall.library import EntrySummary, Library
 WALL_PATH = Path("web/public/rulebook.json")
 LABEL_CHARS = 64
 
-# (id now, name, what becomes of it next season, id then): the last two are left out if nothing
-# does. A new rule only has an id then.
+# (id in the first season, name, what becomes of it in the next, id then): the last two are left
+# out if nothing does. A new rule only has an id then.
 Rule = list[str]
 
 
@@ -40,7 +40,7 @@ def _place(chapter: str) -> tuple[bool, int]:
 
 
 def section_rules(library: Library, document: str, season: int) -> list[dict]:
-    """The chapters of a section with the rules of this season and the next, in reading order: a
+    """The chapters of a section with the rules of `season` and the next, in reading order: a
     rule that goes stays next to the rule it followed."""
     chapters: dict[str, dict] = {}
     names: dict[str, tuple[str, str]] = {}  # family -> chapter, label
@@ -89,13 +89,15 @@ def build(library: Library, sources: Mapping[str, str]) -> dict:
     for letter, section in SECTIONS.items():
         if (doc := documents.get(section.key)) is None:
             continue
-        books = [doc, *(b for b in doc.later if b.season == doc.season + 1)]
+        # the last two seasons that have a rulebook: what changes, or what just has
+        season = max(library.first, library.latest - 1)
+        books = [b for b in (*doc.earlier, doc, *doc.later) if 0 <= b.season - season <= 1]
         sections.append(
             {
                 "key": section.key,
                 "letter": letter,
                 "books": [{"season": b.season, "issue": b.issue, "pdf": b.pdf_url} for b in books],
-                "chapters": section_rules(library, section.key, doc.season),
+                "chapters": section_rules(library, section.key, season),
             }
         )
     return {"sources": dict(sources), "sections": sections}
