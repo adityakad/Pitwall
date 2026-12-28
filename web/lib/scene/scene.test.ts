@@ -26,7 +26,7 @@ it("gives every part of the car some rules and an entry to read", () => {
 
 it("counts the rules of a part as they are now", () => {
   const { rules, lines, first } = atlas.parts.get("gearbox")!;
-  const now = atlas.entries.filter((e) => e.part === "gearbox" && !e.id.includes("@"));
+  const now = atlas.entries.filter((e) => e.part === "gearbox" && labelFor(e).year === undefined);
   expect([rules, lines]).toEqual([now.length, now.reduce((n, e) => n + e.lines, 0)]);
   expect(first).toBe(now[0].id);
 });
@@ -113,7 +113,8 @@ it("knows which text is the rule, whichever season it is", () => {
 
 it("labels entries by article and year, and definitions by name", () => {
   const byId = (id: string) => atlas.entries.find((e) => e.id === id)!;
-  expect(labelFor(byId("sporting:B5.2.2@2027"))).toMatchObject({ name: "B5.2.2", year: 2027 });
+  expect(labelFor(byId("sporting:B5.2.2@2027"))).toMatchObject({ name: "B5.2.2", year: undefined });
+  expect(labelFor(byId("sporting:B5.2.2"))).toMatchObject({ name: "B5.2.2", year: 2026 });
   expect(labelFor(byId("technical:Appendix C1:car-mass"))).toEqual({ name: "Car Mass" });
   expect(chapterName("ARTICLE B4: LAP TIME CLASSIFIED SESSIONS (LTCS)")).toBe("Lap time classified sessions");
 });

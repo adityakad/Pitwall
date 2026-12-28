@@ -20,7 +20,7 @@ test("picking a part shows its rules and a question to ask", async ({ page }) =>
   await expect(card).toHaveCSS("opacity", "1");
   await expect(card.getByRole("link", { name: "Read these rules" })).toHaveAttribute(
     "href",
-    /^\/regulations\/technical\/C3\.11\.1$/,
+    /^\/regulations\/technical\/C3\.11\.1@2027$/,
   );
   expect((await drawn(page)).equals(before), "the camera turned to the part").toBe(false);
 

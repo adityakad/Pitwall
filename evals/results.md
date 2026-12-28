@@ -1,25 +1,25 @@
 # Eval results
 
-Generated 2026-12-26 09:15 UTC from commit `a2ed399`.
-Dataset: `evals/questions.jsonl` (all: 180 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `gemini-3.1-flash-lite`.
+Generated 2026-12-28 07:17 UTC from commit `a1a51cc`.
+Dataset: `evals/questions.jsonl` (all: 186 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `n/a`.
 Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).
 
 | Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Completeness | Refusal acc. | False changes | p50 latency | Avg tokens in / out | Est. cost / 1k questions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `hybrid` | 97.5% | 0.828 | 97.5% | 98.1% | 98.7% | 96.8% | 100.0% | 0 | 3.8 s | 3991 / 1704 | $5.46 |
+| `hybrid` | 97.6% | 0.825 | 98.2% | 98.2% | 98.7% | 97.4% | 100.0% | 0 | 5.2 s | 3797 / 1658 | $5.28 |
 
-**What this measured.** The first version with all six sections that is good enough to go live. In one pass 165 of 180 were right: 140 of the 152 older questions, the same as on the version before, and 25 of the 28 new ones. Then five faults were fixed that reading the answers had shown (limits added up, one more engine this season not told at once, "unless" turned around, an article named without a quote, a short answer said twice). Nine questions got another prompt by that and were asked again (`s042`, `s043`, `e005`, `e006`, `e033`, `e034`, `e035`, `n003`, `n017`); seven answers that code changed were judged again (`s006`, `s013`, `s035`, `s045`, `t064`, `t065`, `t075`). That gave 145 and 25. The other 164 are from the one pass.
+167 in-scope and 19 out-of-scope questions per setup.
 
-161 in-scope and 19 out-of-scope questions per setup.
+**10 answers weren't checked for what they leave out.**
 
 ## By kind of question
 
 | Setup | Questions | In + out of scope | Hit@5 | Citation acc. | Answer rate | Faithfulness | Completeness | Refusal acc. |
 |---|---|---|---|---|---|---|---|---|
-| `hybrid` | rulebook's words | 85 + 12 | 96.5% | 100.0% | 100.0% | 100.0% | 96.5% | 100.0% |
-| `hybrid` | everyday words | 31 + 4 | 96.8% | 93.5% | 96.8% | 100.0% | 93.3% | 100.0% |
-| `hybrid` | about 2027 | 16 + 1 | 100.0% | 100.0% | 100.0% | 93.8% | 100.0% | 100.0% |
-| `hybrid` | general, financial and operational | 29 + 2 | 100.0% | 93.1% | 93.1% | 96.3% | 100.0% | 100.0% |
+| `hybrid` | rulebook's words | 85 + 12 | 96.5% | 100.0% | 100.0% | 98.8% | 98.8% | 100.0% |
+| `hybrid` | everyday words | 31 + 4 | 96.8% | 96.8% | 96.8% | 100.0% | 100.0% | 100.0% |
+| `hybrid` | naming a season | 22 + 1 | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
+| `hybrid` | general, financial and operational | 29 + 2 | 100.0% | 93.1% | 93.1% | 96.3% | 88.9% | 100.0% |
 
 **Definitions** (in-scope = questions the regulations answer; out-of-scope = the ones they don't)
 
@@ -42,29 +42,27 @@ Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).
 
 **Retrieval misses (no expected article in top 5)**
 
-- `s012` Can a team appeal a grid penalty given for exceeding the power unit allocation? expected B1.9.7; got B8.2.8, E4.1.1, E9.1.1, E9.1.1, E9.3.1
+- `s012` Can a team appeal a grid penalty given for exceeding the power unit allocation? expected B1.9.7; got B8.2.6, E4.1.1, E9.1.1, E9.1.1, E9.3.1
 - `s030` How are teams told that a Virtual Safety Car has been deployed in a race? expected B5.12.1; got B5.13.2, B5.12, Appendix A1, B5.13.1, B7.2.4
-- `s052` How many demonstration events can a team run with a current car? expected B11.7.1; got B11.7.2, B11.2.7, B11.7.3, B11.2.7, B11.2.7
+- `s052` How many demonstration events can a team run with a current car? expected B11.7.1; got B11.7.2, B11.7.3, B11.2.7, B11.2.7, B10.1.2
 - `e010` How much space is there between cars lined up on the grid? expected B5.1.2; got B2.3.4, B2.5.4, B2.5.4, B2.3.4, B5.10.2
 
 **Citation misses**
 
-- `e016` How much battery energy can be recovered per lap? expected C5.2.10; got C5.2.18
 - `e022` How much fuel has to be left in the tank for testing? expected C6.5.2; got refused
 - `r006` What is the maximum number of races in a season? expected A2.1.2; got refused
 - `r018` Which costs can a power unit manufacturer leave out of its cost cap for staff bonuses? expected E3.1.1; got refused
 
 **Judged not fully supported**
 
-- `n016` Can PU-ANC components be swapped between sealed elements without a penalty in 2027? expected B8.2.4; got B8.2.4 (unsupported: The passages state that the rule is not in the 2027 rulebook, but they do not state that the practice is prohibited or that a penalty would be incurred in 2027.)
-- `r025` How many test benches can a power unit manufacturer use? expected F5.1.9; got F5.1.9, F5.1.7, F5.1.5 (partially_supported: The claim that a manufacturer may have an additional ES test bench is redundant and misleading because the ES test bench is already included in the total count of eleven benches defined in Article F5.1.9.e/f, rather than being an extra allowance outside of that limit.)
+- `t084` What categories are power unit components classified into? expected C18.1.1; got C18.1.1 (partially_supported: The answer correctly identifies the four categories of Power Unit components based on the provided passage. However, the final claim regarding Appendix C4 and Article C17 is not supported by the provided text.)
+- `r026` Can a team's F1 staff share an office with its other businesses in 2027? expected F6.1.1@2027, F6.2.1@2027, F6.2.10@2027; got F6.2.3, F6.2.10 (partially_supported: The cited passages do not contain an Article F6.2.1, and the provided text does not explicitly state the objective of the regulations. While the conclusion that F1 staff cannot share an office with non-F1 staff is supported by the segregation requirements in the provided passages, the reference to a non-existent article and the claim regarding the regulation's objective are unsupported.)
 
 **Left something out**
 
-- `s021` If a qualifying session is interrupted, is the lost running time made up? Not stated: not necessarily if no car could still have started a timed lap
-- `s032` What happens around the track when the Safety Car is deployed? Not stated: the message SAFETY CAR DEPLOYED
-- `s043` Do drivers with a new power unit manufacturer get extra power unit elements? Not stated: in 2026 every driver gets it
-- `e013` How many sets of intermediates does each driver get on a sprint weekend? Not stated: a sixth only if intermediates were used in FP1, Sprint Qualifying or the Sprint
-- `e016` How much battery energy can be recovered per lap? Not stated: 8.5 MJ; up to 0.5 MJ more under conditions; the limit may be lower at some Competitions
+- `s037` How many sets of soft tyres does each driver get at a standard weekend? Not stated: seven at a standard weekend with ICTT
+- `r007` What does it cost a team to file an appeal in 2027? Not stated: a non-refundable fee of 30,000 euros
+- `r010` How much can an engine manufacturer charge a customer team for its power units? Not stated: 22 million euros at most
+- `r014` Can a team lose championship points for breaking the cost cap? Not stated: a Material Overspend Breach, 2% or more over, brings a deduction of Constructors' Championship points
 
 </details>

@@ -339,7 +339,10 @@ def test_a_condition_that_only_names_this_season_is_met_by_everyone():
         "b. If the supplier is in its first year.",
     )
     hits = [hit(BY_ID["B8.2.2"]), hit(extra)]
-    said = 'Article B8.2.3 applies to every driver today, because its condition "In the 2026 Champ'
+    said = (
+        "The conditions listed in Article B8.2.3 are alternatives: one is enough. "
+        'It applies to every driver today, because "In the 2026 Champ'
+    )
     assert said in build_prompt("How many MGU-Ks?", hits)
     assert "applies to every driver" not in build_prompt("How many MGU-Ks in 2027?", hits)
     unmet = extra.model_copy(update={"text": extra.text.replace("2026", "2027")})
@@ -351,16 +354,19 @@ def test_a_condition_is_met_in_the_season_the_question_is_about():
     text = "B8.2.3 One more:\na. In the {} Championship"
     now = version("B8.2.3", text.format("2026")).model_copy(update={"applies_until": 2026})
     later = version("B8.2.3", text.format("2026, 2027 and 2028"), 2027)
-    every = 'Article {} applies to every driver {}, because its condition "In the 2026'
+    every = (
+        "Article {} are alternatives: one is enough. "
+        'It applies to every driver {}, because "In the 2026'
+    )
     old, new = "B8.2.3", "B8.2.3 (2027 version)"
     both = [hit(now), hit(later)]
     asked_2027 = build_prompt("How many MGU-Ks in 2027?", both)
     assert every.format(new, "in 2027") in asked_2027
-    assert "Article B8.2.3 applies to every driver" not in asked_2027
+    assert "Article B8.2.3 are alternatives" not in asked_2027
     assert every.format(new, "in 2028") in build_prompt("How many MGU-Ks in 2028?", both)
     assert "applies to every driver" not in build_prompt("How many MGU-Ks in 2029?", both)
     today = build_prompt("How many MGU-Ks?", both)
-    assert every.format(old, "today") in today and "version) applies to every" not in today
+    assert every.format(old, "today") in today and "version) are alternatives" not in today
     compared = build_prompt("More MGU-Ks in 2027 than in 2026?", both)
     assert every.format(old, "today") in compared and every.format(new, "in 2027") in compared
 

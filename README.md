@@ -6,34 +6,34 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 
 | | |
 |---|---|
-| Live demo | **[pitwall-web-one.vercel.app](https://pitwall-web-one.vercel.app)**: chat with follow-ups, the [whole rulebook](https://pitwall-web-one.vercel.app/regulations) for 2026 and 2027, one block per rule, [what changes between them](https://pitwall-web-one.vercel.app/regulations/changes), word by word, [the car in numbers](https://pitwall-web-one.vercel.app/car), [the start of a race](https://pitwall-web-one.vercel.app/start) in 3D, and [a daily question](https://pitwall-web-one.vercel.app/daily). The API is on Render's free plan, so the first question after 15 idle minutes waits for a cold start |
+| Live demo | **[pitwall-web-one.vercel.app](https://pitwall-web-one.vercel.app)**: chat with follow-ups, the [whole rulebook](https://pitwall-web-one.vercel.app/regulations) for 2027 and 2026, one block per rule, [what changed between them](https://pitwall-web-one.vercel.app/regulations/changes), word by word, [the car in numbers](https://pitwall-web-one.vercel.app/car), [the start of a race](https://pitwall-web-one.vercel.app/start) in 3D, and [a daily question](https://pitwall-web-one.vercel.app/daily). The API is on Render's free plan, so the first question after 15 idle minutes waits for a cold start |
 | API docs | [pitwall-r64n.onrender.com/docs](https://pitwall-r64n.onrender.com/docs) (`POST /ask`, `POST /ask/stream`, `GET /regulations/…`, `GET /health`) |
 | In your own assistant | [Connect Claude, ChatGPT or a code editor](https://pitwall-web-one.vercel.app/connect) to `https://pitwall-r64n.onrender.com/mcp` |
 | Eval results | [Live page](https://pitwall-web-one.vercel.app/evals), and in detail in [`evals/results.md`](evals/results.md): 98% hit@5, 98% citation accuracy, 99% faithfulness, 97% completeness, 100% refusal accuracy and no false rule changes on the deployed setup |
 
 ![PitWall in 19 seconds: points of light, one for each line of the regulations, form a Formula 1 car. A question is typed; the car dissolves into a map of the rules, with the cited articles in purple beside the answer and its checked quote. "How this was answered" shows where each search ranked every article. Then the page of changes: the car's parts light up where a rule is different in 2027. Last, the evals page: right 170 times out of 180](docs/demo.webp)
 
-![The page of Art. B2.5.3 as it reads from 2027: tabs for the seasons, the words that go struck through and the new ones highlighted, and beside it the rule's place on the map with the rules closest in meaning](docs/screenshot-article.png)
+![The page of Art. B2.5.3, in force since 2027: tabs for the seasons, the words that go struck through and the new ones highlighted, and beside it the rule's place on the map with the rules closest in meaning](docs/screenshot-article.png)
 
 ![The start page: the driver's view of the grid, drawn in points of light. Four of the five red lights are on and colour the cars and the track; the card says to go when the lights go out](docs/screenshot-start.webp)
 
 **What to look at**
 
-- **[The evals page](https://pitwall-web-one.vercel.app/evals)** shows how often it is right: 180 questions with known answers, 35 of them worded the way people ask, 17 about 2027 and 31 about points, money and the factory, each with what PitWall said, and why it was marked wrong or what it left out. It also explains [what the numbers decided](https://pitwall-web-one.vercel.app/evals#decisions), such as hybrid search without a reranker.
+- **[The evals page](https://pitwall-web-one.vercel.app/evals)** shows how often it is right: 186 questions with known answers, 35 of them worded the way people ask, 23 that name a season and 31 about points, money and the factory, each with what PitWall said, and why it was marked wrong or what it left out. It also explains [what the numbers decided](https://pitwall-web-one.vercel.app/evals#decisions), such as hybrid search without a reranker.
 - **Every answer explains itself.** Open "How this was answered" under one to see where each search ranked every article, what the model read, the tokens, the time and the cost ([an example](https://pitwall-web-one.vercel.app/answer/halo)).
 - **Every citation is checked against the source.** The model must quote the passage it cites; quotes that aren't in that passage are dropped, and an answer with no verified quote becomes a refusal ([`answer/verify.py`](src/pitwall/answer/verify.py)).
 - **The search is visible.** Asking a question turns the car into a map drawn from the app's own embeddings, where you can see what the search found and what the answer cites ([web app](#web-app)).
 - **You can take the start.** [Forty minutes to lights out](https://pitwall-web-one.vercel.app/start) tells the last forty minutes before a race in 3D, each step with its article. Then five red lights, and your reaction time. Move too early and you get the false start rule ([web app](#web-app)).
 - **The rules draw the car.** [The car in numbers](https://pitwall-web-one.vercel.app/car) puts every length, width and mass on the car with its article, and builds the 41 boxes the car has to fit in from the text of Appendix C2, for 2026 and 2027 ([web app](#web-app)).
-- **There's a question a day.** [Three choices](https://pitwall-web-one.vercel.app/daily), the article that settles it, and the 25,538 lines of the rules spelling the answer ([web app](#web-app)).
+- **There's a question a day.** [Three choices](https://pitwall-web-one.vercel.app/daily), the article that settles it, and the 25,528 lines of the rules spelling the answer ([web app](#web-app)).
 - **Pages turn into each other.** The car, the map, the wall of rules, the question mark and the grid are the same lines of the rulebook, so from page to page each line flies to its next place ([web app](#web-app)).
-- **It knows two seasons.** The 2027 rulebooks came out while the 2026 ones still apply, with rules reworded, renumbered, added and removed. PitWall matches the articles by what they say, answers for the year you ask about, and shows [all 409 changes](https://pitwall-web-one.vercel.app/regulations/changes) on the car and word by word ([Two seasons](#two-seasons)).
+- **It knows two seasons.** The 2027 rules are in force, and the 2026 ones are still there to look up. In between, rules were reworded, renumbered, added and removed. PitWall matches the articles by what they say, answers for the year you ask about, and shows [all 409 changes](https://pitwall-web-one.vercel.app/regulations/changes) on the car and word by word ([Two seasons](#two-seasons)).
 - **It reads the documents properly.** The FIA publishes with deleted rules still on the page, struck through. PitWall reads how each page is drawn, so a deleted rule is never quoted, and tables keep their row and column names ([Ingestion](#ingestion)).
-- **It doesn't invent rule changes.** What changes in 2027 and 2028 is worked out in code by comparing the texts, and a claim nothing backs is taken out of the answer ([Rules for later years](#rules-for-later-years)).
+- **It doesn't invent rule changes.** What changed in 2027 and what will in 2028 is worked out in code by comparing the texts, and a claim nothing backs is taken out of the answer ([Rules for later years](#rules-for-later-years)).
 - **Other AI assistants can use it.** An MCP server lets Claude, ChatGPT or a code editor search, read and compare the rules themselves. [Try its tools live](https://pitwall-web-one.vercel.app/connect), or read [how it works](#use-it-from-another-assistant).
 - **An answer is a link.** Share one and the link itself carries it: nothing is stored, and a signature proves PitWall wrote it ([Shared answers](#shared-answers)).
 - **Suggested questions answer at once.** The free host sleeps when nobody visits, so the 20 questions the page suggests are answered ahead of time by the same pipeline and shipped with the web app ([Prepared answers](#prepared-answers)).
-- **CI runs the evals.** Every relevant push answers a 34-question subset with live Gemini calls and fails below a threshold in [`evals/thresholds.json`](evals/thresholds.json) ([CI](#ci)).
+- **CI runs the evals.** Every relevant push answers a 35-question subset with live Gemini calls and fails below a threshold in [`evals/thresholds.json`](evals/thresholds.json) ([CI](#ci)).
 - **Visitors mark its homework.** "Was this right?" under each answer is kept with that answer's trace, and a wrong one becomes a draft of an eval question ([Observability](#observability)).
 - **Tracing and cost per request.** Each request is a Langfuse trace with per-stage spans, token counts and an estimated cost ([Observability](#observability)).
 
@@ -116,11 +116,11 @@ New issues appear on the FIA's site without PitWall hearing of them: these 2027 
 - **Deleted rules are dropped.** The FIA publishes with its edits showing: a deleted rule stays on the page with a line drawn through it, and plain text extraction can't tell. [`layout.py`](src/pitwall/ingest/layout.py) reads the page's drawing commands and leaves out text with a line through it: about 5,000 characters in the 2026 Sporting and Technical documents and 16,500 in the 2027 ones. For 2026 that matched an independent check with PyMuPDF character for character. The 2027 files often draw the old and the new number as one piece of text ("350 375 kW"), so the line's ends decide which characters go. Before this, PitWall explained the "Rain Hazard" rule, which no longer exists. Most of that text is a word or a clause that was replaced; a rule that is gone entirely goes into `deleted.json` with its name and page ([`deleted.py`](src/pitwall/ingest/deleted.py)), so PitWall can [say so](#when-it-refuses) when someone asks about it.
 - **Tables keep their rows and columns.** They are read from the PDF's own tags and stored as Markdown rows. The model sees each value beside its column's name ("Soft Specification | Standard Format Competition: 8"), and a table split over pages or chunks repeats its headings.
 - **Headers and footers are dropped** by their tags in the PDF, not by guessing from their position.
-- Article ids follow the 2026 numbering, with the section letter: `B1.7.4`, `C3.10`. Each chunk is the deepest numbered unit, so a citation names the exact clause, and it keeps its heading (`Changes Of Driver`), heading path, PDF page range, document and issue.
+- Article ids are the rulebook's own, with the section letter: `B1.7.4`, `C3.10`. Each chunk is the deepest numbered unit, so a citation names the exact clause, and it keeps its heading (`Changes Of Driver`), heading path, PDF page range, document and issue.
 - Contents pages are dropped. A line that starts with an article id only opens a new chunk if the id plausibly follows the previous one; this keeps wrapped cross-references ("…Article ⏎ B5.9 will be followed.") and summary-table rows inside their article.
 - Definitions appendices give one chunk per defined term (`Appendix C1`, "Aerodynamic Seal").
-- Texts for a later season carry `applies_from` and an id like `sporting:B2.5.2@2027`, so they never shadow the current rule. They come from that season's own rulebook, or from the appendix of *approved changes for subsequent years* (today 2028). [`changes.py`](src/pitwall/ingest/changes.py) works out what each one changes ([below](#rules-for-later-years)).
-- Articles longer than 2000 characters are split at line breaks into parts that keep the same article id.
+- Texts of another season than the one in force carry the seasons they apply to (`applies_from`, `applies_until`), so they never shadow the current rule. A text that came in after 2026 has its year in its id, such as `sporting:B2.5.2@2027`, and keeps that id when its season begins: links and saved answers stay right. Later texts come from that season's own rulebook, or from the appendix of *approved changes for subsequent years* (today 2028). [`changes.py`](src/pitwall/ingest/changes.py) works out what each one changes ([below](#rules-for-later-years)).
+- Articles longer than 2000 characters are split at line breaks into parts that keep the same article id. A titled topic inside a long appendix ("1.4 Power unit maximum supply price") starts a part of its own.
 
 Tests on the real PDFs, which CI downloads, check that every sub-article in each table of contents ends up in a chunk, and that no header, footer or deleted rule does.
 
@@ -129,9 +129,11 @@ Tests on the real PDFs, which CI downloads, check that every sub-article in each
 About a sixth of the rules differ between 2026 and 2027: 255 are reworded, 113 are new, 28 keep their words under another number and 13 are gone. [`editions.py`](src/pitwall/ingest/editions.py) fits one rulebook into the other:
 
 - **Matched by text, not by number.** When an article goes, the ones after it move up: Art. B8.2.7 is the rule on changing teams in 2026 and the one on seals in 2027. Articles are paired by how much of their wording they share; number and heading only break ties. Compared by number, a rule that only moved would look rewritten, and so would the one whose place it took.
-- **Repeated rules are stored once.** Five in six 2027 rules are word for word the 2026 ones. They stay one entry that remembers the page of both PDFs, so a citation can say "The same in 2027". Only the others get a version of their own, which keeps the index small enough for the free host.
-- **One season is searched at a time.** With both in one index, two versions of a rule competed for the same places and scores fell for questions about 2026. The year in the question now picks the rules to search ([`seasons.py`](src/pitwall/retrieval/seasons.py)); without one it's the season in force. A rule that exists only in the other season stays findable, because "that's new in 2027" can be the answer.
+- **Repeated rules are stored once.** Five in six 2027 rules are word for word the 2026 ones. They stay one entry that remembers the page of both PDFs, so a citation can say "The same in 2026". Only the others get a version of their own, which keeps the index small enough for the free host.
+- **One season is searched at a time.** With both in one index, two versions of a rule competed for the same places and scores fell for questions about 2026. The year in the question now picks the rules to search ([`seasons.py`](src/pitwall/retrieval/seasons.py)); without one it's the season in force. A rule that exists only in the other season stays findable, because "that ended with 2026" can be the answer.
 - **Texts announced for 2028** are printed in an appendix without their chapter. They are filed under the chapter of the rule they change; before that, "How heavy must the power unit be in 2028?" didn't find its article.
+
+- **A season begins with one line.** `"season"` in [`data/sources.json`](data/sources.json) says which rulebook is in force, and [`web/lib/season.ts`](web/lib/season.ts) says it to the web app; a test checks that they agree. Everything else follows: which text is "now", what a question without a year is about, the wording of the pages. The same rules carry the same ids before and after, which a test checks as well.
 
 Tests on the real PDFs check the counts, the renumbered rules and the numbers shown on the page of changes.
 
@@ -171,7 +173,7 @@ The glossary found more, and costs no extra call, wait or quota. Its terms were 
 
 **Abbreviations.** Someone asks about *demonstration events*, and the rule about them only says *DE*. Word search therefore also looks for the short form, taken from [the rulebook's own definitions](src/pitwall/abbreviations.py), where the rules use it more than the full name. For *Power Unit* they don't, and adding *PU* made search worse.
 
-**What the model reads.** Hit@5 counts the first five results, but what counts for an answer is whether the right rule is among the passages the model gets. For 3 of 161 questions it wasn't. Two changes to [how the passages are chosen](src/pitwall/answer/context.py) helped. An article that is read whole takes one place, however many of its parts were found, so the next results move up. And a result just below the cut is read as well if it names the best one: Art. B8.2.8 gives the grid penalty for one engine too many, and Art. B1.9.7 says that penalties under Art. B8.2 can't be appealed. With these, the abbreviations and a few more everyday words, the right rule is there for all 161, and for 140 of 143 rewordings of them (135 before), with 5% more text to read. Those questions were in view while this was built; on 16 new wordings it went from 7 to 11, two of them after a last change to the glossary made with their results in view.
+**What the model reads.** Hit@5 counts the first five results, but what counts for an answer is whether the right rule is among the passages the model gets. For 3 of 161 questions it wasn't. Two changes to [how the passages are chosen](src/pitwall/answer/context.py) helped. An article that is read whole takes one place, however many of its parts were found, so the next results move up. And a result just below the cut is read as well if it names the best one: Art. B8.2.8 gives the grid penalty for one engine too many, and Art. B1.9.7 says that penalties under Art. B8.2 can't be appealed. With these, the abbreviations and a few more everyday words, the right rule is there for all 161, and for 140 of 143 rewordings of them (135 before), with 5% more text to read. Those questions were in view while this was built; on 16 new wordings it went from 7 to 11, two of them after a last change to the glossary made with their results in view. When 2027 became the season in force, it was missing for three of 167 at first: a rule with new words around it, a rule marked less clearly as new, and a price at the end of a long passage about something else. It is there for all 167 now.
 
 **Long lists.** Art. B8.2.2 limits seven parts of the power unit, so as a whole it isn't about any one of them, and "how many MGU-Ks?" didn't find it. Each item of a list and each row of a table therefore gets [an embedding of its own](src/pitwall/retrieval/items.py), and a match counts for its article. With this, hybrid reaches 29 / 31 and 83 / 85.
 
@@ -185,47 +187,48 @@ Models run locally through [fastembed](https://github.com/qdrant/fastembed) (ONN
 
 **Abbreviations are named in code.** The rules are full of them, and the model spelled one out from its initials: a TTCS became a "Timed Track Competition Session". It is a Total Time Classified Session. No quote could show the mistake, and the judge missed it. So the model is told the rulebook's own names, and a wrong one in the answer is put right.
 
-A real response (`hybrid`, answered by the second model), abridged:
+A real response (`hybrid`), abridged:
 
 ```json
 {
   "question": "How many MGU-Ks can a driver use in a season?",
-  "answer": "In the 2026 Championship, each driver may use no more than 2 MGU-K (Art. B8.2.2f). Each driver is permitted to use one additional MGU-K unit in the 2026 Championship (Art. B8.2.3a).",
+  "answer": "At most 2 MGU-Ks (Art. B8.2.2), and one additional unit for each of the Power Unit elements listed in Article B8.2.2 a. to f. in the 2026, 2027 and 2028 Championship or if supplied by a PU Manufacturer who has not supplied Power Units in 2026 and is in its first year of supplying Power Units (Art. B8.2.3).",
   "refused": false,
   "refusal_reason": null,
   "cited_article_ids": ["B8.2.2", "B8.2.3"],
   "citations": [
-    {"article_id": "B8.2.2", "title": "Power Unit Limitations & Usage", "page": 67, "applies_from": null, "applies_until": 2026,
+    {"article_id": "B8.2.2", "title": "Power Unit Limitations & Usage", "page": 65, "applies_from": null, "applies_until": null,
      "quote": "2 MGU-K: MGU-K, for the purposes of this Article, will be considered to be all the components respectively listed as “MGUK” and “INC” in the “PU Element” and “Sealed Perimeter” Columns in Appendix C4."},
-    {"article_id": "B8.2.3", "title": "Power Unit Limitations & Usage", "page": 68, "applies_from": null, "applies_until": 2026,
-     "quote": "Each driver will be permitted to use an additional unit for each of the Power Unit elements listed in Article B8.2.2 a. to g. in the following conditions: a. In the 2026 Championship"}
+    {"article_id": "B8.2.3", "title": "Power Unit Limitations & Usage", "page": 66, "applies_from": null, "applies_until": null,
+     "quote": "Each driver will be permitted to use an additional unit for each of the Power Unit elements listed in Article B8.2.2 a. to f. in the following conditions:"}
   ],
   "dropped_claims": [],
   "dropped_quotes": [],
   "read": [
-    {"article_id": "B8.2.2", "title": "Power Unit Limitations & Usage", "ranks": {"bm25": 34, "vector": 2, "rrf": 2}, "added": null},
+    {"article_id": "B8.2.2", "title": "Power Unit Limitations & Usage", "ranks": {"bm25": 35, "vector": 2, "rrf": 2}, "added": null},
     {"article_id": "B8.2.3", "title": "Power Unit Limitations & Usage", "ranks": {}, "added": "related"}
   ],
   "search_terms": ["Championship", "MGU-K"],
   "retrieval_setup": "hybrid",
-  "usage": {"model": "gemini-3.1-flash-lite", "input_tokens": 3889, "output_tokens": 290, "cost_usd": 0.001407},
-  "latency_ms": 2403.9,
-  "timings_ms": {"retrieval": 41.3, "generation": 2360.1, "verify": 1.2},
+  "usage": {"model": "gemini-3.5-flash-lite", "input_tokens": 3808, "output_tokens": 2184, "cost_usd": 0.0066024},
+  "latency_ms": 7717.1,
+  "timings_ms": {"retrieval": 36.1, "generation": 7672.9, "verify": 3.2},
   "cached": false
 }
 ```
 
 ### Rules for later years
 
-An answer about 2026 also says what the rule becomes in 2027 or 2028. Both texts are whole articles, so a model asked to say what's new can present an unchanged sentence as a change. PitWall doesn't leave that to the model:
+An answer also says what the rule becomes in a later season, today 2028. Both texts are whole articles, so a model asked to say what's new can present an unchanged sentence as a change. PitWall doesn't leave that to the model:
 
-- **Compared in code, sentence by sentence.** The model gets the difference, such as `from 2027: "three (3) ICE" becomes "four (4) ICE"`, or is told that nothing changes. The same differences are shown on article pages.
-- **"2027 only" is handled.** Some changes last a year: the minimum race distance is 290 km in 2027 and 305 km again from 2028.
-- **A new number isn't a new rule.** The model is told when a rule only moves ("in 2027 this is Art. B8.2.7"), or isn't in the next rulebook at all.
+- **Compared in code, sentence by sentence.** The model gets the difference, such as `from 2028: "three (3) ICE" becomes "four (4) ICE"`, or is told that nothing changes. The same differences are shown on article pages.
+- **A change can last a year.** The minimum race distance was 305 km in 2026, is 290 km in 2027, and will be 305 km again from 2028.
+- **A new number isn't a new rule.** The model is told when a rule only moved ("it was Article B8.2.9 before"), or isn't in the other rulebook at all.
+- **What is over is still a rule of its season.** "How long was a race in 2026?" is answered from the 2026 rules. "Did it get more expensive to file an appeal this year?" needs both seasons, so both are read, with a list of what changed, what is new and what ended, made in code. A rule that ended is marked as such, so it's never given as today's.
 - **Checked afterwards.** A sentence that says a rule changes in a later year is removed unless that year's version is among the cited passages or the computed changes. Removals are listed in the response (`dropped_claims`), and the eval counts any that get through as *false changes*. The rule's own words don't count as such a claim ("this limit may be amended by the Race Director").
 - **A deleted sentence can be quoted.** Its only trace in the next rulebook is the note about the change. When the model quotes that note, the words of the rule in it are checked against the version that has them, and that one is cited.
 
-An article that others add to or limit is given to the model together with them. "How many power units may a driver use?" needs Art. B8.2.2 for the limits *and* Art. B8.2.3 for the extra ones: "In the 2026 Championship" is a condition every driver meets, and code works that out for the season asked about, because the model kept missing it. A long article that is stored in two or three parts is given whole.
+An article that others add to or limit is given to the model together with them. "How many power units may a driver use?" needs Art. B8.2.2 for the limits *and* Art. B8.2.3 for the extra ones: "In the 2026, 2027 and 2028 Championship" is a condition every driver meets, and code works that out for the season asked about, because the model kept missing it. A long article that is stored in two or three parts is given whole.
 
 ### When it refuses
 
@@ -285,7 +288,7 @@ uv run python -m pitwall.mcp_server                                             
 The [web app's page](https://pitwall-web-one.vercel.app/connect) has the steps for other assistants, and calls the tools from the browser.
 
 - **Every rule comes with its number, page, season and a link to the FIA's PDF**, so that the assistant can cite it and a person can check it.
-- **A mistake is explained.** Asked for an article that only exists in 2027, the tool says so and gives the name to use, so the model can put it right by itself.
+- **A mistake is explained.** Asked for an article that only existed in 2026, the tool says so and gives the name to use, so the model can put it right by itself.
 - **Each request stands alone.** There is no session to lose when the free host stops between two calls. Clients that speak an older version of the protocol work too; a test covers both.
 - **Other websites can't call it from their visitors' browsers.** Only the web app may. A request is at most 64 KB and a result about 24,000 characters.
 
@@ -326,15 +329,16 @@ You can [move the line yourself](https://pitwall-web-one.vercel.app/evals#decisi
 
 ## Evals
 
-[`evals/questions.jsonl`](evals/questions.jsonl) holds 180 questions, each with the article ids a correct answer should cite, the facts it must state, and a short reference answer for reviewers:
+[`evals/questions.jsonl`](evals/questions.jsonl) holds 186 questions, each with the article ids a correct answer should cite, the facts it must state, and a short reference answer for reviewers:
 
 - **97 in the rulebook's words** (85 the regulations answer, 12 they don't), drafted from the regulation text and reviewed by a person;
 - **35 in everyday words** (31 and 4), written before the fixes they were meant to measure and since reviewed by a person. They include three PitWall got wrong on the live site: "how many pu can a driver use in a year?" and two like it;
-- **17 about 2027** (16 and 1), written with the 2027 rulebooks: what changes, what stays, what is new, gone or renumbered. No person has reviewed these yet;
+- **23 that name a season** (22 and 1): what changed in 2027, what stayed, what is new, gone or renumbered, how a rule was in 2026, and what comes in 2028. No person has reviewed these yet;
 - **31 on the general, financial and operational rules** (29 and 2). Three were in the first group, such as the cost cap, which PitWall had to refuse while it read only two sections. The other 28 were drafted by Claude and checked by Claude against the full articles, not yet by a person;
+- **a new season changes the expected answer to some of them**. For 2027 that was so for twelve, such as the race distance and the engines a driver may use, and 15 more now have to cite the 2027 text of their article. Claude worked these out from the 2027 rulebooks, so the twelve count as not reviewed;
 - the ones that must be refused are race results, people, tickets, other series and general knowledge.
 
-34 of them (`"ci": true`, 28 in scope and 6 out) form the CI subset.
+35 of them (`"ci": true`, 29 in scope and 6 out) form the CI subset.
 
 | Metric | What it measures |
 |---|---|
@@ -349,7 +353,7 @@ You can [move the line yourself](https://pitwall-web-one.vercel.app/evals#decisi
 ```bash
 make eval-retrieval   # retrieval metrics for all 4 setups, no LLM calls (~5 min, most of it the reranker)
 make eval             # everything: answers + judge for all setups (~1,200 Gemini calls)
-make eval-ci          # the 34-question subset on hybrid, checked against evals/thresholds.json
+make eval-ci          # the 35-question subset on hybrid, checked against evals/thresholds.json
 ```
 
 Every question's retrieved chunks, answer, citations and judge verdict are saved to `evals/runs/<setup>.jsonl`. An answer is reused only while everything the model was sent is unchanged. Re-runs retry errored questions, so a run interrupted by a quota limit resumes where it stopped.
@@ -382,13 +386,13 @@ make eval-publish NAME="Shorter prompt" CHANGED="The instructions lost a third o
 
 **Search alone, same version** (hit@5, no LLM calls):
 
-| Setup | Rulebook's words | Everyday words | About 2027 | General, financial, operational | All 161 | MRR@5 |
+| Setup | Rulebook's words | Everyday words | Naming a season | General, financial, operational | All 167 | MRR@5 |
 |---|---|---|---|---|---|---|
-| `bm25` | 80 / 85 | 23 / 31 | 15 / 16 | 24 / 29 | 88.2% | 0.721 |
-| `vector` | 80 / 85 | 26 / 31 | 14 / 16 | 25 / 29 | 90.1% | 0.767 |
-| `hybrid`, without the glossary | 82 / 85 | 21 / 31 | 13 / 16 | 24 / 29 | 87.0% | 0.749 |
-| `hybrid` (deployed) | 82 / 85 | **30 / 31** | **16 / 16** | **29 / 29** | **97.5%** | **0.828** |
-| `hybrid_rerank` | **83 / 85** | 27 / 31 | **16 / 16** | 27 / 29 | 95.0% | 0.816 |
+| `bm25` | 80 / 85 | 23 / 31 | 20 / 22 | 25 / 29 | 88.6% | 0.720 |
+| `vector` | 80 / 85 | 26 / 31 | 19 / 22 | 25 / 29 | 89.8% | 0.769 |
+| `hybrid`, without the glossary | 82 / 85 | 21 / 31 | 18 / 22 | 23 / 29 | 86.2% | 0.755 |
+| `hybrid` (deployed) | 82 / 85 | **30 / 31** | **22 / 22** | **29 / 29** | **97.6%** | **0.825** |
+| `hybrid_rerank` | **83 / 85** | 27 / 31 | **22 / 22** | 27 / 29 | 95.2% | 0.817 |
 
 #### What an answer leaves out
 
@@ -396,7 +400,7 @@ make eval-publish NAME="Shorter prompt" CHANGED="The instructions lost a third o
 
 - **Each question lists the facts its answer must state** (`must_say`): the direct answer, plus any exception, extra or condition that changes it in a case the question covers. An AI model wrote the lists from the rules; no person has checked them yet.
 - **The judge points, code checks.** For each fact the judge copies the words of the answer that state it, and code looks for those words in the answer ([`completeness.py`](src/pitwall/evals/completeness.py)). A fact without a verdict, or with words that aren't there, is asked again and otherwise reported as not checked, never as stated.
-- **Ten questions fit in one call**, because the rules themselves aren't needed: 16 extra calls for a full run, 3 in CI. In CI at most five of 28 answers may leave something out.
+- **Ten questions fit in one call**, because the rules themselves aren't needed: 16 extra calls for a full run, 3 in CI. In CI at most five of 29 answers may leave something out.
 - **Is the judge right?** The model that wrote the lists also read and marked all 128 answers, before the judge saw them. The two agreed on every one. Then one fact was cut out of each of 62 answers, and the judge noticed 58 times. In the other four, the rest of the answer still said it, at least in part. It also flags the answer that went wrong. That is good agreement between two AI models, not proof that a person would agree.
 
 #### Is the judge any good?
@@ -424,7 +428,7 @@ These are plain mistakes. The judge can still miss a subtle one, or mark a right
 
 Reranking gave the best retrieval, but that didn't carry through to citation accuracy, and the setups differ by a few questions out of 85, which is within noise. So the deployed default is `hybrid`, which also uses less memory and time. What it gives up is the retrieval-gate refusal, which needs cross-encoder scores. Refusal accuracy stayed at 100% without it, because the model and the quote check catch out-of-scope questions.
 
-The judge is a different model from the answerer, so it never grades its own output. It sees the same passage headers as the answerer (including "approved future change, applies from 2027"). Without them it marked correct "From 2027 …" sentences as unsupported.
+The judge is a different model from the answerer, so it never grades its own output. It sees the same passage headers as the answerer (including "approved future change, applies from 2028"). Without them it marked correct "From 2028 …" sentences as unsupported. The new season showed two more gaps. The judge didn't know what year it is, so "new this year" had nothing to stand on. And it took the two ways to get an extra engine for conditions that must both be met, so it marked right answers down. It is told both now, and that such facts, worked out by code from the whole rulebook, settle a rule that can be read in two ways.
 
 ## Observability
 
@@ -504,9 +508,9 @@ make web-dev            # http://localhost:3000, calling the API on :8000
 make web-check          # typecheck, tests, production build
 ```
 
-It's a conversation: follow-ups are sent with the earlier turns, and the page shows each stage as the API reports it (rewriting the follow-up, the articles found, writing, checking quotes) as five start lights that go out when the answer arrives. Answers show the question as the API read it, references link to their citation cards, and approved future changes carry a "From 2027" badge. Conversations are saved in the browser's localStorage only, and the open one is in the URL, so Back and reload return to it. When it opens, the page pings `/health` to wake the free API host and says so if that's slow. `NEXT_PUBLIC_API_URL` sets the API address (see [`web/.env.example`](web/.env.example)). The API needs that origin in `CORS_ORIGINS`.
+It's a conversation: follow-ups are sent with the earlier turns, and the page shows each stage as the API reports it (rewriting the follow-up, the articles found, writing, checking quotes) as five start lights that go out when the answer arrives. Answers show the question as the API read it, references link to their citation cards, and approved future changes carry a "From 2028" badge, rules that are over "2026 only". Conversations are saved in the browser's localStorage only, and the open one is in the URL, so Back and reload return to it. When it opens, the page pings `/health` to wake the free API host and says so if that's slow. `NEXT_PUBLIC_API_URL` sets the API address (see [`web/.env.example`](web/.env.example)). The API needs that origin in `CORS_ORIGINS`.
 
-**The scene.** The regulations have 25,538 lines, counting a rule's 2027 or 2028 version only where it differs, and each is one point:
+**The scene.** The regulations have 25,528 lines, counting a rule's 2026 or 2028 version only where it differs, and each is one point:
 
 - **As a car:** every technical article is mapped to the part it governs ([`parts.ts`](web/lib/scene/parts.ts)), and its lines become points on that part. Rules about the whole car, such as materials and definitions, are spread over the bodywork. Sporting rules draw the grid, with the spacing Art. B5.1.2 sets, and the general, financial and operational ones the pit wall it drives past. The car is a generic design, not a team's. Pick a part to see its rules or ask about it.
 - **As a map:** each article is placed by a 3D projection (t-SNE) of the same embeddings the search uses, so related rules sit together. Asking a question moves every point from the car to the map and lights up the articles that were read (`read_entry_ids` in the API's answer), then the ones cited.
@@ -523,7 +527,7 @@ It's a conversation: follow-ups are sent with the earlier turns, and the page sh
 
 **The daily question** (`/daily`): one question a day, three choices, and the article that settles it.
 
-- **The picture is the rulebook.** Its 25,538 lines stand as a question mark. After a choice they fly out to the map of the rules, where the article lights up, and come together again as the answer ([`swarm.ts`](web/lib/daily/swarm.ts)). The article's own lines form the row of lights below. The letters are drawn once on a hidden canvas and sampled ([`letters.ts`](web/lib/daily/letters.ts)), so any word works. Everything in the picture is in the text too, and without WebGL the letters are text.
+- **The picture is the rulebook.** Its 25,528 lines stand as a question mark. After a choice they fly out to the map of the rules, where the article lights up, and come together again as the answer ([`swarm.ts`](web/lib/daily/swarm.ts)). The article's own lines form the row of lights below. The letters are drawn once on a hidden canvas and sampled ([`letters.ts`](web/lib/daily/letters.ts)), so any word works. Everything in the picture is in the text too, and without WebGL the letters are text.
 - **Sixty questions** in [`daily.json`](web/data/daily.json), written with an AI assistant and read against the rules, not generated live: no API, no Gemini. A test checks every quote against the PDFs, of both seasons when the question names no year. After sixty days they start again.
 - **The day** changes at midnight UTC, on the server. Only that day's question reaches the browser, and a later day's address is a 404. What a visitor answered stays in their browser.
 - **A shared day** (`/daily/2026-12-24`) has its own preview image, with the question and the choices but not the answer.
@@ -538,7 +542,7 @@ It's a conversation: follow-ups are sent with the earlier turns, and the page sh
 
 - **The grid:** one car's geometry, drawn 22 times by the graphics card in the places Art. B5.1.2 gives, with the people, the tyre blankets, the engines and the lights as the rules have them at each moment. What happens when is plain data and pure functions ([`steps.ts`](web/lib/start/steps.ts), [`story.ts`](web/lib/start/story.ts)); only [`renderer.ts`](web/lib/start/renderer.ts) draws, and only while something moves.
 - **The lights** ([`lights.ts`](web/lib/start/lights.ts)) follow Art. B5.7.2, and a false start is what Art. B5.11.1 says it is: moving after the third red light. The reaction time counts from the frame in which the lights went out, so the delay of the screen and the mouse is in it, as the page says. The best time stays in the browser.
-- **The quotes** in [`start.json`](web/data/start.json) are checked against the 2026 and the 2027 PDFs by a test. The page needs neither the API nor Gemini.
+- **The quotes** in [`start.json`](web/data/start.json) are checked against the 2027 and the 2026 PDFs by a test. The page needs neither the API nor Gemini.
 
 **How this was answered**, under each answer, is drawn from the response itself: `read` holds each article the model was given, with its place in the keyword search, the vector search and the merged list, or why it was added (`related`, `other_year`); `search_terms` the rulebook's words added to the question; `timings_ms` and `usage` the rest. Pointing at an article lights it up on the map.
 
@@ -548,12 +552,12 @@ It's a conversation: follow-ups are sent with the earlier turns, and the page sh
 
 **Regulations browser** (`/regulations`): all six sections of both seasons' rulebooks as web pages.
 
-- **The whole rulebook** is the front page: one block for each of its 2,436 rules, by section and chapter, in the manner of the mini sectors on a timing screen. Its colour says whether the rule stays, is reworded, new or gone in 2027. Point at a block for its name, click to open it, or pick one kind of change to see where it falls. The page is built ahead of time from [`rulebook.json`](web/public/rulebook.json) ([`wall.py`](src/pitwall/wall.py)), so it opens while the API sleeps.
+- **The whole rulebook** is the front page: one block for each of its 2,436 rules, by section and chapter, in the manner of the mini sectors on a timing screen. Its colour says whether the rule stayed, was reworded, is new or gone in 2027. Point at a block for its name, click to open it, or pick one kind of change to see where it falls. The page is built ahead of time from [`rulebook.json`](web/public/rulebook.json) ([`wall.py`](src/pitwall/wall.py)), so it opens while the API sleeps.
 
 - **Pages:** a contents page per document and season (chapters, sections, clauses), one page per article, and search. Typing an article number such as "B5.2.2" or "Art. C3.10" jumps straight to it; anything else uses the same hybrid retrieval as answers, with no LLM call.
 - **Article pages:** the text with the PDF's line wrapping undone (list items stay separate), the previous and next articles, the official PDF at the right page, and "Ask PitWall about this article". Article numbers in the text are links.
-- **Seasons:** an article that changes has a tab for each season's text, with the words that are new and the words that go marked against the season before. The marks can be switched off. "2026 text returns" says so when a change lasts one year, "now B8.2.7" when the rule moves, and a rule that goes has a dashed tab that links to where its text went. A rule that stays says "Word for word the same in 2027", with its page. In a rewritten passage, a few words that match by chance don't cut the marks to pieces.
-- **What changes** (`/regulations/changes`): the rules that change light up on the car, part by part; pick a part to read its changes. A board shows the numbers people know in each season, such as the electric motor's 350, 375 and 400 kW. Below, every change by chapter with a few words around each edit, from the same comparison the answers rely on.
+- **Seasons:** an article that changes has a tab for each season's text, with the words that are new and the words that go marked against the season before. The marks can be switched off. "2026 text returns" says so when a change lasts one year, "now B8.2.7" when the rule moves, and a rule that goes has a dashed tab that links to where its text went. A rule that stayed says "Word for word the same in 2026", with its page. In a rewritten passage, a few words that match by chance don't cut the marks to pieces.
+- **What changed** (`/regulations/changes`): the rules that changed light up on the car, part by part; pick a part to read its changes. A board shows the numbers people know in each season, such as the electric motor's 350, 375 and 400 kW. Below, every change by chapter with a few words around each edit, from the same comparison the answers rely on.
 - **Defined terms** are underlined with dots. Point at one, focus it or tap it, and its definition from the regulations' own appendix appears beside it. The match is by exact name and season ([`annotations.py`](src/pitwall/annotations.py)); without JavaScript the term is a link to the definition.
 - **Where it belongs:** a small view of the car with the rule's part lit up, or of the map, and the five rules closest in meaning outside its own section.
 - **From a citation:** "Read the full article" on a citation card opens its article with the quote highlighted and scrolled into view. The highlight uses the same matching as the API's quote check (case, whitespace and typographic quotes ignored).
@@ -592,7 +596,7 @@ Four GitHub Actions workflows:
 | Workflow | Runs on | What it does |
 |---|---|---|
 | [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | `uv sync --locked`, `make lint` (ruff), `make test` (unit tests, and the parser on the real PDFs, which are cached between runs); the web app's `npm ci`, typecheck, tests and production build; its end-to-end tests in Chromium against the mock API; then builds the Docker image and starts it under a 512 MB memory limit to check `/health` and the page, and runs ten searches at once to check it stays within that limit |
-| [`eval.yml`](.github/workflows/eval.yml) | pushes that change code that can alter an answer, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 34-question subset on `hybrid` with fresh Gemini calls, asks a question again after one and three minutes if Gemini was overloaded or out of reach, and fails if a metric is outside the limits in [`evals/thresholds.json`](evals/thresholds.json) |
+| [`eval.yml`](.github/workflows/eval.yml) | pushes that change code that can alter an answer, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 35-question subset on `hybrid` with fresh Gemini calls, asks a question again after one and three minutes if Gemini was overloaded or out of reach, and fails if a metric is outside the limits in [`evals/thresholds.json`](evals/thresholds.json) |
 | [`smoke.yml`](.github/workflows/smoke.yml) | each production deploy of the web app (Vercel's commit status); or by hand | opens the live site in Chromium, asks one real question, checks the answer cites the right article and that its share link opens, checks that a suggested question answers within a second, then opens an article and the changes page: one Gemini call per deploy |
 | [`rulebooks.yml`](.github/workflows/rulebooks.yml) | every Monday; or by hand | compares the FIA's list of documents with the pinned ones and opens an issue, once, when there is a newer one. It fails if the list no longer shows the pinned files, because then finding nothing would mean nothing |
 
@@ -726,7 +730,8 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 - **Text colour is lost.** The FIA marks this issue's changes in pink and non-binding comments in green; PitWall can't tell them apart from binding text.
 - **Some parts of the car exist only as the FIA's CAD files**, such as the halo, so `/car` has no box for them, and the box of the energy recovery system is drawn without one of its cuts, as the page says. Where the rules only give limits for a plane, as for the cockpit, the page puts it halfway, or as far forward as it may go.
 - Figures and drawings are not parsed. A table whose first column is merged over several rows has blank cells under the first one, as in the PDF.
-- **"Now" is set by hand.** The 2026 rules are the default season, and stay so until their files are taken out of `data/sources.json`. Until then an answer without a year gives the 2026 rule and adds what 2027 changes.
+- **"Now" is set by hand.** The season in force changes when someone changes one line in `data/sources.json` and one in `web/lib/season.ts`, and runs the evals. It doesn't happen by itself on 1 January.
+- **Two seasons fit in the free host's memory.** Whether a third does hasn't been tried.
 - A 2027 rule counts as the same one as in 2026 when at least half of its words are, in the same order. One that was rewritten more than that shows as removed and new, unless its heading gives it away.
 - **Two things are not in the rules at all:** what the teams really spend, and how the prize money is shared. Questions about them are refused.
 
@@ -743,9 +748,9 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 
 **Evals**
 
-- **The questions were drafted from the regulation text** (by Claude, then reviewed by a person, except the 17 about 2027, the 31 on the general, financial and operational rules, and two whose expected answers have changed since), so the first 100 share the articles' vocabulary and overstate how well search works for a visitor. The 35 everyday questions were added to measure that gap. Their review corrected seven: `e028` said the 2027 red-flag text is the same as today's, when it drops a sentence, and the other six left out a detail or an article. An eighth, `e029` ("What is a Rain Hazard?"), had the right label but a poor answer, "not covered": PitWall now says the rule was deleted. Of the unreviewed ones, Claude read the 28 newest once more against the full articles and made one expected answer (`r012`) more complete; that isn't a second opinion, because it wrote them too. One label was widened after checking the text: `s035` also accepts B5.13.2, which states the same ten-car-length rule as B5.15.2.
+- **The questions were drafted from the regulation text** (by Claude, then reviewed by a person, except the 23 that name a season, the 31 on the general, financial and operational rules, and the twelve whose expected answers have changed since), so the first 100 share the articles' vocabulary and overstate how well search works for a visitor. The 35 everyday questions were added to measure that gap. Their review corrected seven: `e028` said the 2027 red-flag text is the same as today's, when it drops a sentence, and the other six left out a detail or an article. An eighth, `e029` ("What is a Rain Hazard?"), had the right label but a poor answer, "not covered": PitWall now says the rule was deleted. Of the unreviewed ones, Claude read the 28 newest once more against the full articles and made one expected answer (`r012`) more complete; that isn't a second opinion, because it wrote them too. One label was widened after checking the text: `s035` also accepts B5.13.2, which states the same ten-car-length rule as B5.15.2.
 - **One judge, not yet compared with a person.** Faithfulness is a single LLM judge's verdict. It is [tested with mistakes planted on purpose](#is-the-judge-any-good), but nobody has marked the same answers by hand; "partially supported" counts as a fail.
-- **161 in-scope questions is small.** One question is 0.6 points, so differences of a few points between setups are noise.
+- **167 in-scope questions is small.** One question is 0.6 points, so differences of a few points between setups are noise.
 - Latency in the eval is mostly Gemini network time and varies with load between runs, so compare setups on quality, not latency.
 
 **Cost and privacy**

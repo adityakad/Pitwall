@@ -7,7 +7,7 @@ const row = (page: Page, name: string) => page.getByRole("list", { name: "Sizes 
 /** Wait until the scene has drawn: its labels are there. */
 const drawn = (page: Page) => expect(page.locator(".car-labels span").first()).toHaveCSS("opacity", /^(1|0\.9\d*)$/);
 
-test("every size leads to its rule, and 2027 shows its own", async ({ page }) => {
+test("every size leads to its rule, and 2026 shows its own", async ({ page }) => {
   await page.goto("/");
   await listening(page);
   await page.getByRole("link", { name: "The boxes a car has to fit in" }).click();
@@ -18,9 +18,9 @@ test("every size leads to its rule, and 2027 shows its own", async ({ page }) =>
 
   await drawn(page);
   const before = await picture(page).screenshot();
-  await page.getByRole("button", { name: "2027" }).click();
-  await expect(row(page, "Plank, length").getByRole("strong")).toHaveText("2,320");
-  await expect(page).toHaveURL("/car?season=2027");
+  await page.getByRole("button", { name: "2026" }).click();
+  await expect(row(page, "Plank, length").getByRole("strong")).toHaveText("2,620");
+  await expect(page).toHaveURL("/car?season=2026");
   expect((await picture(page).screenshot()).equals(before), "the picture shows the new sizes").toBe(false);
 
   await row(page, "Plank, length").getByRole("button").click();
@@ -29,10 +29,10 @@ test("every size leads to its rule, and 2027 shows its own", async ({ page }) =>
 
 test("a box is built step by step from the rule's instructions", async ({ page }) => {
   await page.goto("/car?view=boxes");
-  await page.getByRole("button", { name: "Rear wing profiles" }).click();
+  await page.getByRole("button", { name: "Rear wing profiles" }).first().click();
   const box = page.getByRole("region", { name: "Rear wing profiles" });
-  await expect(box).toContainText("465 × 1,150 × 155 mm");
-  await expect(box.getByRole("link", { name: "Art. C3.11.1" })).toHaveAttribute("href", "/regulations/technical/C3.11.1");
+  await expect(box).toContainText("465 × 1,150 × 135 mm");
+  await expect(box.getByRole("link", { name: "Art. C3.11.1" })).toHaveAttribute("href", "/regulations/technical/C3.11.1@2027");
   await expect(page).toHaveURL("/car?box=rw-profiles");
 
   await box.getByRole("button", { name: "Build it, step by step" }).click();
@@ -52,7 +52,7 @@ test("a box is built step by step from the rule's instructions", async ({ page }
 });
 
 test("a box can be picked in the picture, and sent to someone", async ({ page }) => {
-  await page.goto("/car?box=plank&season=2027");
+  await page.goto("/car?box=plank");
   await expect(page.getByRole("region", { name: "Plank" })).toContainText("It starts 300 mm further back.");
   await expect(page).toHaveTitle(/^Plank: the box it has to fit in/);
   await drawn(page);
@@ -61,13 +61,13 @@ test("a box can be picked in the picture, and sent to someone", async ({ page })
   await expect(page.getByRole("heading", { name: "Changed in 2027" })).toBeVisible();
   await page.mouse.click(x + width * 0.68, y + height * 0.48);
   await expect(page.locator(".car-box h2")).toBeVisible();
-  await expect(page).toHaveURL(/\/car\?box=[a-z-]+&season=2027$/);
+  await expect(page).toHaveURL(/\/car\?box=[a-z-]+$/);
 });
 
 test("rules and changes lead to the boxes", async ({ page }) => {
   await page.goto("/regulations/changes");
-  await page.getByRole("link", { name: "See which of its sizes change" }).click();
-  await expect(page).toHaveURL("/car?view=boxes&season=2027");
+  await page.getByRole("link", { name: "See which of its sizes changed" }).click();
+  await expect(page).toHaveURL("/car?view=boxes");
   await expect(page.getByRole("button", { name: "2027" })).toHaveAttribute("aria-pressed", "true");
 });
 
@@ -79,8 +79,8 @@ test("without 3D, the text still says it all", async ({ page }) => {
   await expect(page.locator(".car-picture")).toHaveCount(0);
   await expect(row(page, "Width").first()).toContainText("1,900 mm");
   await page.getByRole("button", { name: "Boxes" }).click();
-  await page.getByRole("button", { name: "Floor body" }).click();
-  await expect(page.getByRole("region", { name: "Floor body" })).toContainText("356.4 litres");
+  await page.getByRole("button", { name: "Floor body" }).first().click();
+  await expect(page.getByRole("region", { name: "Floor body" })).toContainText("341.5 litres");
   await expect(page.getByRole("button", { name: "Build it, step by step" })).toHaveCount(0);
 });
 

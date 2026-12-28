@@ -9,8 +9,9 @@ import pytest
 from fakes import make_chunk
 from pitwall.answer.context import Context, unbacked_years
 from pitwall.answer.models import AskResponse, Citation
-from pitwall.answer.prompt import build_prompt, prompt_sha, system_prompt
+from pitwall.answer.prompt import build_prompt, prompt_sha, system_prompt, when_in_force
 from pitwall.answer.service import say_deleted
+from pitwall.evals.judge import build_judge_prompt
 from pitwall.headlines import headlines
 from pitwall.ingest.changes import current_season
 from pitwall.ingest.deleted import from_before, not_seen_before
@@ -20,7 +21,7 @@ from pitwall.library import Library
 from pitwall.mcp_server import Rulebook
 from pitwall.prepared import quotes_hold
 from pitwall.retrieval.base import RetrievedChunk
-from pitwall.retrieval.seasons import Seasons
+from pitwall.retrieval.seasons import Seasons, asks_about_the_past
 from pitwall.share import make_token, read_token
 from pitwall.wall import build
 
@@ -229,6 +230,38 @@ def test_the_prompt_tells_the_seasons_apart(begun):
     assert "Changed from 2026 to 2027: B2.5.2." in prompt
 
 
+def test_a_new_rule_says_so_wherever_it_is_shown(begun):
+    """The judge only sees the passages an answer cites, and took "it is new" for invented."""
+    assert when_in_force(begun["sporting:B8.2.5@2027"]).startswith("current rule, new in 2027;")
+    assert "new in" not in when_in_force(begun["sporting:B2.5.2@2027"])
+
+
+def test_a_rule_that_ended_is_an_answer_for_the_season_without_it(begun):
+    """ "Can parts be swapped in 2027?": the only rule about it ended, and the model refused."""
+    prompt = build_prompt("Is a third element allowed in 2027?", hits(begun, "B8.2.2", "B8.2.3"))
+    assert "Rules that ended with 2026: B8.2.3. If one of these" in prompt
+    assert "Rules that ended" not in build_prompt("How many?", hits(begun, "B8.2.2"))
+
+
+@pytest.mark.parametrize(
+    ("question", "past"),
+    [
+        ("Is the limit on wheel rims new this year?", True),
+        ("Did it get more expensive to appeal this season?", True),
+        ("Are races shorter in 2027?", True),
+        ("Is the rain hazard still a thing?", True),
+        ("Can a driver use more than three engines this year?", False),
+        ("How many engines can a driver use in 2027?", False),
+        ("Can a driver use one more engine in 2027?", False),
+        ("Is a longer race allowed?", False),
+        ("How many engines did the previous season allow?", True),
+        ("How often may a team test its previous cars?", False),
+    ],
+)
+def test_what_is_different_now_needs_the_season_before(question, past):
+    assert asks_about_the_past(question, 2027) is past
+
+
 def test_old_texts_come_along_only_when_the_question_is_about_them(begun):
     context = Context(begun.values())
     assert (context.now, context.before) == (2027, 2026)
@@ -253,6 +286,17 @@ def test_old_texts_come_along_only_when_the_question_is_about_them(begun):
 )
 def test_questions_about_an_earlier_season_find_its_rules(begun, question, year):
     assert Seasons(begun.values()).asked(question) == year
+
+
+def test_the_judge_is_told_what_changed_when_an_answer_cites_only_the_rule_in_force(begun):
+    now, was = hits(begun, "B2.5.2@2027", "B2.5.2")
+    changed = "What changed in Article B2.5.2: Since 2027: "
+    prompt = build_judge_prompt("Is the race shorter this year?", "Yes.", [now])
+    assert changed in prompt and "305km.” became “" in prompt
+    assert "This year is 2027, and last year was 2026." in prompt
+    # with both texts, it stands beside them already; and an ordinary question doesn't need it
+    assert changed not in build_judge_prompt("Is the race shorter this year?", "Yes.", [now, was])
+    assert "Facts from" not in build_judge_prompt("How long is the race?", "290 km.", [now])
 
 
 def test_a_claim_about_the_season_before_needs_its_rule(begun):

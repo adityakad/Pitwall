@@ -165,7 +165,7 @@
       ],
       "right": 0,
       "word": "YELLOW",
-      "entry": "general:A2.3.4",
+      "entry": "general:A2.3.4@2027",
       "quote": "the on-board camera of the other car must be predominantly fluorescent yellow.",
       "why": "The other car keeps the camera as it is delivered, so you can tell the two apart on track."
     },
@@ -179,9 +179,9 @@
       ],
       "right": 0,
       "word": "2 HOURS",
-      "entry": "sporting:B2.5.3",
+      "entry": "sporting:B2.5.3@2027",
       "quote": "Should two hours elapse from the start signal before the scheduled Race distance is completed, the leader will be shown the end-of-session signal when they cross the Control Line at the end of the lap following the lap during which the two (2) hour period ended",
-      "why": "The leader finishes that lap, drives one more, and gets the chequered flag. The rule goes on to say how stops count."
+      "why": "The leader finishes that lap, drives one more, and gets the chequered flag. Each event also names a time of day at which its race must end."
     },
     {
       "id": "pit-speed",
@@ -333,7 +333,7 @@
       ],
       "right": 0,
       "word": "NO",
-      "entry": "financial:D5.1.1",
+      "entry": "financial:D5.1.1@2027",
       "quote": "all costs of Consideration provided to an F1 Driver, or to a Connected Party of that F1 Driver, in exchange for that F1 Driver providing the services of an F1 Driver",
       "why": "This is one of the costs the article takes out of the cap. The three best-paid others in the team are taken out as well."
     },
@@ -487,7 +487,7 @@
       ],
       "right": 2,
       "word": "260 KM",
-      "entry": "sporting:B2.5.2",
+      "entry": "sporting:B2.5.2@2027",
       "quote": "The distance of the Race in Monaco shall be equal to the least number of complete laps which exceed a distance of 260km.",
       "why": "It is the only race the rules name."
     },
@@ -711,7 +711,7 @@
       ],
       "right": 1,
       "word": "NO",
-      "entry": "sporting:B5.14.2",
+      "entry": "sporting:B5.14.2@2027",
       "quote": "Overtaking is forbidden.",
       "why": "Everyone drives slowly into the pit lane, and the exit closes."
     },

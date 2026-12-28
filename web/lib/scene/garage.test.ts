@@ -95,9 +95,9 @@ describe("the file", () => {
     const groups = byPart(boxes(2026));
     expect(groups.flatMap((g) => g.boxes)).toHaveLength(boxes(2026).length);
     expect(groups.find((g) => g.boxes.includes(foot))!.label).toBe("Floor");
-    expect(carHref({ season: 2027, box: slugOf(foot) })).toBe("/car?box=floor-foot&season=2027");
-    expect(carHref({ season: 2026, view: "boxes" })).toBe("/car?view=boxes");
-    expect(carHref({ season: 2026, view: "sizes" })).toBe("/car");
+    expect(carHref({ season: 2026, box: slugOf(foot) })).toBe("/car?box=floor-foot&season=2026");
+    expect(carHref({ season: 2027, view: "boxes" })).toBe("/car?view=boxes");
+    expect(carHref({ season: 2027, view: "sizes" })).toBe("/car");
     expect(inWords(file)["2026"].boxes[0].steps).toBe(boxes(2026)[0].steps.length);
   });
 });

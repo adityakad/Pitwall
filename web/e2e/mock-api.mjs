@@ -1,16 +1,18 @@
 // A stand-in for the PitWall API, for the end-to-end tests: same routes and response shapes,
-// canned data, no Gemini, no index. Run: node e2e/mock-api.mjs [port]
+// canned data, no Gemini, no index. In its world the season is 2027, and what 2026 had is there to
+// look up. Run: node e2e/mock-api.mjs [port]
 
 import { createServer } from "node:http";
 
 const PORT = Number(process.argv[2] ?? process.env.MOCK_API_PORT ?? 8787);
-const SPORTING = "2026 F1 Regulations - Section B [Sporting]";
+const SPORTING = "2027 F1 Regulations - Section B [Sporting]";
+const BEFORE = "2026 F1 Regulations - Section B [Sporting]";
 const PDF = "https://www.fia.com/system/files/documents/sporting.pdf";
-const NEXT_PDF = "https://www.fia.com/system/files/documents/sporting-2027.pdf";
+const PDF_BEFORE = "https://www.fia.com/system/files/documents/sporting-2026.pdf";
 
 const RACE_QUOTE =
   "For each Race, the Pit Lane exit will be opened forty (40) minutes before the scheduled start of the formation lap and shall remain open for ten (10) minutes.";
-const FUTURE_QUOTE = "i. Each driver may complete a minimum of one (1) reconnaissance lap.";
+const NEW_QUOTE = "i. Each driver may complete a minimum of one (1) reconnaissance lap.";
 
 const SOFT_ROW = "| Soft Specification | 8 | 6 |";
 const TYRE_COLUMNS = ["", "Standard Format Competition", "Alternative Format Competition"];
@@ -28,13 +30,14 @@ const summary = (id, article_id, title, page, applies_from = null, lead = "", ap
 
 const S = {
   b521: summary("sporting:B5.2.1", "B5.2.1", "Reconnaissance Lap(s)", 35, null, "The Pit Lane exit will be opened for reconnaissance laps …"),
-  b522: summary("sporting:B5.2.2", "B5.2.2", "Reconnaissance Lap(s)", 35, null, "Prior to the scheduled start of the formation lap for each TTCS …", 2026),
+  b522: summary("sporting:B5.2.2", "B5.2.2", "Reconnaissance Lap(s)", 35, 2026, "Prior to the scheduled start of the formation lap for each TTCS …", 2026),
   b523: summary("sporting:B5.2.3", "B5.2.3", "Reconnaissance Lap(s)", 36, null, "Any driver who does not complete a reconnaissance lap …"),
-  b522f: summary("sporting:B5.2.2@2027", "B5.2.2", "Reconnaissance Lap(s)", 96, 2027, "Prior to the scheduled start …", 2027),
+  b522n: summary("sporting:B5.2.2@2027", "B5.2.2", "Reconnaissance Lap(s)", 96, null, "Prior to the scheduled start …", 2027),
   b624: summary("sporting:B6.2.4", "B6.2.4", "Tyre Allocation", 52, null, "Each driver will be allocated …"),
-  b824: summary("sporting:B8.2.4", "B8.2.4", "Power Unit Limitations & Usage", 68, null, "PU-ANC components may be transferred …", 2026),
-  b829f: summary("sporting:B8.2.7@2027", "B8.2.7", "Power Unit Limitations & Usage", 67, 2027, "The FIA will attach seals …"),
-  c527f: summary("technical:C5.2.7@2027", "C5.2.7", "Power Unit Energy Flow", 45, 2027, "The absolute electrical DC power …", 2027),
+  b824: summary("sporting:B8.2.4", "B8.2.4", "Power Unit Limitations & Usage", 68, 2026, "PU-ANC components may be transferred …", 2026),
+  b827: summary("sporting:B8.2.7@2027", "B8.2.7", "Power Unit Limitations & Usage", 67, null, "The FIA will attach seals …"),
+  c527: summary("technical:C5.2.7@2027", "C5.2.7", "Power Unit Energy Flow", 45, null, "The absolute electrical DC power …", 2027),
+  c31010: summary("technical:C3.10.10@2027", "C3.10.10", "Front Wing Adjuster System", 57, null, "Bodywork within RV-FW-PROFILES may be driver adjustable …"),
   c2: summary("technical:C2.3.3", "C2.3.3", "Wheelbase", 12, null, "The distance between the planes XF = 0 and XR = 0 …"),
 };
 
@@ -46,9 +49,9 @@ const edit = (text, added, removed = "") => ({
   removed,
 });
 
-const FUTURE_TEXT = `B5.2.2 Prior to the scheduled start of the formation lap the exit opens fifty (50)
-minutes early:\n${FUTURE_QUOTE}`;
-const CURRENT_TEXT = `B5.2.2 Prior to the scheduled start of the formation lap for each TTCS the Pit Lane exit will be
+const NEW_TEXT = `B5.2.2 Prior to the scheduled start of the formation lap the exit opens fifty (50)
+minutes early:\n${NEW_QUOTE}`;
+const OLD_TEXT = `B5.2.2 Prior to the scheduled start of the formation lap for each TTCS the Pit Lane exit will be
 opened and all F1 Cars will be permitted to leave the Pit Lane to cover reconnaissance lap(s), as
 described in Article B5.2.1:
 a. For each Sprint, the Pit Lane exit will be opened thirty (30) minutes before the scheduled start
@@ -56,27 +59,27 @@ of the formation lap and shall remain open for five (5) minutes.
 b. For each Race, the Pit Lane exit will be opened forty (40) minutes before the scheduled start of
 the formation lap and shall remain open for ten (10) minutes.`;
 
-// The change is for one year: in 2028 the current text applies again.
+// This season's text is for one year: in 2028 the one of 2026 applies again.
 const SEASONS = [
   { year: 2026, until: 2026, kind: "current", entry_id: S.b522.id, edits: [] },
   {
     year: 2027,
     until: 2027,
     kind: "amended",
-    entry_id: S.b522f.id,
-    edits: [edit(FUTURE_TEXT, "fifty (50)", "forty (40)"), edit(FUTURE_TEXT, FUTURE_QUOTE)],
+    entry_id: S.b522n.id,
+    edits: [edit(NEW_TEXT, "fifty (50)", "forty (40)"), edit(NEW_TEXT, NEW_QUOTE)],
   },
   {
     year: 2028,
     until: null,
     kind: "restored",
     entry_id: S.b522.id,
-    edits: [edit(CURRENT_TEXT, "forty (40)", "fifty (50)")],
+    edits: [edit(OLD_TEXT, "forty (40)", "fifty (50)")],
   },
 ];
 const GONE = [
   { year: 2026, until: 2026, kind: "current", entry_id: S.b824.id, article_id: "B8.2.4", edits: [] },
-  { year: 2027, until: null, kind: "removed", entry_id: S.b824.id, article_id: "B8.2.4", merged_into: S.b829f.id, edits: [] },
+  { year: 2027, until: null, kind: "removed", entry_id: S.b824.id, article_id: "B8.2.4", merged_into: S.b827.id, edits: [] },
 ];
 const words = (...parts) => parts.map(([text, change = null]) => ({ text, change }));
 const changed = (entry, chapter, season, excerpts, extra = {}) => ({
@@ -87,13 +90,16 @@ const season = (kind, entry_id, until = null) => ({ year: 2027, until, kind, ent
 const TTCS = "ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS (TTCS)";
 const PARTS_LIMITS = "ARTICLE B8: CAR & COMPONENT LIMITATIONS";
 const CHANGES = [
-  changed(S.b522f, TTCS, SEASONS[1], [
+  changed(S.b522n, TTCS, SEASONS[1], [
     words(["… the exit opens "], ["forty (40)", "removed"], ["fifty (50)", "added"], [" minutes early:"]),
-    words([FUTURE_QUOTE, "added"]),
+    words([NEW_QUOTE, "added"]),
   ], { more: 1 }),
   changed(S.b824, PARTS_LIMITS, GONE[1], [words(["PU-ANC components may be transferred …", "removed"])]),
-  changed(S.b829f, PARTS_LIMITS, season("moved", S.b829f.id), [], { before: "B8.2.9" }),
-  changed(S.c527f, "ARTICLE C5: POWER UNIT", season("amended", S.c527f.id, 2027), [
+  changed(S.b827, PARTS_LIMITS, season("moved", S.b827.id), [], { before: "B8.2.9" }),
+  changed(S.c31010, "ARTICLE C3: AERODYNAMIC COMPONENTS", season("amended", S.c31010.id), [
+    words(["… that does not exceed "], ["400ms", "removed"], ["300ms", "added"], ["."]),
+  ]),
+  changed(S.c527, "ARTICLE C5: POWER UNIT", season("amended", S.c527.id, 2027), [
     words(["The power of the ERS-K may not exceed "], ["350kW", "removed"], ["375kW", "added"], ["."]),
   ]),
   changed(S.b522, TTCS, SEASONS[2], [
@@ -105,7 +111,7 @@ const NUMBERS = [
     ...{ label: "Electric motor power", limit: "at most", unit: "kW", article_id: "C5.2.7" },
     values: [
       { year: 2026, value: "350", entry_id: "technical:C5.2.7" },
-      { year: 2027, value: "375", entry_id: S.c527f.id },
+      { year: 2027, value: "375", entry_id: S.c527.id },
       { year: 2028, value: "400", entry_id: "technical:C5.2.7@2028" },
     ],
   },
@@ -118,8 +124,8 @@ const PIT_LANE = {
 
 const entry = (s, text, extra) => ({
   ...s,
-  document_title: s.document === "sporting" ? SPORTING : "2026 F1 Regulations - Section C [Technical]",
-  issue: s.document === "sporting" ? "Issue 09" : "Issue 21",
+  document_title: s.document === "sporting" ? SPORTING : "2027 F1 Regulations - Section C [Technical]",
+  issue: s.document === "sporting" ? "Issue 02" : "Issue 05",
   heading_path: ["ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS (TTCS)", "B5.2 Reconnaissance Lap(s)"],
   page_end: s.page,
   text,
@@ -138,9 +144,10 @@ const ENTRIES = {
   [S.b521.id]: entry(S.b521, "B5.2.1 The Pit Lane exit will be opened for reconnaissance laps.", { next: S.b522 }),
   [S.b522.id]: entry(
     S.b522,
-    CURRENT_TEXT,
+    OLD_TEXT,
     {
-      versions: [S.b522f],
+      ...{ document_title: BEFORE, issue: "Issue 09", pdf_url: `${PDF_BEFORE}#page=35` },
+      versions: [S.b522n],
       seasons: SEASONS,
       terms: [PIT_LANE],
       references: { "B5.2.1": S.b521.id },
@@ -149,9 +156,7 @@ const ENTRIES = {
     },
   ),
   [S.b523.id]: entry(S.b523, "B5.2.3 Any driver who does not complete a reconnaissance lap may start from the Pit Lane.", { previous: S.b522 }),
-  [S.b522f.id]: entry(S.b522f, FUTURE_TEXT, {
-    document_title: "2027 F1 Regulations - Section B [Sporting]",
-    issue: "Issue 02",
+  [S.b522n.id]: entry(S.b522n, NEW_TEXT, {
     versions: [S.b522],
     seasons: SEASONS,
   }),
@@ -170,34 +175,35 @@ Any set that is not used must be returned.`,
     seasons: GONE,
   }),
   [S.c2.id]: entry(S.c2, "C2.3.3 The distance between the planes XF = 0 and XR = 0 must be less than or equal to 3400mm.", {
-    repeated: { season: 2027, title: "2027 F1 Regulations - Section C [Technical]", issue: "Issue 05", page: 13, pdf_url: `${NEXT_PDF}#page=13` },
+    repeated: { season: 2026, title: "2026 F1 Regulations - Section C [Technical]", issue: "Issue 21", page: 13, pdf_url: `${PDF_BEFORE}#page=13` },
     heading_path: ["ARTICLE C2: CONVENTIONS AND FUNDAMENTAL DIMENSIONS"],
   }),
 };
 
 const DOCUMENTS = [
   {
-    ...{ key: "sporting", season: 2026, title: SPORTING, issue: "Issue 09", entries: 5, pdf_url: PDF },
-    later: [{ season: 2027, title: "2027 F1 Regulations - Section B [Sporting]", issue: "Issue 02", entries: 4, pdf_url: NEXT_PDF }],
+    ...{ key: "sporting", season: 2027, title: SPORTING, issue: "Issue 02", entries: 4, pdf_url: PDF },
+    earlier: [{ season: 2026, title: BEFORE, issue: "Issue 09", entries: 5, pdf_url: PDF_BEFORE }],
+    later: [],
   },
   {
-    ...{ key: "technical", season: 2026, title: "2026 F1 Regulations - Section C [Technical]", issue: "Issue 21", entries: 1, pdf_url: null },
+    ...{ key: "technical", season: 2027, title: "2027 F1 Regulations - Section C [Technical]", issue: "Issue 05", entries: 1, pdf_url: null },
     later: [],
   },
 ];
 
 const laps = (...entries) => ({ heading: TTCS, sections: [{ heading: "B5.2 Reconnaissance Lap(s)", entries }] });
 const CONTENTS = {
-  sporting: {
+  "sporting?2026": {
     ...{ document: DOCUMENTS[0], season: 2026 },
     chapters: [laps(S.b521, S.b522, S.b523), { heading: PARTS_LIMITS, sections: [{ heading: null, entries: [S.b824] }] }],
   },
-  "sporting?2027": {
+  sporting: {
     ...{ document: DOCUMENTS[0], season: 2027 },
-    chapters: [laps(S.b521, S.b522f, S.b523), { heading: PARTS_LIMITS, sections: [{ heading: null, entries: [S.b829f] }] }],
+    chapters: [laps(S.b521, S.b522n, S.b523), { heading: PARTS_LIMITS, sections: [{ heading: null, entries: [S.b827] }] }],
   },
   technical: {
-    ...{ document: DOCUMENTS[1], season: 2026 },
+    ...{ document: DOCUMENTS[1], season: 2027 },
     chapters: [{ heading: "ARTICLE C2: CONVENTIONS AND FUNDAMENTAL DIMENSIONS", sections: [{ heading: null, entries: [S.c2] }] }],
   },
 };
@@ -207,7 +213,7 @@ const citation = (s, quote, table_heading = null) => ({
   chunk_id: s.id,
   entry_id: s.id,
   document: s.document,
-  document_title: SPORTING,
+  document_title: s.applies_from ? BEFORE : SPORTING,
   title: s.title,
   page: s.page,
   applies_from: s.applies_from,
@@ -232,26 +238,26 @@ function answer(question, history) {
   return {
     question,
     answer: followUp
-      ? "In 2027 only, each driver may complete at least one reconnaissance lap (Art. B5.2.2, 2027 version)."
-      : "For each Race, the pit lane exit opens forty minutes before the formation lap and stays open for ten minutes (Art. B5.2.2). In 2027 only, each driver may complete at least one reconnaissance lap (Art. B5.2.2, 2027 version).",
+      ? "In 2026 the pit lane exit opened forty minutes before the formation lap (Art. B5.2.2, 2026 version)."
+      : "Each driver may complete at least one reconnaissance lap (Art. B5.2.2). In 2026 the pit lane exit opened forty minutes before the formation lap and stayed open for ten minutes (Art. B5.2.2, 2026 version).",
     refused: false,
     refusal_reason: null,
     citations: followUp
-      ? [citation(S.b522f, FUTURE_QUOTE)]
-      : [citation(S.b522, RACE_QUOTE), citation(S.b522f, FUTURE_QUOTE)],
+      ? [citation(S.b522, RACE_QUOTE)]
+      : [citation(S.b522n, NEW_QUOTE), citation(S.b522, RACE_QUOTE)],
     cited_article_ids: ["B5.2.2"],
-    read_entry_ids: [S.b522.id, S.b521.id, S.b522f.id],
+    read_entry_ids: [S.b522n.id, S.b521.id, S.b522.id],
     read: [
-      passage(S.b522, { bm25: 1, vector: 2, rrf: 1 }),
+      passage(S.b522n, { bm25: 1, vector: 2, rrf: 1 }),
       passage(S.b521, { bm25: 14, vector: 1, rrf: 2 }),
-      passage(S.b522f, {}, "other_year"),
+      passage(S.b522, {}, "other_year"),
     ],
     search_terms: [],
     retrieval_setup: "hybrid",
     usage: { model: "gemini-3.5-flash-lite", input_tokens: 1825, output_tokens: 227, cost_usd: 0.001115 },
     latency_ms: 1234.5,
     timings_ms: { retrieval: 40.1, generation: 1190.2, verify: 0.5 },
-    standalone_question: followUp ? "When is the pit lane exit opened for reconnaissance laps from 2027?" : null,
+    standalone_question: followUp ? "When was the pit lane exit opened for reconnaissance laps in 2026?" : null,
     condense_usage: followUp ? { model: "gemini-3.1-flash-lite", input_tokens: 200, output_tokens: 20, cost_usd: 0.0001 } : null,
     trace_id: null,
     cached: false,
@@ -291,7 +297,7 @@ function deletedRule(question) {
   return {
     ...refusal(question),
     answer:
-      "The FIA has deleted the “Rain Hazard” rule, so it no longer applies. Issue 09 of the Sporting Regulations still shows it on page 8, as Art. B1.5.11, with a line through it. Its number now belongs to “Normal & Low Grip Condition(s)”.",
+      "The FIA has deleted the “Rain Hazard” rule, so it no longer applies. Issue 09 of the 2026 Sporting Regulations still shows it on page 8, as Art. B1.5.11, with a line through it. Its number now belongs to “Normal & Low Grip Condition(s)”.",
     refusal_reason: "deleted_rule",
     timings_ms: { retrieval: 40.1, generation: 1190.2 },
     deleted: {
@@ -334,7 +340,7 @@ async function assistants(req, res) {
   const { article = "" } = params.arguments;
   if (article === "B500") return json(res, 502, { detail: "Bad gateway" });
   const known = article === "B5.2.2";
-  const text = known ? `# Art. B5.2.2: Reconnaissance Lap(s)\n\n${CURRENT_TEXT}` : `Error executing tool ${params.name}: There is no '${article}' in the rules.`;
+  const text = known ? `# Art. B5.2.2: Reconnaissance Lap(s)\n\n${NEW_TEXT}` : `Error executing tool ${params.name}: There is no '${article}' in the rules.`;
   return json(res, 200, { jsonrpc: "2.0", id, result: { content: [{ type: "text", text }], isError: !known } });
 }
 
@@ -359,7 +365,7 @@ async function askStream(req, res) {
   }
   await send("stage", { stage: "retrieving" });
   await send("sources", {
-    passages: [S.b522, S.b522f].map((s) => ({
+    passages: [S.b522n, S.b522].map((s) => ({
       entry_id: s.id, article_id: s.article_id, title: s.title, document: s.document, page: s.page, applies_from: s.applies_from,
     })),
   });
@@ -386,7 +392,7 @@ function search(q) {
   const hits = exact.length
     ? exact.map((s) => ({ entry: s, snippet: ENTRIES[s.id].text.slice(0, 120), exact: true }))
     : /reconnaissance|pit lane/i.test(q)
-      ? [S.b522, S.b521].map((s) => ({ entry: s, snippet: ENTRIES[s.id].text.slice(0, 120), exact: false }))
+      ? [S.b522n, S.b521].map((s) => ({ entry: s, snippet: ENTRIES[s.id].text.slice(0, 120), exact: false }))
       : [];
   return hits;
 }

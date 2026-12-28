@@ -21,7 +21,8 @@ from pitwall.prepared import load_saved, quotes_hold
 
 RAW = Path(__file__).resolve().parents[1] / "data" / "raw"
 QUESTIONS = RAW.parents[1] / "evals" / "questions.jsonl"
-SOURCES = json.loads((RAW.parent / "sources.json").read_text())["documents"]
+MANIFEST = json.loads((RAW.parent / "sources.json").read_text())
+SOURCES = MANIFEST["documents"]
 
 COVER = """SECTION B: SPORTING REGULATIONS
 2026 Formula 1 Regulations - Section B [Sporting]
@@ -350,7 +351,7 @@ def test_prepared_answers_quote_the_current_issue(parsed):
     parts: dict[str, list] = {}
     for key in KEYS:
         books = [[c.model_copy() for c in parsed[key, year][1]] for year in (2026, 2027)]
-        for chunk in combine(books)[0]:
+        for chunk in combine(books, MANIFEST.get("season"))[0]:
             parts.setdefault(entry_id(chunk), []).append(chunk)
     for saved in load_saved(RAW.parents[1] / "web/data/answers.json"):
         assert quotes_hold(saved.response, lambda eid: parts.get(eid, [])), saved.slug
@@ -385,7 +386,7 @@ def test_the_start_quotes_the_current_issue(parsed, year):
     parts = printed(parsed, year)
     start = json.loads((RAW.parents[1] / "web/data/start.json").read_text(encoding="utf-8"))
     for step in [*start["steps"], start["falseStart"]]:
-        text = "\n".join(parts[step["entry"]])
+        text = "\n".join(parts[step["entry"].partition("@")[0]])  # the words hold in both seasons
         assert quote_in_text(step["quote"], text), step["entry"]
     says = [
         ("sporting:B5.7.2", "described above shall be one (1) second"),

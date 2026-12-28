@@ -14,15 +14,16 @@ test("a question streams progress, then a cited answer", async ({ page }) => {
 
   const answer = page.locator(".message.assistant .answer");
   const map = page.getByRole("list", { name: "Articles on the map" });
-  await expect(answer.locator(".answer-text")).toContainText("forty minutes");
+  await expect(answer.locator(".answer-text")).toContainText("at least one reconnaissance lap");
   const cards = page.getByRole("list", { name: "Cited articles" }).locator(".citation");
   await expect(cards).toHaveCount(2);
-  await expect(cards.first().locator(".quote")).toContainText(RACE_QUOTE);
-  await expect(cards.nth(1).locator(".badge.future")).toBeVisible();
+  await expect(cards.nth(1).locator(".quote")).toContainText(RACE_QUOTE);
+  await expect(cards.nth(1).locator(".badge.gone")).toHaveText("2026 only");
+  await expect(cards.first().locator(".badge")).toHaveCount(0);
   await expect(answer.locator(".meta")).toContainText("1.2 s");
 
   // an inline reference jumps to its card
-  await answer.locator(".ref", { hasText: "Art. B5.2.2, 2027 version" }).click();
+  await answer.locator(".ref", { hasText: "Art. B5.2.2, 2026 version" }).click();
   await expect(cards.nth(1)).toBeFocused();
 
   // the map names what was read, and pointing at a card lights it up there
@@ -51,7 +52,7 @@ test("a suggested question is answered at once, with the API asleep", async ({ p
 test("a citation opens its article with the quote highlighted", async ({ page }) => {
   await page.goto("/");
   await ask(page);
-  const card = page.locator(".citation").first();
+  const card = page.locator(".citation", { hasText: RACE_QUOTE });
   await card.getByRole("link", { name: "Read the full article" }).click();
 
   await expect(page).toHaveURL(/\/regulations\/sporting\/B5\.2\.2\?quote=/);
@@ -72,12 +73,12 @@ test("follow-ups are rewritten, and conversations survive a reload", async ({ pa
   await expect(page.locator(".answer-text")).toHaveCount(1);
 
   await expect(box).toHaveAttribute("placeholder", "Ask a follow-up…");
-  await box.fill("And from 2027?");
+  await box.fill("And in 2026?");
   await box.press("Enter");
-  await expect(page.locator(".progress")).toContainText("Read as: When is the pit lane exit opened");
+  await expect(page.locator(".progress")).toContainText("Read as: When was the pit lane exit opened");
   const second = page.locator(".message.assistant").nth(1);
   await expect(second.locator(".interpreted")).toContainText(
-    "Read as: When is the pit lane exit opened for reconnaissance laps from 2027?",
+    "Read as: When was the pit lane exit opened for reconnaissance laps in 2026?",
   );
 
   await page.reload();

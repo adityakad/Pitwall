@@ -59,7 +59,7 @@ const COLUMNS: { key: "found" | "cited" | "faithful" | "complete"; name: string 
 const WORDINGS: { key: EvalQuestion["group"]; name: string }[] = [
   { key: "rulebook", name: "Rulebook's words" },
   { key: "everyday", name: "Everyday words" },
-  { key: "next_season", name: "About 2027" },
+  { key: "next_season", name: "Naming a season" },
   { key: "other_sections", name: "Points, money, factory" },
 ];
 
@@ -133,7 +133,7 @@ function Score({ count, best }: { count: Count | null; best: boolean }) {
 /* --- what the numbers decided ------------------------------------------------------------- */
 
 // Articles found in the first five results, of 31 everyday and 85 rulebook questions, with all six
-// sections for both seasons, 26 December 2026 (evals/results.md, "Search alone").
+// sections for both seasons, 28 December 2026 (evals/results.md, "Search alone").
 const SEARCHES = [
   { name: "By words", everyday: 23, rulebook: 80 },
   { name: "By meaning", everyday: 26, rulebook: 80 },
@@ -173,7 +173,7 @@ function Decisions() {
           <p>
             A second model can read the best 30 results again and reorder them. In the first full test it
             found one more rule than plain hybrid search (81 against 80 of 85), but the answers cited the
-            right one less often (78 against 79). Now it finds four fewer of all 161. It also adds 0.9
+            right one less often (78 against 79). Now it finds four fewer of all 167. It also adds 0.9
             seconds to every question, and needs about 560 MB on a host that stops at 512.
           </p>
         </div>

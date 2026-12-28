@@ -1,5 +1,6 @@
 {
   "_comment": "Pinned source documents. `make download` fetches them into data/raw/ and verifies sha256. Update URL + hash together when the FIA publishes a new issue. A later season's rulebook is compared with the first one, article by article (see src/pitwall/ingest/editions.py).",
+  "season": 2027,
   "documents": [
     {
       "key": "general",

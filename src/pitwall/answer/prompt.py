@@ -66,8 +66,9 @@ Later years:
 current rule.
 6. If the question doesn't mention a later year, answer with the current rule. Then, only if \
 an APPROVED CHANGES line alters a value or fact you just gave, add one short sentence with the \
-new value and when it applies, e.g. "In {next} only, the limit is 20 (Art. B9.9.9, {next} \
-version).", citing the passage for that year. Otherwise do not mention later years at all.
+new value and when it applies as that line says it, e.g. "From {next}, the limit is 20 \
+(Art. B9.9.9, {next} version).", citing the passage for that year. Otherwise do not mention \
+later years at all.
 7. If the question is about a later year, it is supported whenever the passages cover the \
 subject. If it asks about later seasons in general, say what applies in each of them. Use the \
 text approved for that year if there is one, under the number it has in that year. If the passage \
@@ -118,6 +119,8 @@ def when_in_force(chunk: Chunk) -> str:
                     return f"current rule; the {chunk.same_in} rulebook repeats it word for word"
             elif chunk.same_in < now:
                 was = f", word for word the same as in {chunk.same_in}"
+        elif new := [c.year for c in chunk.changes if c.kind == "new"]:
+            was = f", new in {new[0]}"
         if chunk.applies_until is None:
             return f"current rule{was}; no approved change for later years"
         return f"current rule{was}, in force until the end of {chunk.applies_until}"
@@ -307,7 +310,15 @@ def about_the_season_before(question: str, hits: list[RetrievedChunk]) -> str:
     now = current_season([h.chunk for h in hits])
     before = max((h.chunk.applies_until or 0 for h in hits if h.chunk.past), default=0)
     before = before or min((season(h.chunk) for h in hits), default=now)
-    if before >= now or not asks_about_the_past(question, now):
+    if before >= now:
+        return ""
+    if not asks_about_the_past(question, now):
+        if over := {_number(family_of(h.chunk)): None for h in hits if _over(h, now)}:
+            return (
+                f"Rules that ended with {before}: {', '.join(over)}. If one of these is the rule "
+                'that was asked about, set "supported" to true, and say what it said until then '
+                f"and that the {now} rulebook no longer has it. "
+            ).strip()
         return ""
     articles = {family_of(h.chunk): h for h in hits}
     different, gone, new, same = [], [], [], []
@@ -332,7 +343,10 @@ def about_the_season_before(question: str, hits: list[RetrievedChunk]) -> str:
             f"rules of {before} and those that are the same now. "
         )
     else:
-        note = f"The question asks what is different in {now} from {before}. "
+        note = (
+            f"The question asks what is different in {now} from {before}. What follows was found "
+            "by comparing both rulebooks, so an answer saying it is supported. "
+        )
     if different:
         note += f"Changed from {before} to {now}: {', '.join(different)}. "
     if gone:
@@ -340,11 +354,25 @@ def about_the_season_before(question: str, hits: list[RetrievedChunk]) -> str:
     if new:
         note += f"New in {now}, so not a rule in {before}: {', '.join(new)}. "
     if same:
-        note += (
-            f"Word for word the same in both seasons: {', '.join(same)}; an answer saying so is "
-            "supported. "
-        )
+        note += f"Word for word the same in both seasons: {', '.join(same)}. "
     return note.strip()
+
+
+def what_changed(question: str, hits: list[RetrievedChunk]) -> list[str]:
+    """For the judge of an answer about what is different now. The answer model read the texts of
+    both seasons and what changed between them, but an answer may cite only the one in force."""
+    now = current_season([h.chunk for h in hits])
+    if not asks_about_the_past(question, now):
+        return []
+    told = {family_of(h.chunk) for h in hits if h.chunk.past}  # beside their texts
+    current = {family_of(h.chunk): h.chunk for h in hits if family_of(h.chunk) not in told}
+    return [f"This year is {now}, and last year was {now - 1}."] + [
+        f"What changed in Article {_number(_entry_now(chunk, now))}: "
+        + describe_past_change(change, _number(family))
+        for family, chunk in current.items()
+        for change in chunk.changes
+        if change.year <= now
+    ]
 
 
 def rulebook_words(question: str) -> str:
@@ -372,8 +400,8 @@ def seasons_met(question: str, hits: list[RetrievedChunk]) -> list[str]:
         when = "today" if year == now else f"in {year}"
         applies = "applied" if year < now else "applies"
         lines += [
-            f"Article {_with_version(hit.chunk)} {applies} to every driver {when}, because its "
-            f'condition "{condition}" is met by itself.'
+            f"The conditions listed in Article {_with_version(hit.chunk)} are alternatives: one is "
+            f'enough. It {applies} to every driver {when}, because "{condition}" is met by itself.'
             for hit in hits
             if in_force(hit.chunk, year)
             for condition in _IN_SEASONS.findall(hit.chunk.text)
@@ -387,7 +415,7 @@ def met_by_season(question: str, hits: list[RetrievedChunk]) -> str:
     then = (
         " Give the limit with its own number, then what this adds. Never give the two added up, "
         'not in "direct" either: write "at most 7 (Art. B9.9.8), and one more in this season '
-        '(Art. B9.9.9)", not 8. Any other condition is a case of its own, joined with "or".'
+        '(Art. B9.9.9)", not 8. Name the other conditions too, joined with "or".'
     )
     return "\n".join(line + then for line in seasons_met(question, hits))
 

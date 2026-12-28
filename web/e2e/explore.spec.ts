@@ -3,8 +3,8 @@ import { ask, expect, pressJump, test } from "./fixtures";
 test("what changes: from the front page to the exact words, and to the article", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Changes" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What changes next");
-  await expect(page.getByText("4 rules: 2 reworded, 1 renumbered and 1 removed.")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What changed in 2027");
+  await expect(page.getByText("5 rules: 3 reworded, 1 renumbered and 1 removed.")).toBeVisible();
   const change = page.locator(".change", { hasText: "B5.2.2" });
   await expect(change.locator("del")).toHaveText("forty (40)");
   await expect(change.locator("ins")).toHaveText(["fifty (50)", /^i\. Each driver may complete/]);
@@ -15,7 +15,7 @@ test("what changes: from the front page to the exact words, and to the article",
   await expect(page.locator(".change", { hasText: "B8.2.4" })).toContainText(/Removed.*is now in Art\. B8\.2\.7/);
 
   await change.getByRole("link", { name: /B5\.2\.2/ }).click();
-  await expect(page).toHaveURL(/B5\.2\.2@2027$/);
+  await expect(page).toHaveURL(/B5\.2\.2@2027\?compare=yes$/);
   await expect(page.locator(".entry-text ins").first()).toHaveText("fifty (50)");
 });
 
@@ -67,10 +67,15 @@ test("the rules that change light up on the car", async ({ page }) => {
 });
 
 test("the marks can be switched off, and a season that brings a text back says so", async ({ page }) => {
+  // the rule in force is read as it stands, until the marks are asked for
   await page.goto("/regulations/sporting/B5.2.2@2027");
+  await expect(page.locator(".entry-text del")).toBeHidden();
+  await page.getByRole("checkbox", { name: /Compared with 2026/ }).check();
   await expect(page.locator(".entry-text del")).toBeVisible();
   await page.getByRole("checkbox", { name: /Compared with 2026/ }).uncheck();
   await expect(page.locator(".entry-text del")).toBeHidden();
+  await expect(page.locator(".compare")).toContainText("new words and words that");
+  await expect(page.locator(".compare del")).toBeVisible(); // it still says what the marks would show
   await expect(page.locator(".entry-text p").first()).toHaveText(/the exit opens fifty \(50\) minutes early/, {
     useInnerText: true,
   });
@@ -94,7 +99,7 @@ test("the palette opens with the keyboard and goes to an article, a part or a se
   await expect(page.getByRole("option").nth(1)).toHaveAttribute("aria-selected", "true");
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/regulations\/sporting\/B5\.2\.2$/);
+  await expect(page).toHaveURL(/\/regulations\/sporting\/B5\.2\.2@2027$/); // the rule in force
   await expect(page.getByRole("dialog")).toBeHidden();
 
   await page.getByRole("button", { name: "Jump to an article" }).click();

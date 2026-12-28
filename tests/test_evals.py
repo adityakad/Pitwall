@@ -31,12 +31,12 @@ def test_dataset_shape():
     everyday = [q for q in questions if q.id.startswith("e")]
     assert len(everyday) == 35  # worded as people ask, not as the rulebook writes
     later = [q for q in questions if q.id.startswith("n")]
-    assert len(later) == 17  # about the 2027 rulebook
+    assert len(later) == 23  # naming a season: 2027, or the one before
     others = [q for q in questions if q.id.startswith("r")]
     assert len(others) == 28  # about the sections that came in last: money, points, factories
     assert all(q.must_say for q in questions if q.in_scope)
     ci = load_questions(QUESTIONS, "ci")
-    assert len(ci) == 34
+    assert len(ci) == 35
     assert sum(not q.in_scope for q in ci) >= 5
 
 
@@ -380,8 +380,8 @@ def test_the_judge_is_told_the_facts_the_answer_was_written_with():
     assert facts == (
         "Abbreviations in the passages: TTCS: Total Time Session.\n"
         "What articles named in the passages are about: B8.2: Power Unit Usage.\n"
-        'Article B8.2.3 applies to every driver today, because its condition "In the 2026 '
-        'Championship" is met by itself.'
+        "The conditions listed in Article B8.2.3 are alternatives: one is enough. It applies to "
+        'every driver today, because "In the 2026 Championship" is met by itself.'
     )
     plain = RetrievedChunk(chunk=CORPUS[0], score=1)
     assert "Facts from" not in build_judge_prompt("Q?", "A.", [plain])

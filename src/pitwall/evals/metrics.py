@@ -79,15 +79,16 @@ Group = Literal["rulebook", "everyday", "next_season", "other_sections"]
 GROUPS: dict[Group, str] = {
     "rulebook": "rulebook's words",
     "everyday": "everyday words",
-    "next_season": "about 2027",
+    "next_season": "naming a season",
     "other_sections": "general, financial and operational",
 }
 
 
 def group_of(record: EvalRecord) -> Group:
-    """Questions worded the way the rulebook writes, the way people ask them ('e' ids), about a
-    later season's rules ('n' ids), or about the sections that came in after the sporting and
-    technical ones ('r' ids, and the first 'o' ones, which had to be refused before that)."""
+    """Questions worded the way the rulebook writes, the way people ask them ('e' ids), that name
+    a season ('n' ids: 2027, or the one before), or about the sections that came in after the
+    sporting and technical ones ('r' ids, and the first 'o' ones, which had to be refused before
+    that)."""
     if record.id[0] == "o" and record.in_scope:
         return "other_sections"
     groups = {"e": "everyday", "n": "next_season", "r": "other_sections"}

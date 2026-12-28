@@ -53,6 +53,14 @@ def test_index_text_adds_headings_and_future_marker():
     )
 
 
+def test_what_a_season_brought_is_still_marked_once_it_is_in_force():
+    """So that "What changed in 2027?" finds it, but not the text it replaced."""
+    now = make_chunk("B5.2.2", "New.", document_title="2027 F1 Regulations - Section B [Sporting]")
+    before = now.model_copy(update={"past": True, "applies_from": 2026, "applies_until": 2026})
+    assert "(Approved change applying from 2027)" in index_text(now)
+    assert "applying from" not in index_text(before)
+
+
 def test_an_announced_text_is_indexed_under_its_own_chapter():
     path = ["APPENDIX C7: APPROVED CHANGES", "Changes for 2028", "ARTICLE C5: POWER UNIT"]
     chunk = make_chunk("C5.5.2", "At least 187 kg.", heading_path=path, applies_from=2028)

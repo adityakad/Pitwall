@@ -25,12 +25,21 @@ _IN_YEAR = re.compile(
     r"(?:20[2-9]\d|(?:next|last) (?:year|season|championship))\b",
     re.IGNORECASE,
 )
+_THIS_YEAR = re.compile(r"\bthis (?:year|season|championship)\b", re.IGNORECASE)
 _ABOUT_CHANGES = re.compile(r"\b(?:chang|new\b|differ|updat|amend)", re.IGNORECASE)
-# "What changed this year?", "Is the rain hazard still a thing?", "Did it use to be longer?"
+# "Are races shorter in 2027?", but not "Can a driver use more than three engines in 2027?"
+_COMPARED = re.compile(
+    r"\b(?:(?<!one )more|less|fewer|longer|shorter|higher|lower|bigger|smaller|wider|narrower|"
+    r"heavier|lighter|faster|slower|stricter|easier|harder|cheaper|earlier)\b(?! than)",
+    re.IGNORECASE,
+)
+# "What changed this year?", "Is the rain hazard still a thing?", "Did it use to be longer?", but
+# not "How often may a team test its previous cars?"
 _SINCE_BEFORE = re.compile(
     r"\b(?:chang|differ|updat|amend)\w* (?:this|for|since|from|compared)\b|"
     r"\bwhat(?:'s| is| has| have)? (?:\w+ )?(?:new|chang\w+|differ\w+)\b|"
-    r"\b(?:used? to be|previous(?:ly)?|compared (?:to|with)|any ?more|no longer|still)\b",
+    r"\b(?:used? to be|previously|previous (?:year|season|rule)s?|compared (?:to|with)|"
+    r"any ?more|no longer|still)\b",
     re.IGNORECASE,
 )
 
@@ -47,7 +56,9 @@ def asks_about_the_past(question: str, now: int) -> bool:
     years = years_asked(question, now)
     if any(year < now for year in years) or _SINCE_BEFORE.search(question):
         return True
-    return now in years and bool(_ABOUT_CHANGES.search(question))
+    if now not in years and not _THIS_YEAR.search(question):
+        return False
+    return bool(_ABOUT_CHANGES.search(question) or _COMPARED.search(question))
 
 
 def in_force(chunk: Chunk, year: int) -> bool:

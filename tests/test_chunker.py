@@ -189,6 +189,23 @@ def test_long_article_is_split_into_parts():
     assert all(len(c.text) <= 300 for c in chunks)
 
 
+def test_a_new_topic_in_a_long_appendix_starts_a_part_of_its_own():
+    """At the end of twenty lines about something else, the price of an engine wasn't found."""
+    about = "\n".join(
+        "The PU Manufacturer supplies its customers. " + "word " * 5 for _ in range(6)
+    )
+    text = (
+        "ARTICLE B1: ORG\nB1.1 General\nB1.1.1 Intro.\n"
+        f"APPENDIX B1: SUPPLY\n1.1 Obligations\n1.2 Annulment of the supply\n{about}\n"
+        "1.3 Annulment must be notified.\n"
+        "1.4 Maximum supply price\nThe price is 17 million Euros.\n"
+    )
+    parts = [c.text for c in chunks_of(text, max_chars=500) if c.article_id == "Appendix B1"]
+    assert parts[-1] == "1.4 Maximum supply price\nThe price is 17 million Euros."
+    assert parts[0].startswith("1.1 Obligations\n1.2 Annulment")  # too little before it to cut
+    assert "1.3 Annulment must be notified." in parts[0]  # a rule, not a heading
+
+
 # --- appendices ----------------------------------------------------------------
 
 

@@ -2,7 +2,7 @@
 
 /** The season whose rules are in force. Change it with "season" in data/sources.json and EDITION
  * in lib/regulations.ts: a test compares them. */
-export const SEASON: number = 2026;
+export const SEASON: number = 2027;
 /** The newest season with rulebooks of its own. */
 export const NEWEST = 2027;
 
