@@ -202,9 +202,9 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 - The AI judge measured against mistakes planted on purpose, which code makes and which need no person: `make eval-judge` changes a number by one, turns a rule around, adds a claim, invents a change or takes a fact out, in answers that passed every check. The judge found 75 of 75.
 
-**Next**
+**Left out**
 
-- The same judge against a person's marks on real answers, given without seeing the judge's.
+- The same judge against a person's marks on real answers. So nobody knows how often the two agree, and the README and the evals page say so. It can still be done: `python -m pitwall.evals sample` picks the answers to mark, and `agreement` compares the marks with the judge's.
 
 ## Phase 10: the car in numbers
 
