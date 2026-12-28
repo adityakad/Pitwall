@@ -3274,6 +3274,10 @@ kbd {
   border-top-color: var(--future);
 }
 
+.seasons .past a[aria-current="page"] {
+  border-top-color: var(--muted);
+}
+
 .seasons .none > * {
   border-style: dashed;
   border-top-width: 1px;
@@ -3336,12 +3340,12 @@ del {
   background: var(--future-bg);
 }
 
-.rule:has(.compare input:not(:checked)) ins,
+.rule:has(.compare input:not(:checked)) .entry-text ins,
 .rule:has(.compare input:not(:checked)) tr.added {
   background: none;
 }
 
-.rule:has(.compare input:not(:checked)) del,
+.rule:has(.compare input:not(:checked)) .entry-text del,
 .rule:has(.compare input:not(:checked)) .entry-text p:has(> del:only-child) {
   display: none;
 }

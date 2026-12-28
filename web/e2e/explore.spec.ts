@@ -71,6 +71,8 @@ test("the marks can be switched off, and a season that brings a text back says s
   await expect(page.locator(".entry-text del")).toBeVisible();
   await page.getByRole("checkbox", { name: /Compared with 2026/ }).uncheck();
   await expect(page.locator(".entry-text del")).toBeHidden();
+  await expect(page.locator(".compare")).toContainText("new words and words that");
+  await expect(page.locator(".compare del")).toBeVisible(); // it still says what the marks would show
   await expect(page.locator(".entry-text p").first()).toHaveText(/the exit opens fifty \(50\) minutes early/, {
     useInnerText: true,
   });

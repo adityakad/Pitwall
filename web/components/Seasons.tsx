@@ -25,7 +25,7 @@ export function Seasons({ seasons, shown }: { seasons: Season[]; shown: number }
               </span>
             </li>
           ) : (
-            <li key={season.year} className={when(season.year, season.until) === "later" ? "later" : undefined}>
+            <li key={season.year} className={when(season.year, season.until)}>
               <Link
                 href={seasonHref(season, seasons)}
                 aria-current={i === shown ? "page" : undefined}
