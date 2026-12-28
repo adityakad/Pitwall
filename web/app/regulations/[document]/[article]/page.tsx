@@ -60,8 +60,7 @@ export default async function EntryPage({ params, searchParams }: Props) {
   const changed = season && season.kind !== "current" ? season : undefined; // from the text before
   const { year, until } = season ?? { year: entry.applies_from, until: entry.applies_until };
   const state = when(year, until);
-  const asIt = { past: ` as it was in ${year}`, now: "", later: ` (from ${year})` }[state];
-  const ask = `Explain ${isAppendix ? entry.title ?? entry.article_id : `Art. ${entry.article_id}`}${asIt} of the ${sectionName(entry.document)}.`;
+  const ask = `Explain ${isAppendix ? entry.title ?? entry.article_id : `Art. ${entry.article_id}`}${state === "later" ? ` (from ${year})` : ""} of the ${sectionName(entry.document)}${state === "past" ? ` as it was in ${year}` : ""}.`;
   const place = placeOf(entry.id);
   const closest = closestRules(entry.id);
 
