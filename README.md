@@ -624,7 +624,22 @@ The free plan has no persistent disk, so the Docker build does the work up front
 
 At startup the app loads the index and model before taking traffic, so `/health` means ready. It returns 503 with the reason if the Gemini key or the index is missing, which fails the deploy rather than serving errors.
 
-Measured locally in the built image with a 512 MB limit: ready 4 s after start, memory peaks at about 414 MB with ten searches at once (`hybrid_rerank` needs about 150 MB more and would be killed), tracing adds about 13 MB, shutdown takes 1 s and flushes buffered traces.
+**Waking up.** Render stops a free service after 15 idle minutes, and the next visitor waits while it starts again. Starting needs little time on a laptop, but a free service gets a tenth of a processor, so each second of work is ten seconds of waiting. The work was cut to less than half, without changing a single search result or prompt for the 180 eval questions:
+
+- Python's garbage collector rests while the app loads ([`serve.py`](src/pitwall/serve.py)). It would look through everything again and again, and nothing loaded there is garbage.
+- The image compiles Python's own library. The official base image leaves that out, so every start did it again.
+- Each word is stemmed once. The 366,000 words of the rules are only 10,400 different ones.
+- One thread for the embedding model instead of one per core. Threads that wait keep spinning, and used up the small share of a processor.
+- What the first page doesn't need comes later: Google's library, and the server for other assistants ([`assistants.py`](src/pitwall/assistants.py)).
+
+| Start until `/health` answers | Before | Now |
+|---|---:|---:|
+| In a container with a tenth of a processor and 512 MB | 101 to 114 s | 38 s |
+| Live on Render, after idling (one try each) | 61 s | 38 s |
+
+Every page of the web app also wakes the API when it opens, so much of that passes while the visitor reads.
+
+Measured locally in the built image with a 512 MB limit: ready 4 s after start with a whole processor, memory peaks at about 410 MB with real questions and searches at once (`hybrid_rerank` needs about 150 MB more and would be killed), shutdown takes less than a second and flushes buffered traces.
 
 A public demo shares one free Gemini quota, so `/ask` has guards (in memory, per instance):
 
@@ -661,7 +676,7 @@ All variables are read from the environment (or `.env`) and documented in [`.env
 | `GEMINI_API_KEY` | answer generation and the LLM judge (**required**) |
 | `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `JUDGE_MODEL`, `CONDENSE_MODEL`, `GEMINI_MAX_OUTPUT_TOKENS`, `GEMINI_THINKING_LEVEL` | model choice (defaults `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite` for the fallback, the judge and follow-up rewrites), and how long the answering models think first (default `medium`) |
 | `RETRIEVAL_SETUP`, `RETRIEVAL_CANDIDATES`, `RERANK_CANDIDATES`, `ANSWER_K`, `REFUSAL_MIN_SCORE` | retrieval (defaults `hybrid`, 100, 30, 6, -8) |
-| `EMBEDDING_MODEL`, `RERANKER_MODEL`, `MODEL_CACHE_DIR` | local models |
+| `EMBEDDING_MODEL`, `RERANKER_MODEL`, `MODEL_CACHE_DIR`, `MODEL_THREADS` | local models |
 | `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_PATH`, `QDRANT_COLLECTION` | Qdrant server / Cloud (unset = inside the app) |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `LANGFUSE_ENVIRONMENT` | tracing (unset = timings and logs only) |
 | `MODEL_PRICES` | override the per-token prices used for the cost estimate (JSON) |
@@ -684,7 +699,8 @@ src/pitwall/
   evals/           dataset, runner, metrics, LLM judge, report, threshold check, data for the evals page
   static/          the original single-page UI (/ redirects to the web app when WEB_APP_URL is set)
   api.py           FastAPI app: /ask, /ask/stream, /regulations, /shared, /feedback, /mcp, /health
-  mcp_server.py    the rules as tools for other AI assistants
+  serve.py         starts the API quickly on a host that sleeps, with memory.py
+  mcp_server.py    the rules as tools for other AI assistants; assistants.py: its address, /mcp
   feedback.py      visitors' verdicts on answers, kept with their traces
   library.py       regulations browser: documents, contents, entries, seasons, article lookup
   annotations.py   defined terms and article numbers found in a text
@@ -722,7 +738,7 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 
 **Hosting and the demo**
 
-- **Free hosting sleeps.** Render's free plan stops the service after 15 idle minutes, so the first question after that waits for a cold start (the page says so after a few seconds). The memory figures above come from local tests of the same image under a 512 MB limit.
+- **Free hosting sleeps.** Render's free plan stops the service after 15 idle minutes, so the first question after that waits about 40 seconds (the page says so, and [starts the server](#deploy) as soon as it opens). The memory figures above come from local tests of the same image under a 512 MB limit.
 - **Unknown article pages return HTTP 200.** They say "Not in the regulations" and tell search engines not to index them, but the loading message (shown while a sleeping API wakes) starts the response before the page knows the article is missing. Other unknown pages return 404.
 - **The demo's limits are best-effort.** They live in memory, reset on restart and assume one instance. Client IPs come from proxy headers, which can be spoofed; the daily cap is what actually protects the quota.
 - **Gemini free-tier quota.** `gemini-3.5-flash` allows just 20 requests per day, so answers use `gemini-3.5-flash-lite` and the judge `gemini-3.1-flash-lite`; each model has its own daily quota. Each allows 500 requests a day. A full eval of all setups is about 1,000 calls and doesn't fit in one day's quota; the runner stops on a daily-quota error and resumes on the next run. The live app, CI and local evals share these quotas when their keys come from the same Google project: a big eval can use up the live app's day (it did once, which is why there is a second model), and a CI eval can fail for lack of quota. Keys from separate projects avoid both.

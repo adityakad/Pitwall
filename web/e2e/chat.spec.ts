@@ -33,10 +33,20 @@ test("a question streams progress, then a cited answer", async ({ page }) => {
   await expect(map.locator("li.hovered")).toHaveText(/B5\.2\.2.*Reconnaissance/);
 });
 
+test("opening any page wakes the API, and asks it once", async ({ page }) => {
+  const asked: string[] = [];
+  page.on("request", (r) => void (r.url().endsWith(":8787/health") && asked.push(page.url())));
+  await page.goto("/evals");
+  await expect.poll(() => asked.length).toBe(1);
+  await page.goto("/");
+  await expect(page.getByPlaceholder("Ask about the rules")).toBeVisible();
+  await expect.poll(() => asked.length).toBe(2);
+});
+
 test("a suggested question is answered at once, with the API asleep", async ({ page }) => {
   await page.route(/:8787\/(health|ask)/, () => {}); // no reply, like a host that is waking up
   await page.goto("/");
-  await expect(page.getByText("The suggested ones answer at once")).toBeVisible();
+  await expect(page.getByText("Suggested questions answer at once")).toBeVisible();
   const start = Date.now();
   await page.getByRole("button", { name: "When is the pit lane exit opened before the race?" }).click();
   await expect(page.locator(".answer-text")).toContainText("(Art. B5.2.2)");

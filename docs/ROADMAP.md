@@ -86,7 +86,10 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - The answers fall back to a second free model when the first is busy, and name it. Done early, in phase 2.
 - Tracing is ready: every trace says how it ended, so what PitWall couldn't answer can be listed, and the page tells visitors that questions are kept. It fits in the free plan's memory.
 
-**Since then:** both Langfuse keys are set on Render, and the live API reports that it records questions (23 December 2026). Next is reading them for gaps.
+**Since then:**
+
+- Both Langfuse keys are set on Render, and the live API reports that it records questions (23 December 2026). Next is reading them for gaps.
+- The sleeping server wakes in 38 seconds instead of 61 (28 December 2026). Starting needed 5.5 seconds of processor time, and the host gives a tenth of a processor; [what was cut](../README.md#deploy) leaves every answer as it was. Any page wakes it now, not only the front page.
 
 **Done when:** every suggested question answers in under a second, even when the server was asleep. In the browser tests, with an API that never replies, it takes about a tenth of a second.
 
