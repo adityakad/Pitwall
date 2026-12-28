@@ -18,6 +18,11 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --frozen --no-dev
 
+# The base image comes without Python's own library compiled, and uv compiles only the packages.
+# Without this, every start compiles both again, on a host with a tenth of a processor.
+RUN python -m compileall -q --invalidation-mode unchecked-hash \
+      "$(python -c 'import sysconfig; print(sysconfig.get_path("stdlib"))')" src
+
 # Run as a non-root user. The code and venv stay root-owned (read-only); only data/ and the
 # model cache are writable.
 RUN useradd --create-home --uid 1000 pitwall && mkdir -p data .cache && chown pitwall data .cache
@@ -43,6 +48,11 @@ COPY data/checked_answers.json data/checked_answers.json
 # plenty here and save about 60 MB under load (Render's free plan stops the app at 512 MB).
 ENV MALLOC_ARENA_MAX=2
 
+# One thread for the embedding model and for numpy, not one per core of the host: threads that wait
+# keep spinning, and use up a tenth of a processor.
+ENV MODEL_THREADS=1 \
+    OPENBLAS_NUM_THREADS=1
+
 # uvicorn takes the client IP from X-Forwarded-For (Render's proxy), for per-client limits.
 ENV PORT=8000 \
     FORWARDED_ALLOW_IPS="*"
@@ -52,5 +62,5 @@ HEALTHCHECK --interval=30s --timeout=3s --start-period=60s --retries=3 \
   CMD python -c "import os,urllib.request; urllib.request.urlopen(f'http://127.0.0.1:{os.environ[\"PORT\"]}/health', timeout=2)"
 
 # Render sets $PORT; default to 8000 locally.
-# exec: uvicorn gets SIGTERM directly, so it shuts down cleanly and flushes traces.
-CMD ["sh", "-c", "exec uvicorn pitwall.api:app --host 0.0.0.0 --port ${PORT}"]
+# No shell in between: the app gets SIGTERM directly, so it shuts down cleanly and flushes traces.
+CMD ["python", "-m", "pitwall.serve"]

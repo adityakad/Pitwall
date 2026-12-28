@@ -51,13 +51,18 @@ class RetrievalComponents:
 
     @cached_property
     def embedder(self) -> Embedder:
-        cache = str(self.settings.model_cache_dir) if self.settings.model_cache_dir else None
-        return self._embedder or FastEmbedEmbedder(self.settings.embedding_model, cache)
+        s = self.settings
+        return self._embedder or FastEmbedEmbedder(s.embedding_model, *self._model_options)
 
     @cached_property
     def reranker(self) -> Reranker:
-        cache = str(self.settings.model_cache_dir) if self.settings.model_cache_dir else None
-        return self._reranker or FastEmbedReranker(self.settings.reranker_model, cache)
+        s = self.settings
+        return self._reranker or FastEmbedReranker(s.reranker_model, *self._model_options)
+
+    @property
+    def _model_options(self) -> tuple[str | None, int | None]:
+        cache = self.settings.model_cache_dir
+        return str(cache) if cache else None, self.settings.model_threads or None
 
     @cached_property
     def index(self) -> QdrantIndex:

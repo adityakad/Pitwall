@@ -20,13 +20,8 @@ from typing import Annotated
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
-from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import Field
-from starlette.datastructures import Headers
-from starlette.responses import PlainTextResponse, RedirectResponse
-from starlette.routing import Route
-from starlette.types import ASGIApp, Receive, Scope, Send
 
 from pitwall import __version__
 from pitwall.answer.context import mentions
@@ -57,8 +52,6 @@ MAX_CHARS = 24_000  # one tool result; only the longest appendices are cut
 MAX_LISTED = 60
 MAX_TERMS = 12
 MAX_NAMING = 20
-# What a browser must be allowed to send, for the web app's own page about this.
-MCP_HEADERS = ("Accept", "MCP-Protocol-Version", "Mcp-Method", "Mcp-Name")
 LETTERS = {section.key: letter for letter, section in SECTIONS.items()}
 
 Season_ = Annotated[
@@ -426,38 +419,6 @@ def make_server(rulebook: Callable[[], Rulebook]) -> MCPServer:
         return ready().list_changes(season, part)
 
     return server
-
-
-class _Door:
-    """What stands in front of the server. A website may only call it from its visitors' browsers
-    if the API trusts that site; assistants aren't websites and name no origin. Someone who opens
-    the address in a browser gets the page that explains it."""
-
-    def __init__(self, inner: ASGIApp, trusted: Callable[[str], bool], page: str | None) -> None:
-        self.inner, self.trusted, self.page = inner, trusted, page
-
-    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        headers = Headers(scope=scope)
-        origin = headers.get("origin")
-        if origin and not self.trusted(origin):
-            await PlainTextResponse("This website may not call PitWall.", 403)(scope, receive, send)
-        elif self.page and scope["method"] == "GET" and "text/html" in headers.get("accept", ""):
-            await RedirectResponse(self.page)(scope, receive, send)
-        else:
-            await self.inner(scope, receive, send)
-
-
-def route(server: MCPServer, trusted: Callable[[str], bool], page: str | None = None) -> Route:
-    """The server at `/mcp`, to add to the API. Each request stands alone, as the free host may
-    stop between two of them. The host name isn't checked: that protects private servers, and
-    these rules are public."""
-    [inner] = server.streamable_http_app(
-        json_response=True,
-        stateless_http=True,
-        max_request_body_size=64 * 1024,
-        transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
-    ).routes
-    return Route("/mcp", endpoint=_Door(inner.app, trusted, page))
 
 
 # The calls that the web app's page about this starts with.

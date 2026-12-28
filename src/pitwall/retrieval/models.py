@@ -20,11 +20,13 @@ class Reranker(Protocol):
 
 
 class FastEmbedEmbedder:
-    def __init__(self, model_name: str, cache_dir: str | None = None) -> None:
+    def __init__(
+        self, model_name: str, cache_dir: str | None = None, threads: int | None = None
+    ) -> None:
         from fastembed import TextEmbedding
 
         self.name = model_name
-        self._model = TextEmbedding(model_name, cache_dir=cache_dir)
+        self._model = TextEmbedding(model_name, cache_dir=cache_dir, threads=threads)
         self._one_at_a_time = Lock()  # a query takes ~20 ms; each parallel run holds memory
         self.dim = len(self.embed_query("dimension probe"))
 
@@ -37,11 +39,13 @@ class FastEmbedEmbedder:
 
 
 class FastEmbedReranker:
-    def __init__(self, model_name: str, cache_dir: str | None = None) -> None:
+    def __init__(
+        self, model_name: str, cache_dir: str | None = None, threads: int | None = None
+    ) -> None:
         from fastembed.rerank.cross_encoder import TextCrossEncoder
 
         self.name = model_name
-        self._model = TextCrossEncoder(model_name, cache_dir=cache_dir)
+        self._model = TextCrossEncoder(model_name, cache_dir=cache_dir, threads=threads)
 
     def score(self, query: str, texts: list[str]) -> list[float]:
         return [float(s) for s in self._model.rerank(query, texts, batch_size=32)]

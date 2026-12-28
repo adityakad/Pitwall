@@ -8,7 +8,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     reranker_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
     model_cache_dir: Path | None = Path(".cache/fastembed")
+    # 0 = one per core. They keep spinning after each question, which on a small share of a
+    # processor takes the time of everything else: the Docker image sets 1.
+    model_threads: int = Field(default=0, ge=0)
     # hybrid is the deployed default: it matched hybrid_rerank on the full eval and fits in
     # 512 MB of RAM (Render's free plan); hybrid_rerank needs about 150 MB more.
     retrieval_setup: str = "hybrid"

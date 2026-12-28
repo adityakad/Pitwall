@@ -84,21 +84,13 @@ class QdrantIndex:
         )
         for start in range(0, len(vectors), batch_size):
             batch = slice(start, start + batch_size)
-            self.client.upsert(
+            names = list(zip(chunk_ids[batch].tolist(), items[batch].tolist(), strict=True))
+            self.client.upload_collection(
                 self.collection,
-                points=[
-                    models.PointStruct(
-                        id=point_id(chunk_id if item == WHOLE else f"{chunk_id}/{item}"),
-                        vector=vector,
-                        payload={"chunk_id": chunk_id, "item": item},
-                    )
-                    for chunk_id, item, vector in zip(
-                        chunk_ids[batch].tolist(),
-                        items[batch].tolist(),
-                        vectors[batch].tolist(),
-                        strict=True,
-                    )
-                ],
+                vectors=vectors[batch],
+                ids=[point_id(c if item == WHOLE else f"{c}/{item}") for c, item in names],
+                payload=[{"chunk_id": c, "item": item} for c, item in names],
+                wait=True,
             )
 
     def count(self) -> int:
