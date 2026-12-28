@@ -32,6 +32,12 @@ it("names the rulebook a quote is from, and says when the next one repeats it", 
   expect(screen.getByText(/^2027 Sporting Regulations, page \d+/)).toBeTruthy();
 });
 
+it("says when a rule of the past comes back", () => {
+  const [now] = answer().citations;
+  show({ ...now, applies_from: 2026, applies_until: 2026, again_from: 2028 });
+  expect(screen.getByText("2026, and again from 2028").className).toBe("badge future");
+});
+
 it("says when a change is for one season only", () => {
   const future = answer().citations[1];
   show({ ...future, applies_until: 2027 });

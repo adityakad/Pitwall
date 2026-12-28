@@ -15,6 +15,7 @@ const BADGES = {
   past: { className: "badge gone", title: "No longer in force" },
   now: { className: "badge current", title: "In force now" },
   later: { className: "badge future", title: "Approved change, not yet in force" },
+  returns: { className: "badge future", title: "Not in force now, but approved to return" },
 };
 
 export function CitationCard({
@@ -42,8 +43,10 @@ export function CitationCard({
         <span className="article-id">Art. {article.article_id}</span>
         {article.title && <span className="citation-title">{article.title}</span>}
         {article.applies_from && (
-          <span {...BADGES[when(article.applies_from, article.applies_until)]}>
-            {seasonLabel(article.applies_from, article.applies_until)}
+          <span {...BADGES[article.again_from ? "returns" : when(article.applies_from, article.applies_until)]}>
+            {article.again_from
+              ? `${article.applies_from}, and again from ${article.again_from}`
+              : seasonLabel(article.applies_from, article.applies_until)}
           </span>
         )}
       </div>

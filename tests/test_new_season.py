@@ -356,7 +356,15 @@ def test_an_answer_from_the_year_before_is_only_kept_if_its_rule_still_holds(lib
 def test_an_answer_about_the_year_before_is_not_out_of_date(library):
     [old] = library.parts(DISTANCE)
     link = make_token(answered(old, "exceed a distance of 305km"), "secret", date(2027, 3, 1))
-    assert not read_token(link, "secret", library.parts).outdated
+    shared = read_token(link, "secret", library.parts)
+    assert not shared.outdated
+    assert shared.citations[0].again_from == 2028  # the card says "2026, and again from 2028"
+
+
+def test_only_a_text_that_is_over_can_return(begun):
+    returns = {c.chunk_id: c.again_from for c in begun.values()}
+    assert returns[DISTANCE] == 2028
+    assert returns[f"{DISTANCE}@2027"] is None and returns[TIME] is None
 
 
 def test_the_rule_data_carries_the_season(tmp_path):

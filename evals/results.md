@@ -1,25 +1,25 @@
 # Eval results
 
-Generated 2026-12-28 07:17 UTC from commit `a1a51cc`.
-Dataset: `evals/questions.jsonl` (all: 186 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `n/a`.
+Generated 2026-12-28 08:22 UTC from commit `2c6e390`.
+Dataset: `evals/questions.jsonl` (all: 186 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `gemini-3.1-flash-lite`.
 Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).
 
 | Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Completeness | Refusal acc. | False changes | p50 latency | Avg tokens in / out | Est. cost / 1k questions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `hybrid` | 97.6% | 0.825 | 98.2% | 98.2% | 98.7% | 97.4% | 100.0% | 0 | 5.2 s | 3797 / 1658 | $5.28 |
+| `hybrid` | 97.6% | 0.825 | 98.2% | 98.2% | 98.2% | 96.3% | 100.0% | 0 | 5.2 s | 3797 / 1658 | $5.28 |
+
+**What this measured.** The version that answers for 2027. In one pass 171 of 186 were right, and 165 of the 180 older questions, as many as when 2026 was the season. Several misses were the judge's: it didn't know what year it is, and read the two ways to get an extra engine as both needed. After it was told, ten answers whose instructions had changed with it were written again, and all of them were marked again. That made it 175. The latency was measured with two halves of the test and other work running at once, so it can't be compared with the 3.8 s before.
 
 167 in-scope and 19 out-of-scope questions per setup.
-
-**10 answers weren't checked for what they leave out.**
 
 ## By kind of question
 
 | Setup | Questions | In + out of scope | Hit@5 | Citation acc. | Answer rate | Faithfulness | Completeness | Refusal acc. |
 |---|---|---|---|---|---|---|---|---|
-| `hybrid` | rulebook's words | 85 + 12 | 96.5% | 100.0% | 100.0% | 98.8% | 98.8% | 100.0% |
-| `hybrid` | everyday words | 31 + 4 | 96.8% | 96.8% | 96.8% | 100.0% | 100.0% | 100.0% |
-| `hybrid` | naming a season | 22 + 1 | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% | 100.0% |
-| `hybrid` | general, financial and operational | 29 + 2 | 100.0% | 93.1% | 93.1% | 96.3% | 88.9% | 100.0% |
+| `hybrid` | rulebook's words | 85 + 12 | 96.5% | 100.0% | 100.0% | 98.8% | 97.6% | 100.0% |
+| `hybrid` | everyday words | 31 + 4 | 96.8% | 96.8% | 96.8% | 96.7% | 96.7% | 100.0% |
+| `hybrid` | naming a season | 22 + 1 | 100.0% | 100.0% | 100.0% | 95.5% | 100.0% | 100.0% |
+| `hybrid` | general, financial and operational | 29 + 2 | 100.0% | 93.1% | 93.1% | 100.0% | 88.9% | 100.0% |
 
 **Definitions** (in-scope = questions the regulations answer; out-of-scope = the ones they don't)
 
@@ -55,12 +55,15 @@ Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).
 
 **Judged not fully supported**
 
-- `t084` What categories are power unit components classified into? expected C18.1.1; got C18.1.1 (partially_supported: The answer correctly identifies the four categories of Power Unit components based on the provided passage. However, the final claim regarding Appendix C4 and Article C17 is not supported by the provided text.)
-- `r026` Can a team's F1 staff share an office with its other businesses in 2027? expected F6.1.1@2027, F6.2.1@2027, F6.2.10@2027; got F6.2.3, F6.2.10 (partially_supported: The cited passages do not contain an Article F6.2.1, and the provided text does not explicitly state the objective of the regulations. While the conclusion that F1 staff cannot share an office with non-F1 staff is supported by the segregation requirements in the provided passages, the reference to a non-existent article and the claim regarding the regulation's objective are unsupported.)
+- `t084` What categories are power unit components classified into? expected C18.1.1; got C18.1.1 (partially_supported: The answer correctly identifies the four categories of Power Unit components based on the provided passage, but includes a claim about Appendix C4 and Article C17 that is not mentioned in the provided text.)
+- `e005` How many engines can a driver go through in a season before getting a penalty? expected B8.2.2@2027, B8.2.3@2027, B8.2.6@2027; got B8.2.2, B8.2.3, B8.2.6 (unsupported: The provided passages do not state that the conditions in Article B8.2.3 are alternatives or that they apply to every driver; the text of B8.2.3 implies these are conditions under which an additional unit is permitted, and the 'Facts from the rulebook' section provided in the prompt is not part of the cited passages.)
+- `n004` Is there a limit on the wheel rims a car can use after qualifying in 2027? expected B8.3.1@2027; got B8.3.1 (unsupported: The passage specifies the limitation applies from the time a car is in Pre-Sprint or Pre-Race Parc Fermé, not from the time of qualifying.)
 
 **Left something out**
 
 - `s037` How many sets of soft tyres does each driver get at a standard weekend? Not stated: seven at a standard weekend with ICTT
+- `s042` How many internal combustion engines can a driver use in a season? Not stated: one more in the 2026, 2027 and 2028 Championships, for every driver (so four)
+- `e005` How many engines can a driver go through in a season before getting a penalty? Not stated: one more in the 2026, 2027 and 2028 Championships, for every driver (so four)
 - `r007` What does it cost a team to file an appeal in 2027? Not stated: a non-refundable fee of 30,000 euros
 - `r010` How much can an engine manufacturer charge a customer team for its power units? Not stated: 22 million euros at most
 - `r014` Can a team lose championship points for breaking the cost cap? Not stated: a Material Overspend Breach, 2% or more over, brings a deduction of Constructors' Championship points

@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import { type Round, isRight, judgeIsRight } from "@/lib/judge";
+import { when } from "@/lib/season";
 
 /** The judge's job, for visitors: does the rule back the answer? Some answers have a mistake
  * planted in them. Both are scored, the visitor and the judge. */
@@ -92,7 +93,7 @@ function Sheet({ round, shown, verdict }: { round: Round; shown: boolean; verdic
         <blockquote key={rule.article}>
           <span className="article-id">{rule.article}</span>
           {rule.title && ` ${rule.title}`}
-          {rule.from && `, from ${rule.from}`}
+          {rule.from && (when(rule.from, null) === "later" ? `, from ${rule.from}` : `, as it was in ${rule.from}`)}
           {rule.paragraphs.map((p, i) => (
             <p key={i}>{p}</p>
           ))}

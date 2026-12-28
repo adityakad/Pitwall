@@ -16,7 +16,7 @@ from datetime import UTC, date, datetime
 from pydantic import BaseModel, Field
 
 from pitwall.answer.models import AskResponse, Citation
-from pitwall.answer.verify import quote_in_text, table_row
+from pitwall.answer.verify import where_quoted
 from pitwall.ingest.models import Chunk, DeletedRule
 
 MAX_TOKEN_CHARS = 8000
@@ -87,20 +87,13 @@ def read_token(
     for chunk_id, page, quote in content["c"]:
         # the whole article: how it is split into chunks can change under a link
         parts = find_parts(chunk_id.split("#", 1)[0])
-        chunk, row = next(
-            (
-                (part, row)
-                for part in parts
-                if (row := table_row(quote, part.text)) or quote_in_text(quote, part.text)
-            ),
-            (None, None),
-        )
+        chunk, heading = where_quoted(quote, parts) or (None, None)
         if chunk is None:
             outdated = True
             chunk = parts[0] if parts else None
         elif chunk.past and int(content["d"][:4]) <= chunk.applies_until:
             outdated = True
-        citations.append(_citation(chunk_id, page, quote, chunk, row[0] if row else None))
+        citations.append(_citation(chunk_id, page, quote, chunk, heading))
     return SharedAnswer(
         question=content["q"],
         answer=content["a"],
@@ -138,6 +131,7 @@ def _citation(
         applies_from=chunk.applies_from,
         applies_until=chunk.applies_until,
         same_in=chunk.same_in,
+        again_from=chunk.again_from,
         quote=quote,
         table_heading=heading,
     )

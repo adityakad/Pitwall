@@ -31,7 +31,7 @@ from pydantic import BaseModel
 
 from pitwall.answer.models import AskResponse
 from pitwall.answer.service import Answerer
-from pitwall.answer.verify import quote_in_text, table_row
+from pitwall.answer.verify import where_quoted
 from pitwall.ingest.models import Chunk
 
 if TYPE_CHECKING:
@@ -71,10 +71,8 @@ def quotes_hold(response: AskResponse, find_parts: Callable[[str], list[Chunk]])
     """Every quote is still in the article it is from, and that holds for the same seasons: what
     was the rule when the answer was written may have ended since."""
     return all(
-        any(
-            part.applies_from == c.applies_from
-            and (quote_in_text(c.quote, part.text) or table_row(c.quote, part.text))
-            for part in find_parts(c.entry_id)
+        where_quoted(
+            c.quote, [p for p in find_parts(c.entry_id) if p.applies_from == c.applies_from]
         )
         for c in response.citations
     )
@@ -157,8 +155,12 @@ def checked(
         if not (r.in_scope and r.judge and outcome(r) == "right") or r.dropped_claims:
             continue
         hits = answerer.search(r.question)
-        if answerer.fingerprint(r.question, answerer.passages(r.question, hits)) != r.prompt_sha:
+        passages = answerer.passages(r.question, hits)
+        if answerer.fingerprint(r.question, passages) != r.prompt_sha:
             continue
+        again = {h.chunk.chunk_id: h.chunk.again_from for h in passages}
+        for c in r.citations:  # the eval's records can be older than this field
+            c.again_from = again.get(c.chunk_id)
         old = saved.get(r.id)
         same = old and (old.response.question, old.response.answer) == (r.question, r.answer)
         response = AskResponse(

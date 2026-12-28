@@ -116,6 +116,11 @@ class Chunk(BaseModel):
     text: str = Field(description="Verbatim regulation text (page headers removed).")
 
     @property
+    def again_from(self) -> int | None:
+        """The season from which this text, now over, is the rule again."""
+        return next((c.year for c in self.changes if self.past and c.kind == "restored"), None)
+
+    @property
     def announced(self) -> bool:
         """Printed ahead of its season, in an appendix under "Changes for 2028"."""
         return len(self.heading_path) > 1 and self.heading_path[1].startswith("Changes for ")

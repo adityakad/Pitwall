@@ -19,6 +19,7 @@ from pitwall.rephrased import find, meaning, same
 
 ROOT = Path(__file__).resolve().parents[1]
 WORDINGS = load_wordings(ROOT / "evals/same_question.jsonl")
+SEASON = json.loads((ROOT / "data/sources.json").read_text())["season"]
 
 
 def alike(a, b):
@@ -26,15 +27,16 @@ def alike(a, b):
 
 
 def test_none_of_the_near_misses_is_taken_for_the_same_question():
-    """A miss costs one call to the model; a mix-up is a wrong answer."""
+    """A miss costs one call to the model; a mix-up is a wrong answer. The list is written for the
+    season in force: "How long is the race in 2027?" is another question only while it is 2026."""
     _, apart = pairs(WORDINGS)
     assert len(apart) > 600
-    assert [pair for pair in apart if by_words(2026)(*pair)] == []
+    assert [pair for pair in apart if by_words(SEASON)(*pair)] == []
 
 
 def test_more_than_half_of_the_rewordings_are_recognised():
     ours, _ = pairs(WORDINGS)
-    assert score("words", ours, [], by_words(2026)).recognised > len(ours) / 2
+    assert score("words", ours, [], by_words(SEASON)).recognised > len(ours) / 2
 
 
 @pytest.mark.parametrize(
@@ -81,7 +83,7 @@ def test_the_closest_wording_comes_first():
 
 def test_the_measurement_counts_both_kinds_of_mistake():
     [one] = [w for w in WORDINGS if w.question == "Is traction control allowed?"]
-    words, *similar = measure([one], by_meaning([one], lambda q: [1.0]), 2026)  # all alike
+    words, *similar = measure([one], by_meaning([one], lambda q: [1.0]), SEASON)  # all alike
     ours, apart = pairs([one])
     assert words == Score(method="the words", recognised=len(ours), mixed_up=0)
     assert {(s.recognised, s.mixed_up) for s in similar} == {(len(ours), len(apart))}
@@ -89,7 +91,7 @@ def test_the_measurement_counts_both_kinds_of_mistake():
 
 def test_the_evals_page_shows_the_pairs_as_they_are():
     saved = json.loads((ROOT / "web/data/rephrased.json").read_text())
-    now = page(WORDINGS, lambda a, b: 0.0, 2026)
+    now = page(WORDINGS, lambda a, b: 0.0, SEASON)
     assert (saved["questions"], saved["words"]) == (now["questions"], now["words"])
     for kind in ("same", "different"):
         assert [row[:2] for row in saved[kind]] == [list(row[:2]) for row in now[kind]]
