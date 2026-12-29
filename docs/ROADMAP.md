@@ -226,11 +226,11 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 - A sitemap of every page and a robots file. Each page names its own address, and each rule's page has a title that says which rulebook it is from.
 - Everything the accessibility checker axe finds on 15 pages is fixed: buttons whose spoken name wasn't what they show, two texts too faint in dark colours, links too small for a finger, a list outside any landmark, a code box the keyboard couldn't scroll. New: a link that skips the menu, answers read out as they arrive, and room for the menu on the narrowest phones. The same check now runs in CI on every kind of page.
-- The page of changes shows its heading before its 4,500 elements are there: 1.4 seconds instead of 4.3 on a simulated slow phone, and the footer no longer jumps.
+- The page of changes no longer waits for its 4,500 elements to show its top, and the footer doesn't jump while a page loads. On a slowed phone (1.6 Mbit/s, a processor four times slower) the live front page and the page of changes show their heading after 1.0 to 1.3 seconds, with the 3D picture on.
 
 **Left alone**
 
-- With the 3D picture the front page scores 79 of 100 for speed in Lighthouse, without it 95. The test machine draws it without a graphics chip, so a real phone should do better than 79. That hasn't been measured.
+- Lighthouse gives the front page about 80 of 100 for speed with the 3D picture and 95 without it, and the page of changes 70 and 90. The test machine draws the picture without a graphics chip, so a real phone should do better. That hasn't been measured.
 
 ## Phase 11: a new season
 

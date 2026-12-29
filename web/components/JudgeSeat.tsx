@@ -123,8 +123,9 @@ function Sheet({ round, shown, verdict }: { round: Round; shown: boolean; verdic
 function Marks({ who, marks, of, at }: { who: string; marks: boolean[]; of: number; at: number }) {
   const right = marks.filter(Boolean).length;
   return (
-    <p aria-label={`${who}: ${right} of ${marks.length} right`}>
-      <span>{who}</span>
+    <p>
+      <span className="visually-hidden">{`${who}: ${right} of ${marks.length} right`}</span>
+      <span aria-hidden="true">{who}</span>
       <span className="seat-marks" aria-hidden="true">
         {Array.from({ length: of }, (_, i) => (
           <i key={i} data-mark={i < marks.length ? (marks[i] ? "right" : "wrong") : i === at ? "now" : undefined} />
