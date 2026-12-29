@@ -100,7 +100,7 @@ Everything except Gemini and Langfuse runs inside one process: Qdrant is embedde
 | Section | 2026 | 2027 |
 |---|---|---|
 | A: General Provisions | Issue 03, 25 June 2026 | Issue 01, 10 December 2026 |
-| B: Sporting | Issue 09, 1 October 2026 | Issue 02, 10 December 2026 |
+| B: Sporting | Issue 08, 5 August 2026 | Issue 02, 10 December 2026 |
 | C: Technical | Issue 21, 19 October 2026 | Issue 05, 10 December 2026 |
 | D: Financial, F1 teams | Issue 08, 1 October 2026 | Issue 01, 10 December 2026 |
 | E: Financial, power unit manufacturers | Issue 07, 19 October 2026 | Issue 01, 10 December 2026 |
