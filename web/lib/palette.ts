@@ -18,6 +18,7 @@ export interface Destination {
 
 const PAGES: Destination[] = [
   { kind: "page", label: changesTitle(), detail: "Every rule that changes, word by word", href: "/regulations/changes" },
+  { kind: "page", label: "Was that legal?", detail: "Say what happened, see the rule and the penalty", href: "/was-that-legal" },
   { kind: "page", label: "The car in numbers", detail: "Its sizes, and the boxes it has to fit in", href: "/car" },
   { kind: "page", label: "The question of the day", detail: "One a day, and the article that settles it", href: "/daily" },
   { kind: "page", label: "Forty minutes to lights out", detail: "The start of a race, and your reaction time", href: "/start" },

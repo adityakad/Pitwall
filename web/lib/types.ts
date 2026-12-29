@@ -1,5 +1,7 @@
 // Shapes returned by the PitWall API (see src/pitwall/answer/models.py and api.py).
 
+import type { Ruling } from "./legal/types";
+
 export type Role = "user" | "assistant";
 
 export interface Turn {
@@ -93,10 +95,11 @@ export interface Passage {
 
 export type Stage = "condensing" | "retrieving" | "generating" | "verifying";
 
-// Events of POST /ask/stream.
+// Events of POST /ask/stream and POST /verdicts/stream.
 export type StreamEvent =
   | { event: "stage"; data: { stage: Stage } }
   | { event: "rewritten"; data: { question: string } }
   | { event: "sources"; data: { passages: Passage[] } }
   | { event: "answer"; data: AskResponse }
+  | { event: "verdict"; data: Ruling }
   | { event: "error"; data: { status: number; detail: string } };

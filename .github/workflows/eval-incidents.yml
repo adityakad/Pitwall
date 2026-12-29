@@ -1,0 +1,93 @@
+name: Eval incidents
+
+# "Was that legal?": judges a part of the test incidents with Gemini and fails outside the limits in
+# evals/incident_thresholds.json. About 40 calls of the free quota that the live app shares, so only
+# when something that can change a verdict changes, or when started by hand.
+on:
+  push:
+    paths:
+      - "src/pitwall/stewards/**"
+      - "!src/pitwall/stewards/prepared.py"
+      - "!src/pitwall/stewards/share.py"
+      - "src/pitwall/retrieval/**"
+      - "src/pitwall/ingest/**"
+      - "!src/pitwall/ingest/updates.py"
+      - "src/pitwall/answer/context.py"
+      - "src/pitwall/answer/verify.py"
+      - "src/pitwall/config.py"
+      - "evals/incidents.jsonl"
+      - "evals/incident_thresholds.json"
+      - "data/sources.json"
+      - ".github/workflows/eval-incidents.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-incidents-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  eval-incidents:
+    name: Verdicts on test incidents
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked
+
+      - name: Check the Gemini secret is set
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::error::Add a GEMINI_API_KEY repository secret (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - name: Cache regulation PDFs
+        uses: actions/cache@v4
+        with:
+          path: data/raw
+          key: regulations-${{ hashFiles('data/sources.json') }}
+      - name: Cache embedding and reranker models
+        uses: actions/cache@v4
+        with:
+          path: .cache/fastembed
+          key: fastembed-${{ hashFiles('src/pitwall/config.py') }}
+
+      - name: Download regulations (sha256-checked)
+        run: make download
+      - name: Chunk
+        run: make ingest
+      - name: Build the vector index
+        run: make index
+
+      - name: Judge the incidents and check the limits
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        # Its own runs file, so that no verdict is reused from the committed ones. Gemini's free tier
+        # allows 15 requests a minute, and eval.yml may run at the same time with 9.
+        run: make eval-incidents-ci EVAL_ARGS="--runs $RUNNER_TEMP/incidents.jsonl --rpm 5"
+
+      - name: Show results (job summary and log)
+        if: always()
+        run: |
+          if [ -f evals/incidents-ci.md ]; then
+            cat evals/incidents-ci.md >> "$GITHUB_STEP_SUMMARY"
+            cat evals/incidents-ci.md
+          fi
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-incidents-results
+          path: |
+            evals/incidents-ci.md
+            ${{ runner.temp }}/incidents.jsonl
+          if-no-files-found: ignore

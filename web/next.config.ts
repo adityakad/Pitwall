@@ -27,6 +27,7 @@ const config: NextConfig = {
       },
       // shared answers are for the people they were sent to, not for search engines
       { source: "/answer/:token", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
+      { source: "/was-that-legal/:token([^/]*\\.[^/]*)", headers: [{ key: "X-Robots-Tag", value: "noindex" }] },
     ];
   },
 };

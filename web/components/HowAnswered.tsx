@@ -8,17 +8,19 @@ import type { AskResponse, ReadPassage, Usage } from "@/lib/types";
  * quote check made of it. Pointing at an article lights it on the map. */
 export function HowAnswered({
   response,
-  onHover,
+  onHover = () => {},
+  verdict = false,
 }: {
   response: AskResponse;
-  onHover: (entryId: string | null) => void;
+  onHover?: (entryId: string | null) => void;
+  verdict?: boolean; // on "Was that legal?" it is a verdict that was reached, not an answer
 }) {
   if (!tellsHow(response)) return null;
   const all = steps(response);
   const total = all.reduce((sum, s) => sum + (s.ms ?? 0), 0);
   return (
     <details className="how">
-      <summary>How this was answered</summary>
+      <summary>How this was {verdict ? "judged" : "answered"}</summary>
       {total > 0 && (
         <div className="how-times" aria-hidden="true">
           {all.map((s) => (
@@ -30,7 +32,7 @@ export function HowAnswered({
         {all.map((step) => (
           <li key={step.key}>
             <h3>
-              {step.name}
+              {verdict && step.key === "generation" ? "Verdict written" : step.name}
               {step.ms != null && <span className="how-time">{formatTime(step.ms)}</span>}
             </h3>
             {step.key === "condense" && (
@@ -39,14 +41,15 @@ export function HowAnswered({
                 {response.condense_usage && <> ({tokens(response.condense_usage)})</>}.
               </p>
             )}
-            {step.key === "retrieval" && <Search response={response} onHover={onHover} />}
+            {step.key === "retrieval" && <Search response={response} verdict={verdict} onHover={onHover} />}
             {step.key === "generation" && response.usage && (
               <p>
                 {response.usage.model} read these articles, {tokens(response.usage)}.
                 {response.usage.cost_usd != null && (
                   <> That would cost {formatCost(response.usage.cost_usd)} at list price; PitWall runs on the free tier.</>
                 )}
-                {response.refusal_reason === "not_supported" && " It said they don't answer the question, so there is no answer."}
+                {response.refusal_reason === "not_supported" &&
+                  (verdict ? " It said that none of them is about this." : " It said they don't answer the question, so there is no answer.")}
                 {response.refusal_reason === "deleted_rule" && " They don't answer the question. It names a rule the FIA has crossed out, which is never searched or shown to the model, so PitWall says that it was deleted."}
               </p>
             )}
@@ -56,9 +59,9 @@ export function HowAnswered({
       </ol>
       <p className="how-note">
         {response.prepared_on
-          ? "This answer was written ahead of time, by the same steps as any other. "
+          ? `This ${verdict ? "verdict" : "answer"} was written ahead of time, by the same steps as any other. `
           : response.cached && "Somebody asked this before: these are the times from then. "}
-        <Link href="/evals">See how often answers are right</Link>
+        <Link href={verdict ? "/evals#verdicts" : "/evals"}>See how often {verdict ? "verdicts" : "answers"} are right</Link>
       </p>
     </details>
   );
@@ -67,7 +70,7 @@ export function HowAnswered({
 const tokens = (usage: Usage) =>
   `${usage.input_tokens.toLocaleString("en-GB")} tokens in and ${usage.output_tokens.toLocaleString("en-GB")} out`;
 
-function Search({ response, onHover }: { response: AskResponse; onHover: (entryId: string | null) => void }) {
+function Search({ response, verdict, onHover }: { response: AskResponse; verdict?: boolean; onHover: (entryId: string | null) => void }) {
   const read = response.read!;
   const searches = searchesIn(read);
   const cited = new Set(response.citations.map((c) => c.entry_id));
@@ -76,7 +79,14 @@ function Search({ response, onHover }: { response: AskResponse; onHover: (entryI
       <p>
         Two searches rank the articles, one by their words and one by their meaning, and the two lists
         are merged. The model reads the best few, and what belongs with them.
-        {!!response.search_terms?.length && (
+        {verdict && !!response.search_terms?.length && (
+          <>
+            {" "}
+            People don&apos;t talk like a rulebook, so a small model also said what a rule about this would be about:
+            “{response.search_terms.join("” and “")}”. Both were searched for too.
+          </>
+        )}
+        {!verdict && !!response.search_terms?.length && (
           <> The question was searched with the rulebook&apos;s own words too: {response.search_terms.join(", ")}.</>
         )}
       </p>

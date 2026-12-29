@@ -68,7 +68,7 @@ for (const server of ["awake", "asleep"]) {
     await page.goto("/");
     await expect(page.getByRole("list", { name: "Parts of the car" })).toBeVisible();
     if (server === "asleep") await expect(page.getByText("Tyre warmers on.")).toBeVisible();
-    const sizes = [[1920, 950], [1536, 864], [1440, 780], [1366, 650], [1280, 600], [1100, 640], [1024, 768]];
+    const sizes = [[1920, 950], [1536, 864], [1440, 780], [1280, 720], [1366, 701], [1280, 700], [1366, 650], [1280, 661], [1280, 641], [1280, 600], [1100, 640], [1024, 768]];
     for (const [width, height] of sizes) {
       await page.setViewportSize({ width, height });
       const edges = await page.evaluate(() => {

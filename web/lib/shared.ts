@@ -31,15 +31,17 @@ export async function getShared(token: string): Promise<SharedAnswer | null> {
 export const openShared = (token: string): Promise<SharedAnswer | null> =>
   token.includes(".") ? getShared(token) : preparedShare(token);
 
-/** The same for a link preview, which can't wait for a sleeping API: null after `wait` ms, and
- * the preview says only that it is an answer from PitWall. */
-export async function openSoon(token: string, wait = 4000): Promise<SharedAnswer | null> {
+/** For a link preview, which can't wait for a sleeping API: null after `wait` ms, and the preview
+ * says only that it is something from PitWall. */
+export async function soon<T>(work: Promise<T | null>, wait = 4000): Promise<T | null> {
   let timer: ReturnType<typeof setTimeout>;
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(resolve, wait, null);
   });
-  return Promise.race([openShared(token).catch(() => null), late]).finally(() => clearTimeout(timer));
+  return Promise.race([work.catch(() => null), late]).finally(() => clearTimeout(timer));
 }
+
+export const openSoon = (token: string, wait?: number): Promise<SharedAnswer | null> => soon(openShared(token), wait);
 
 /** The shape the chat shows answers in. */
 export function asResponse({ how, ...shared }: SharedAnswer): AskResponse {

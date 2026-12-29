@@ -2054,6 +2054,30 @@ kbd {
   background: var(--text);
 }
 
+.verdict-scores h3 {
+  margin: 0 0 6px;
+  font-size: 16px;
+}
+
+.verdict-scores ul {
+  max-width: 760px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-bottom: 1px solid var(--line);
+}
+
+.verdict-scores li {
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+.verdict-scores li span {
+  display: block;
+  color: var(--text);
+}
+
 .limits ul {
   max-width: 44em;
   margin: 0 0 18px;
@@ -4120,10 +4144,17 @@ mark {
   }
 }
 
-@media (max-height: 640px) and (min-width: 960px),
+@media (max-height: 660px) and (min-width: 960px),
   (max-height: 830px) and (min-width: 960px) and (max-width: 1240px) {
   .examples li:nth-child(1),
   .examples li:nth-child(3) {
+    display: none;
+  }
+}
+
+/* five links take three rows, four take two: the car's page is in the menu, too */
+@media (max-height: 700px) and (min-width: 960px) {
+  .examples .to-start:nth-last-child(2) {
     display: none;
   }
 }
@@ -5479,5 +5510,465 @@ mark {
 
   .run-table td strong {
     font-size: 17px;
+  }
+}
+
+/* --- was that legal? ---------------------------------------------------------------------------- */
+
+.legal {
+  position: relative;
+  isolation: isolate;
+  max-width: 1040px;
+  padding-top: 24px;
+}
+
+.legal-top {
+  outline: none;
+  scroll-margin-top: 80px; /* below the bar */
+}
+
+.legal h1 {
+  font-size: clamp(30px, 4.6vw, 54px);
+}
+
+/* The panel stands in the open and lights up what is around it. */
+.panel {
+  --lamp: transparent;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 168 / 44;
+  margin: 26px 0 30px;
+  background: #0c0d0f;
+  box-shadow:
+    0 0 0 8px #0c0d0f,
+    0 0 0 9px #2f343a,
+    0 18px 30px -12px rgb(0 0 0 / 0.35);
+}
+
+.panel::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 12% -4% -34%;
+  background: radial-gradient(closest-side, var(--lamp), transparent);
+  opacity: 0.32;
+  transition: background 0.5s;
+}
+
+.panel[data-flag="yellow"] {
+  --lamp: #ffc400;
+}
+
+.panel[data-flag="green"] {
+  --lamp: #00c95c;
+}
+
+.panel[data-flag="red"] {
+  --lamp: #ff2a17;
+}
+
+.panel[data-flag="blue"] {
+  --lamp: #2f7bff;
+}
+
+.panel canvas {
+  position: absolute; /* its own size doesn't make the panel taller */
+}
+
+.legal-form label {
+  display: block;
+  margin-bottom: 8px;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.legal-form textarea {
+  display: block;
+  width: 100%;
+  min-height: 104px;
+  padding: 13px 16px;
+  resize: vertical;
+  background: var(--panel);
+  color: inherit;
+  border: 1.5px solid var(--text);
+  border-radius: var(--radius);
+  font: inherit;
+  font-size: 18px;
+  line-height: 1.45;
+}
+
+.legal-form textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.legal-form textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.legal-send {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+  margin-top: 12px;
+}
+
+.legal-send p {
+  flex: 1;
+  margin: 0;
+  max-width: 44em;
+  font-size: 14.5px;
+  color: var(--muted);
+}
+
+button.cta {
+  margin-left: auto;
+  border: 0;
+  white-space: nowrap;
+}
+
+button.cta:disabled {
+  background: var(--line);
+  color: var(--muted);
+  filter: none;
+}
+
+.legal-form .error {
+  margin: 0 0 18px;
+}
+
+/* the sheet: what a line is about on the left, what there is to say on the right */
+.case-row {
+  display: grid;
+  grid-template-columns: 148px minmax(0, 1fr);
+  gap: 6px 28px;
+  padding: 20px 0 22px;
+}
+
+.case-row + .case-row {
+  border-top: 1px solid var(--line);
+}
+
+.case-body {
+  grid-column: 2;
+}
+
+.case-label {
+  margin: 0;
+  padding-top: 3px;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.55;
+  color: var(--muted);
+}
+
+.case-body > :first-child {
+  margin-top: 0;
+}
+
+.case-body > :last-child {
+  margin-bottom: 0;
+}
+
+.incident {
+  margin: 0;
+  max-width: 34em;
+  font-size: 20px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.verdict {
+  margin: -4px 0 10px;
+  font-size: clamp(34px, 5.4vw, 60px);
+  font-weight: 800;
+  font-stretch: 122%;
+  letter-spacing: -0.035em;
+  line-height: 1;
+}
+
+.verdict[data-outcome="allowed"] {
+  color: var(--verified);
+}
+
+.verdict[data-outcome="against"] {
+  color: var(--accent);
+}
+
+.verdict[data-outcome="depends"] {
+  color: var(--future);
+}
+
+.verdict[data-outcome="not_covered"] {
+  color: var(--scene-blue);
+}
+
+.reason {
+  margin: 0;
+  max-width: 34em;
+  font-size: 18.5px;
+  line-height: 1.5;
+}
+
+.case-body .citations {
+  margin: 0;
+}
+
+.citation:target {
+  border-color: var(--cited);
+}
+
+.boards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+/* held out from the pit wall: black in any light */
+.boards li {
+  padding: 7px 14px 9px;
+  background: #101215;
+  border: 1px solid #2a2f35;
+  border-radius: 3px;
+  color: #ffb52e;
+  font-size: 27px;
+  font-stretch: 75%;
+  font-weight: 750;
+  line-height: 1.1;
+}
+
+.general .boards li {
+  padding: 5px 11px 6px;
+  font-size: 18px;
+  font-weight: 650;
+  color: #ecebe6;
+}
+
+.cost + .cost,
+.open-fact + .open-fact {
+  margin-top: 22px;
+}
+
+.cost h3 {
+  margin: 0 0 9px;
+  font-size: 16px;
+  font-weight: 650;
+}
+
+.cost .quote {
+  margin-bottom: 4px;
+}
+
+.cost-when {
+  margin: 0 0 8px;
+  font-weight: 650;
+}
+
+.cost-intro {
+  margin: 0 0 16px;
+  max-width: 36em;
+}
+
+.cost-source {
+  margin: 6px 0 0;
+  font-size: 14.5px;
+  color: var(--muted);
+}
+
+.open-fact p {
+  margin: 0 0 9px;
+  font-size: 17px;
+  font-weight: 650;
+}
+
+.open-fact ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.open-fact button,
+.case-actions .quiet {
+  padding: 9px 14px 10px;
+  text-align: left;
+  line-height: 1.3;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.open-fact button:hover,
+.case-actions .quiet:hover {
+  border-color: var(--text);
+}
+
+.case-actions .cta {
+  margin: 0;
+}
+
+.case-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+}
+
+.reading {
+  margin: 0 0 12px;
+  font-size: 18.5px;
+}
+
+.read-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 4px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.read-list li {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.read-list .article-id {
+  color: var(--text);
+}
+
+.cases {
+  margin-top: 40px;
+}
+
+.cases h2 {
+  margin: 0 0 14px;
+  font-size: 21px;
+}
+
+.cases ul {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 32px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cases a {
+  display: block;
+  height: 100%;
+  padding: 11px 0 13px;
+  border-top: 1px solid var(--line);
+  color: inherit;
+  text-decoration: none;
+}
+
+.cases a:hover {
+  border-color: var(--accent);
+}
+
+.cases a:hover strong {
+  color: var(--accent);
+}
+
+.cases strong {
+  display: block;
+  font-weight: 650;
+}
+
+.cases span {
+  display: block;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.legal-note {
+  margin: 36px 0 0;
+  max-width: 48em;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+/* the front page's picture of the panel */
+.mini-panel {
+  flex: none;
+  width: 40px;
+  height: 20px;
+  border: 2px solid #0c0d0f;
+  background:
+    radial-gradient(circle at center, transparent 1.1px, #0c0d0f 1.4px) 0 0 / 3px 3px,
+    linear-gradient(100deg, #0c8f47, #14d66e 35%, #0b8040 60%, #12c765);
+  box-shadow: 0 0 0 1px #2f343a;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .case-row {
+    animation: arrive 0.45s backwards ease-out;
+  }
+
+  .case-row:nth-child(2) {
+    animation-delay: 0.35s; /* the panel first */
+  }
+
+  .case-row:nth-child(n + 3) {
+    animation-delay: 0.5s;
+  }
+}
+
+@media (max-width: 800px) {
+  .legal {
+    padding-top: 14px;
+  }
+
+  .panel {
+    aspect-ratio: 168 / 62;
+    margin: 14px 0 24px;
+    box-shadow:
+      0 0 0 5px #0c0d0f,
+      0 0 0 6px #2f343a;
+  }
+
+  .case-row {
+    display: block;
+    padding: 16px 0 18px;
+  }
+
+  .case-label {
+    padding: 0 0 4px;
+  }
+
+  .incident {
+    font-size: 18px;
+  }
+
+  .legal-send {
+    display: block;
+  }
+
+  .legal-send .cta {
+    width: 100%;
+    margin-top: 14px;
+  }
+
+  .cases ul {
+    grid-template-columns: 1fr;
+  }
+
+  .boards li {
+    font-size: 23px;
   }
 }

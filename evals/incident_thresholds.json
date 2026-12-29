@@ -1,0 +1,12 @@
+{
+  "min": {
+    "outcome": 0.85,
+    "rule": 0.84,
+    "penalty": 0.81
+  },
+  "max": {
+    "wrong_penalties": 1,
+    "names": 0,
+    "errors": 0
+  }
+}

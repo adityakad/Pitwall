@@ -232,6 +232,22 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 - Lighthouse gives the front page about 80 of 100 for speed with the 3D picture and 95 without it, and the page of changes 70 and 90. The test machine draws the picture without a graphics chip, so a real phone should do better. That hasn't been measured.
 
+## Was that legal?
+
+**Built** (29 December)
+
+- A page (`/was-that-legal`) where you describe what happened. A light panel beside the track shows the verdict with its flag. Below it are the rule that decides it, the penalty it names, each quoted word for word, and what would change the verdict if it had been told.
+- The penalty is read from the rule's own words by code. When a rule names none, the page shows the list the stewards choose from, and says so.
+- 120 test incidents, each with the right verdict. CI judges 20 of them when something changes that could change a verdict.
+
+**Found on the way**
+
+- Fixing what the test showed made it perfect on the test and no better on anything else: 24 of 30 unseen incidents were right at first, and 22 of the next 30 after the fixes. The rule itself wasn't found for one in four, because people don't talk like a rulebook. Now a small model says what a rule about it would be about, and that is searched for too. On 30 more unseen incidents 25 are fully right and 26 have the right outcome, which is better, though not by much more than chance.
+
+**Left out**
+
+- The International Sporting Code, which has the rules on racing each other and on behaviour. It isn't among PitWall's documents, so the page says that such a case is not in these rules.
+
 ## Phase 11: a new season
 
 **Found:** PitWall assumed 2026 everywhere: in the ids of its data, the instructions for the model, the test questions, and the wording of every page. The plan had been to take the 2026 files out on 1 January 2027. But people go on asking about the season they watched, and saved links point to its rules.

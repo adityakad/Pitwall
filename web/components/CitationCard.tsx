@@ -2,7 +2,6 @@ import Link from "next/link";
 import {
   type CitedArticle,
   type Quote,
-  citationAnchor,
   rulebookLabel,
   pagesLabel,
 } from "@/lib/answerText";
@@ -20,21 +19,21 @@ const BADGES = {
 
 export function CitationCard({
   article,
-  messageId,
-  hovered,
-  onHover,
+  id,
+  hovered = false,
+  onHover = () => {},
   checked = true,
 }: {
   article: CitedArticle;
-  messageId: string;
-  hovered: boolean; // pointed at on the map
-  onHover: (entryId: string | null) => void;
+  id: string; // where references in the text lead
+  hovered?: boolean; // pointed at on the map
+  onHover?: (entryId: string | null) => void;
   checked?: boolean;
 }) {
   return (
     <li
       className={hovered ? "citation hovered" : "citation"}
-      id={citationAnchor(messageId, article.article_id, article.applies_from)}
+      id={id}
       tabIndex={-1}
       onPointerEnter={() => onHover(article.entry_id)}
       onPointerLeave={() => onHover(null)}

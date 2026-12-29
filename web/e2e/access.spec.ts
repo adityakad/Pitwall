@@ -14,6 +14,8 @@ const PAGES = [
   "/car",
   "/start",
   "/daily",
+  "/was-that-legal",
+  "/was-that-legal/jump-start",
   "/evals",
   "/connect",
   "/answer/halo",

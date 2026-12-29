@@ -6,7 +6,7 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 
 | | |
 |---|---|
-| Live demo | **[pitwall-web-one.vercel.app](https://pitwall-web-one.vercel.app)**: chat with follow-ups, the [whole rulebook](https://pitwall-web-one.vercel.app/regulations) for 2027 and 2026, one block per rule, [what changed between them](https://pitwall-web-one.vercel.app/regulations/changes), word by word, [the car in numbers](https://pitwall-web-one.vercel.app/car), [the start of a race](https://pitwall-web-one.vercel.app/start) in 3D, and [a daily question](https://pitwall-web-one.vercel.app/daily). The API is on Render's free plan, so the first question after 15 idle minutes waits for a cold start |
+| Live demo | **[pitwall-web-one.vercel.app](https://pitwall-web-one.vercel.app)**: chat with follow-ups, the [whole rulebook](https://pitwall-web-one.vercel.app/regulations) for 2027 and 2026, one block per rule, [what changed between them](https://pitwall-web-one.vercel.app/regulations/changes), word by word, [the car in numbers](https://pitwall-web-one.vercel.app/car), [the start of a race](https://pitwall-web-one.vercel.app/start) in 3D, [a daily question](https://pitwall-web-one.vercel.app/daily), and [verdicts on what happened in a race](https://pitwall-web-one.vercel.app/was-that-legal). The API is on Render's free plan, so the first question after 15 idle minutes waits for a cold start |
 | API docs | [pitwall-r64n.onrender.com/docs](https://pitwall-r64n.onrender.com/docs) (`POST /ask`, `POST /ask/stream`, `GET /regulations/…`, `GET /health`) |
 | In your own assistant | [Connect Claude, ChatGPT or a code editor](https://pitwall-web-one.vercel.app/connect) to `https://pitwall-r64n.onrender.com/mcp` |
 | Eval results | [Live page](https://pitwall-web-one.vercel.app/evals), and in detail in [`evals/results.md`](evals/results.md): 98% hit@5, 98% citation accuracy, 98% faithfulness, 96% completeness, 100% refusal accuracy and no false rule changes on the deployed setup |
@@ -22,6 +22,7 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 - **[The evals page](https://pitwall-web-one.vercel.app/evals)** shows how often it is right: 186 questions with known answers, 35 of them worded the way people ask, 23 that name a season and 31 about points, money and the factory, each with what PitWall said, and why it was marked wrong or what it left out. It also explains [what the numbers decided](https://pitwall-web-one.vercel.app/evals#decisions), such as hybrid search without a reranker.
 - **Every answer explains itself.** Open "How this was answered" under one to see where each search ranked every article, what the model read, the tokens, the time and the cost ([an example](https://pitwall-web-one.vercel.app/answer/halo)).
 - **Every citation is checked against the source.** The model must quote the passage it cites; quotes that aren't in that passage are dropped, and an answer with no verified quote becomes a refusal ([`answer/verify.py`](src/pitwall/answer/verify.py)).
+- **Was that legal?** [Describe what happened](https://pitwall-web-one.vercel.app/was-that-legal), and a light panel beside the track shows the verdict: the rule that decides it and the penalty it names, both quoted word for word ([Was that legal?](#was-that-legal)).
 - **The search is visible.** Asking a question turns the car into a map drawn from the app's own embeddings, where you can see what the search found and what the answer cites ([web app](#web-app)).
 - **You can take the start.** [Forty minutes to lights out](https://pitwall-web-one.vercel.app/start) tells the last forty minutes before a race in 3D, each step with its article. Then five red lights, and your reaction time. Move too early and you get the false start rule ([web app](#web-app)).
 - **The rules draw the car.** [The car in numbers](https://pitwall-web-one.vercel.app/car) puts every length, width and mass on the car with its article, and builds the 41 boxes the car has to fit in from the text of Appendix C2, for 2026 and 2027 ([web app](#web-app)).
@@ -248,6 +249,19 @@ Citations whose quote isn't in the cited passage are dropped even when others su
 
 **Lists.** A long list is often quoted by the start of each item: "no more than: a. 3 engines (ICE) b. 3 turbochargers (TC)". That is accepted when every part is word for word and in order, and is shown with "…" wherever text was left out. Quotes that fail are returned as `dropped_quotes`, so the evals show what was thrown away.
 
+### Was that legal?
+
+Someone describes what they saw ("The driver ahead got a wheel loose and the team sent the car out anyway"). [`stewards/`](src/pitwall/stewards/) finds the rule, says whether it was allowed, and shows the penalty. The model only proposes; what is shown is checked by code:
+
+- **Finding the rule.** Nobody who saw a dog in the pit lane writes "the presence of animals is forbidden". For the usual incidents, such as a jumped start or a cut chicane, the rule is found by a phrase of its own text ([`words.py`](src/pitwall/stewards/words.py)). For all others a small model first says what a rule about it would be about ([`wording.py`](src/pitwall/stewards/wording.py)), and that is searched for next to the visitor's own words. On the 28 incidents that showed the gap, the model then read the deciding rule 27 times instead of 21.
+- **The penalty comes from the rule.** [`penalties.py`](src/pitwall/stewards/penalties.py) reads what a sentence of the regulations imposes, a 10-second penalty, a grid drop or a fine. A penalty is only shown with the sentence that names it, and one that stands under another letter of the article is left out. Many rules name none: then the page shows the list the stewards can choose from in that session, and says so.
+- **Four outcomes:** not legal, legal, it depends, and not in these rules. If a fact is missing that would change the verdict, the page asks for it, and one click judges again with it.
+- **What it doesn't have.** How drivers may race each other and how people behave towards officials is mostly in the FIA's International Sporting Code, which isn't among PitWall's documents. It says that instead of guessing.
+- **Nobody is named.** If a description names a driver or a team, the verdict says "the driver" and "the team". The page calls it PitWall's reading of the rules, not a decision of the stewards.
+- **The rest is shared** with the answers: the quote check, the season in the description, the limits per visitor, traces, signed links and "Was this right?". The eight examples are judged ahead of time (`make verdicts`), and a test checks their quotes against the PDFs.
+
+How often it is right: [Verdicts on incidents](#verdicts-on-incidents).
+
 ### API
 
 | Endpoint | What it returns |
@@ -261,6 +275,8 @@ Citations whose quote isn't in the cited passage are dropped even when others su
 | `GET /regulations/changes/numbers` | the numbers people know (race distance, motor power, …) in each season, read from the rules' own text |
 | `GET /regulations/search?q=` | an exact article id first ("B1.7.1", "Art. C3.10"), then hybrid retrieval; no LLM call |
 | `GET /shared/{token}` | the answer a share link carries |
+| `POST /verdicts`, `POST /verdicts/stream` | was what someone describes legal: the outcome, the rule and the penalty, with quotes ([below](#was-that-legal)) |
+| `GET /verdicts/{token}` | the verdict a share link carries |
 | `POST /feedback` | whether an answer was right, kept with its trace ([Observability](#observability)) |
 | `POST /mcp` | the rules as tools for other AI assistants ([below](#use-it-from-another-assistant)) |
 | `GET /health` | ready or not, and why |
@@ -403,6 +419,27 @@ make eval-publish NAME="Shorter prompt" CHANGED="The instructions lost a third o
 - **Ten questions fit in one call**, because the rules themselves aren't needed: 16 extra calls for a full run, 3 in CI. In CI at most five of 29 answers may leave something out.
 - **Is the judge right?** The model that wrote the lists also read and marked all 128 answers, before the judge saw them. The two agreed on every one. Then one fact was cut out of each of 62 answers, and the judge noticed 58 times. In the other four, the rest of the answer still said it, at least in part. It also flags the answer that went wrong. That is good agreement between two AI models, not proof that a person would agree.
 
+#### Verdicts on incidents
+
+[`evals/incidents.jsonl`](evals/incidents.jsonl) has 120 incidents, each with the right outcome, the article that decides it and the penalties to show. An AI model wrote them from the rules, and no person has checked them. No model marks the verdicts: code compares them. One counts as right when the outcome, the rule and the penalty are all right, and no penalty is shown that doesn't belong there.
+
+An incident that something was fixed for says little about the next one, so every number below was measured once, by the rules of 2026, on 30 incidents that nothing had been adjusted to:
+
+| 30 unseen incidents | Fully right | Right outcome |
+|---|---|---|
+| first version | 24 | 24 |
+| after fixing what that showed | 22 | 25 |
+| with a search in the rulebook's words | 25 | 26 |
+
+The second row is the lesson. By then all 60 older incidents had the right outcome, and new ones did no better than before: the fixes had taught it those incidents, not the rulebook. What was missing was the rule itself, which the model never got to read for one in four. That needed another way to search, not another special case. It now reads the rule for 24 of the last 28 that have one.
+
+One incident is worth three points here, so the three rows don't differ by much. Of the 90 incidents it has been improved on, 82 are fully right, and 86 have the right outcome. When it is wrong, it mostly doesn't find the rule and says so, or says that it depends. In one of the 30 it said that something was legal which isn't: crossing the line twice after practice, which is allowed only for a practice start.
+
+```bash
+make eval-incidents      # all of them -> evals/incidents.md and the evals page (up to 240 calls, to two models)
+make eval-incidents-ci   # the 20 that CI judges, checked against evals/incident_thresholds.json
+```
+
 #### Is the judge any good?
 
 Nearly all answers are right, so a judge that approves everything would look good too. `make eval-judge` plants one mistake in each of 75 answers that passed every check, and shows them to the same judge. Code makes the mistakes, so nobody has to decide whether they are ones ([`planted.py`](src/pitwall/evals/planted.py)):
@@ -534,6 +571,13 @@ It's a conversation: follow-ups are sent with the earlier turns, and the page sh
 - **The day** changes at midnight UTC, on the server. Only that day's question reaches the browser, and a later day's address is a 404. What a visitor answered stays in their browser.
 - **A shared day** (`/daily/2026-12-24`) has its own preview image, with the question and the choices but not the answer.
 
+**Was that legal?** (`/was-that-legal`): what happened, typed onto a light panel beside the track, and the verdict on it.
+
+- **The panel is lamps**, 168 by 44 of them, on a canvas ([`matrix.ts`](web/lib/legal/matrix.ts)). The letters are a 5 by 7 font of its own, enlarged by adding dots only, so that a D stays a D. The verdict comes with its flag: green, yellow or red, waving for five seconds and then still. With reduced motion it is still from the start.
+- **It follows along:** what you type, then "noted", "under investigation" and the verdict. All of it is also there as text, and is read out.
+- **A verdict is a link** with its panel as the preview image, drawn by the same code.
+- **Coming back from an article**, the verdict is still there: the last ten stay in this browser tab only.
+
 **From page to page** the picture is never loaded anew. When a page goes, its points stay on the screen and fly to their places in the next one's picture: the car comes apart and rains into the wall of rules, each line into the block of its rule; the wall becomes the question mark, the grid or the car again.
 
 - **Exact at both ends.** A scene doesn't describe itself to the next one. Its own shader runs once more with WebGL2's transform feedback, which writes down where the graphics card put every point, how large and in which colour ([`picture.ts`](web/lib/flight/picture.ts)). The flight ([`flight.ts`](web/lib/flight/flight.ts)) starts on that picture and ends on the next one's, which then takes over in the same frame.
@@ -588,6 +632,7 @@ End-to-end tests (Playwright, [`web/e2e/`](web/e2e/)) build the app and drive it
 - a suggested question answered within a second while the API doesn't reply, and its link;
 - how an answer was found, on a new answer and on a prepared one; the evals page, from what went wrong to any question; the preview image of each kind of link;
 - picking a part of the car, from the list and in the scene, and asking its question; the tour of the parts and pausing it; the page without WebGL;
+- what happened typed onto the light panel, judged, and judged again with the missing fact; the verdict still there after reading its article; its link; the examples;
 - nothing axe can find wrong on any page or in a conversation, in light and dark; no sideways scrolling at 320 pixels; the link that skips the menu; an answer announced to a screen reader;
 - the sitemap, `robots.txt`, and one address per page for search engines;
 - every test fails on a JavaScript or console error.
@@ -599,12 +644,13 @@ make web-demo           # records docs/demo.webp from a site running on :3100 (n
 
 ## CI
 
-Four GitHub Actions workflows:
+Five GitHub Actions workflows:
 
 | Workflow | Runs on | What it does |
 |---|---|---|
 | [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | `uv sync --locked`, `make lint` (ruff), `make test` (unit tests, and the parser on the real PDFs, which are cached between runs); the web app's `npm ci`, typecheck, tests and production build; its end-to-end tests in Chromium against the mock API; then builds the Docker image and starts it under a 512 MB memory limit to check `/health` and the page, and runs ten searches at once to check it stays within that limit |
 | [`eval.yml`](.github/workflows/eval.yml) | pushes that change code that can alter an answer, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 35-question subset on `hybrid` with fresh Gemini calls, asks a question again after one and three minutes if Gemini was overloaded or out of reach, and fails if a metric is outside the limits in [`evals/thresholds.json`](evals/thresholds.json) |
+| [`eval-incidents.yml`](.github/workflows/eval-incidents.yml) | pushes that change code that can alter a verdict, the test incidents or their limits; or by hand | judges 20 incidents with fresh Gemini calls, and fails outside the limits in [`evals/incident_thresholds.json`](evals/incident_thresholds.json) |
 | [`smoke.yml`](.github/workflows/smoke.yml) | each production deploy of the web app (Vercel's commit status); or by hand | opens the live site in Chromium, asks one real question, checks the answer cites the right article and that its share link opens, checks that a suggested question answers within a second, then opens an article and the changes page: one Gemini call per deploy |
 | [`rulebooks.yml`](.github/workflows/rulebooks.yml) | every Monday; or by hand | compares the FIA's list of documents with the pinned ones and opens an issue, once, when there is a newer one. It fails if the list no longer shows the pinned files, because then finding nothing would mean nothing |
 
@@ -680,7 +726,7 @@ All variables are read from the environment (or `.env`) and documented in [`.env
 | Variable | Needed for |
 |---|---|
 | `GEMINI_API_KEY` | answer generation and the LLM judge (**required**) |
-| `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `JUDGE_MODEL`, `CONDENSE_MODEL`, `GEMINI_MAX_OUTPUT_TOKENS`, `GEMINI_THINKING_LEVEL` | model choice (defaults `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite` for the fallback, the judge and follow-up rewrites), and how long the answering models think first (default `medium`) |
+| `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `JUDGE_MODEL`, `CONDENSE_MODEL`, `GEMINI_MAX_OUTPUT_TOKENS`, `GEMINI_THINKING_LEVEL` | model choice (defaults `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite` for the fallback, the judge, follow-up rewrites and the searches for an incident), and how long the answering models think first (default `medium`) |
 | `RETRIEVAL_SETUP`, `RETRIEVAL_CANDIDATES`, `RERANK_CANDIDATES`, `ANSWER_K`, `REFUSAL_MIN_SCORE` | retrieval (defaults `hybrid`, 100, 30, 6, -8) |
 | `EMBEDDING_MODEL`, `RERANKER_MODEL`, `MODEL_CACHE_DIR`, `MODEL_THREADS` | local models |
 | `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_PATH`, `QDRANT_COLLECTION` | Qdrant server / Cloud (unset = inside the app) |
@@ -689,6 +735,7 @@ All variables are read from the environment (or `.env`) and documented in [`.env
 | `RATE_LIMIT_PER_MINUTE`, `RATE_LIMIT_PER_DAY`, `DAILY_REQUEST_CAP`, `ANSWER_CACHE_SIZE` | public demo limits (defaults 5, 50, 300, 256) |
 | `CORS_ORIGINS`, `CORS_ORIGIN_REGEX` | browser origins allowed to call the API (the web app) |
 | `PREPARED_ANSWERS_PATH` | the suggested questions' answers (default `web/data/answers.json`) |
+| `PREPARED_VERDICTS_PATH` | the verdicts on the example incidents (default `web/data/verdicts.json`) |
 | `CHECKED_ANSWERS_PATH` | the eval's right answers (default `data/checked_answers.json`) |
 | `SHARE_SECRET` | signs links to answers (unset = no Share button) |
 | `WEB_APP_URL` | redirect the API's own page at `/` to the web app (unset = serve it), and link to it in the MCP tools |
@@ -702,9 +749,12 @@ src/pitwall/
                    check for newer issues
   retrieval/       season asked about, glossary, BM25, vector (Qdrant), hybrid fusion + rerank, factory
   answer/          context, prompt, Gemini generator, follow-up rewrite, quote and change checks
-  evals/           dataset, runner, metrics, LLM judge, report, threshold check, data for the evals page
+  stewards/        "Was that legal?": usual incidents, searches in the rulebook's words, prompt, penalties read
+                   from the rules, checks, links, examples judged ahead of time
+  evals/           dataset, runner, metrics, LLM judge, report, threshold check, data for the evals page,
+                   incidents with the right verdict
   static/          the original single-page UI (/ redirects to the web app when WEB_APP_URL is set)
-  api.py           FastAPI app: /ask, /ask/stream, /regulations, /shared, /feedback, /mcp, /health
+  api.py           FastAPI app: /ask, /ask/stream, /verdicts, /regulations, /shared, /feedback, /mcp, /health
   serve.py         starts the API quickly on a host that sleeps, with memory.py
   mcp_server.py    the rules as tools for other AI assistants; assistants.py: its address, /mcp
   feedback.py      visitors' verdicts on answers, kept with their traces
@@ -722,13 +772,15 @@ src/pitwall/
   tracing.py       Langfuse wrapper
   pricing.py       per-token prices and cost estimate
 web/               Next.js app: chat (/), regulations browser (/regulations), evals (/evals), the start
-                   of a race (/start), the car in numbers (/car), the daily question (/daily), PitWall in other
+                   of a race (/start), the car in numbers (/car), the daily question (/daily), verdicts on
+                   incidents (/was-that-legal), PitWall in other
                    assistants (/connect), shared answers (/answer)
   data/            suggested questions, their prepared answers, eval results, each rule's closest rules,
                    the steps to the start, the daily questions
   lib/scene/       the 3D scene: car geometry, points, camera and motion, WebGL renderer
   lib/start/       the start page: clock, grid, lights, renderer
   lib/daily/       the daily question: calendar, letters made of points, their flight
+  lib/legal/       verdicts: the light panel's letters and flags, examples, the last ones in this tab
   lib/flight/      from page to page: what a scene drew, who flies where, the flight
   lib/preview/     preview images for links
   e2e/             Playwright tests, mock API, live smoke test, demo recorder
@@ -737,7 +789,7 @@ evals/             questions.jsonl, thresholds.json, results.md, history.json
 data/sources.json  pinned regulation PDFs (URLs and sha256); PDFs and index not committed
 docs/              roadmap, recording and screenshot of the app
 Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
-.github/workflows/ ci.yml, eval.yml, smoke.yml, rulebooks.yml
+.github/workflows/ ci.yml, eval.yml, eval-incidents.yml, smoke.yml, rulebooks.yml
 ```
 
 ## Known limits

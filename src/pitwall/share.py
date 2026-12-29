@@ -12,6 +12,7 @@ import zlib
 from base64 import urlsafe_b64decode, urlsafe_b64encode
 from collections.abc import Callable
 from datetime import UTC, date, datetime
+from typing import Any
 
 from pydantic import BaseModel, Field
 
@@ -47,9 +48,28 @@ def _decode(text: str) -> bytes:
     return urlsafe_b64decode(text + "=" * (-len(text) % 4))
 
 
-def _sign(secret: str, body: str) -> str:
-    digest = hmac.new(secret.encode(), b"pitwall-answer:" + body.encode(), hashlib.sha256)
+def _sign(secret: str, body: str, kind: str) -> str:
+    digest = hmac.new(secret.encode(), f"pitwall-{kind}:{body}".encode(), hashlib.sha256)
     return _encode(digest.digest()[:_SIGNATURE_BYTES])
+
+
+def seal(content: dict[str, Any], secret: str, kind: str = "answer") -> str | None:
+    """The content and its signature, for a link; None if it would be too long for one. A link
+    of one `kind` can't be passed off as another."""
+    packed = json.dumps(content, ensure_ascii=False, separators=(",", ":")).encode()
+    body = _encode(zlib.compress(packed, level=9, wbits=-15))
+    token = f"{body}.{_sign(secret, body, kind)}"
+    return token if len(token) <= MAX_TOKEN_CHARS else None
+
+
+def unseal(token: str, secret: str, kind: str = "answer") -> dict[str, Any] | None:
+    """What `seal` was given, or None if PitWall didn't sign it."""
+    body, _, signature = token.partition(".")
+    if len(token) > MAX_TOKEN_CHARS or not token.isascii():
+        return None
+    if not hmac.compare_digest(signature, _sign(secret, body, kind)):
+        return None
+    return json.loads(zlib.decompress(_decode(body), wbits=-15))
 
 
 def make_token(response: AskResponse, secret: str, today: date | None = None) -> str | None:
@@ -65,11 +85,8 @@ def make_token(response: AskResponse, secret: str, today: date | None = None) ->
     if response.deleted:
         content["x"] = response.deleted.model_dump()
     if response.trace_id:
-        content["t"] = _encode(bytes.fromhex(response.trace_id))
-    packed = json.dumps(content, ensure_ascii=False, separators=(",", ":")).encode()
-    body = _encode(zlib.compress(packed, level=9, wbits=-15))
-    token = f"{body}.{_sign(secret, body)}"
-    return token if len(token) <= MAX_TOKEN_CHARS else None
+        content["t"] = pack_id(response.trace_id)
+    return seal(content, secret)
 
 
 def read_token(
@@ -77,34 +94,43 @@ def read_token(
 ) -> SharedAnswer | None:
     """The answer in a link, or None if PitWall didn't sign it. Titles, pages and seasons come
     from the regulations as they are now, and each quote is checked against them again."""
-    body, _, signature = token.partition(".")
-    if len(token) > MAX_TOKEN_CHARS or not token.isascii():
+    if (content := unseal(token, secret)) is None:
         return None
-    if not hmac.compare_digest(signature, _sign(secret, body)):
-        return None
-    content = json.loads(zlib.decompress(_decode(body), wbits=-15))
-    citations, outdated = [], False
-    for chunk_id, page, quote in content["c"]:
-        # the whole article: how it is split into chunks can change under a link
-        parts = find_parts(chunk_id.split("#", 1)[0])
-        chunk, heading = where_quoted(quote, parts) or (None, None)
-        if chunk is None:
-            outdated = True
-            chunk = parts[0] if parts else None
-        elif chunk.past and int(content["d"][:4]) <= chunk.applies_until:
-            outdated = True
-        citations.append(_citation(chunk_id, page, quote, chunk, heading))
+    year = int(content["d"][:4])
+    quotes = [quote_now(*cited, year, find_parts) for cited in content["c"]]
     return SharedAnswer(
         question=content["q"],
         answer=content["a"],
         refused="r" in content,
         refusal_reason=content.get("r"),
         deleted=content.get("x"),
-        citations=citations,
+        citations=[citation for citation, _ in quotes],
         answered_on=content["d"],
-        outdated=outdated,
-        trace_id=_decode(content["t"]).hex() if "t" in content else None,
+        outdated=not all(holds for _, holds in quotes),
+        trace_id=unpack_id(content["t"]) if "t" in content else None,
     )
+
+
+def pack_id(trace_id: str) -> str:
+    return _encode(bytes.fromhex(trace_id))
+
+
+def unpack_id(packed: str) -> str:
+    return _decode(packed).hex()
+
+
+def quote_now(
+    chunk_id: str, page: int, quote: str, year: int, find_parts: Callable[[str], list[Chunk]]
+) -> tuple[Citation, bool]:
+    """A quote from a link made in `year`, with what the regulations now say about its article,
+    and whether it still holds: it is in there, and was not replaced since."""
+    # the whole article: how it is split into chunks can change under a link
+    parts = find_parts(chunk_id.split("#", 1)[0])
+    chunk, heading = where_quoted(quote, parts) or (None, None)
+    holds = chunk is not None and not (chunk.past and year <= chunk.applies_until)
+    if chunk is None and parts:
+        chunk = parts[0]
+    return _citation(chunk_id, page, quote, chunk, heading), holds
 
 
 def _citation(

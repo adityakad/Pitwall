@@ -2,7 +2,8 @@
 
 - `GET /` (simple web page), `GET /health`
 - `POST /ask` (one JSON answer) and `POST /ask/stream` (progress events, then the answer)
-- `GET /shared/{token}`: the answer carried by a share link
+- `POST /verdicts` and `POST /verdicts/stream`: was what someone describes legal?
+- `GET /shared/{token}`, `GET /verdicts/{token}`: the answer or verdict carried by a share link
 - `GET /regulations...`: documents, contents, entries, changes and search for the browser
 - `POST /mcp`: the rules for other AI assistants (see pitwall.mcp_server)
 """
@@ -10,7 +11,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
@@ -43,10 +44,14 @@ from pitwall.library import (
     Library,
     entry_id,
 )
-from pitwall.limits import AnswerCache, RateLimiter
+from pitwall.limits import AnswerCache, RateLimiter, VerdictCache
 from pitwall.memory import finish_loading
 from pitwall.prepared import named, servable
 from pitwall.share import MAX_TOKEN_CHARS, SharedAnswer, make_token, read_token
+from pitwall.stewards import IncidentRequest, Stewards, Verdict
+from pitwall.stewards import prepared as examples
+from pitwall.stewards import share as verdict_share
+from pitwall.stewards.service import UNCONFIRMED
 from pitwall.tracing import Tracer, make_tracer
 
 if TYPE_CHECKING:
@@ -131,6 +136,25 @@ def get_cache() -> AnswerCache:
     return AnswerCache(get_settings().answer_cache_size, prepared_answers(), _this_season())
 
 
+def prepared_verdicts() -> list[Verdict]:
+    """Verdicts on the examples that the web app shows, checked against the regulations."""
+    settings = get_settings()
+    try:
+        verdicts = examples.servable(settings.prepared_verdicts_path, _library().parts)
+    except FileNotFoundError:
+        return []
+    if secret := settings.share_secret:
+        for verdict in verdicts:
+            key, day = secret.get_secret_value(), verdict.prepared_on
+            verdict.share = verdict_share.make_token(verdict, key, day)
+    return verdicts
+
+
+@lru_cache
+def get_verdict_cache() -> VerdictCache:
+    return VerdictCache(get_settings().answer_cache_size, prepared_verdicts())
+
+
 @lru_cache(maxsize=1)
 def _chunks(path: Path) -> list[Chunk]:
     """The regulations' text, once: search and the browser share it."""
@@ -186,6 +210,47 @@ def _answerer() -> Answerer:
 def get_answerer() -> Answerer:
     try:
         return _answerer()
+    except NotConfiguredError as exc:
+        raise HTTPException(status_code=503, detail=f"Service not configured: {exc}") from exc
+
+
+def build_stewards(
+    settings: Settings, answerer: Answerer, tracer: Tracer | None = None
+) -> Stewards:
+    """They search with the answerer's index and models, so they take hardly any more memory."""
+    from pitwall.answer.generator import FallbackGenerator
+    from pitwall.stewards import GeminiDrafter
+    from pitwall.stewards.wording import GeminiWording
+
+    key = settings.gemini_api_key.get_secret_value()
+    options = (settings.gemini_thinking_level, settings.gemini_max_output_tokens)
+    first, second = settings.gemini_model, settings.gemini_fallback_model
+    if second and second != first:
+        drafter = FallbackGenerator(
+            GeminiDrafter(key, first, *options, attempts=2), GeminiDrafter(key, second, *options)
+        )
+    else:
+        drafter = GeminiDrafter(key, first, *options)
+    return Stewards(
+        answerer.retriever,
+        drafter,
+        _chunks(settings.chunks_path),
+        answerer.context,
+        k=settings.answer_k,
+        tracer=tracer,
+        prices=settings.model_prices,
+        wording=GeminiWording(key, settings.condense_model),
+    )
+
+
+@lru_cache
+def _stewards() -> Stewards:
+    return build_stewards(get_settings(), _answerer(), get_tracer())
+
+
+def get_stewards() -> Stewards:
+    try:
+        return _stewards()
     except NotConfiguredError as exc:
         raise HTTPException(status_code=503, detail=f"Service not configured: {exc}") from exc
 
@@ -332,10 +397,15 @@ def _admit(answerer: Answerer, request: AskRequest, http: Request) -> AskRespons
         question = request.question.strip()
         if hit := get_cache().get(question) or _asked_before(answerer, question):
             return hit
+    _within_limits(http)
+    return None
+
+
+def _within_limits(http: Request) -> None:
+    """Questions and incidents count together: they share the free allowance."""
     client = http.client.host if http.client else "unknown"
     if (reason := get_limiter().check(client)) is not None:
         raise HTTPException(status_code=429, detail=LIMIT_MESSAGES[reason])
-    return None
 
 
 def _failure(exc: Exception) -> tuple[int, str]:
@@ -401,6 +471,21 @@ async def ask_stream(
     """
     question = request.question.strip()
     cached = await run_in_threadpool(_admit, answerer, request, http)  # it may search
+    return _stream(
+        "answer",
+        cached,
+        lambda emit: _answer(answerer, question, request.history, on_event=emit),
+    )
+
+
+Emit = Callable[[str, dict], None]
+
+
+def _stream(
+    name: str, ready: BaseModel | None, work: Callable[[Emit], BaseModel]
+) -> StreamingResponse:
+    """`work`'s progress events as they come, then its result as an event called `name`, or
+    `error`. Only the result if it is `ready`."""
     loop = asyncio.get_running_loop()
     queue: asyncio.Queue[tuple[str, dict] | None] = asyncio.Queue()
 
@@ -409,8 +494,7 @@ async def ask_stream(
 
     def run() -> None:
         try:
-            response = _answer(answerer, question, request.history, on_event=emit)
-            emit("answer", response.model_dump(mode="json"))
+            emit(name, work(emit).model_dump(mode="json"))
         except Exception as exc:
             status, detail = _failure(exc)
             emit("error", {"status": status, "detail": detail})
@@ -418,8 +502,8 @@ async def ask_stream(
             loop.call_soon_threadsafe(queue.put_nowait, None)
 
     async def events() -> AsyncIterator[str]:
-        if cached is not None:
-            yield sse("answer", cached.model_dump(mode="json"))
+        if ready is not None:
+            yield sse(name, ready.model_dump(mode="json"))
             return
         worker = loop.run_in_executor(None, run)
         while (item := await queue.get()) is not None:
@@ -453,10 +537,85 @@ def shared(
     return answer
 
 
+# --- was that legal? ------------------------------------------------------------------
+
+
+def _judged_before(request: IncidentRequest, http: Request) -> Verdict | None:
+    """A verdict on the same words, or None once the request is within limits."""
+    if (known := get_verdict_cache().get(request.incident)) is not None:
+        return known
+    _within_limits(http)
+    return None
+
+
+def _judge(stewards: Stewards, incident: str, on_event: Emit | None = None) -> Verdict:
+    verdict = stewards.judge(incident, on_event=on_event)
+    if secret := get_settings().share_secret:
+        verdict.share = verdict_share.make_token(verdict, secret.get_secret_value())
+    if verdict.reason != UNCONFIRMED:  # another try may do better
+        get_verdict_cache().put(verdict)
+    return verdict
+
+
+@app.post("/verdicts", response_model=Verdict)
+def verdict(
+    request: IncidentRequest,
+    http: Request,
+    stewards: Annotated[Stewards, Depends(get_stewards)],
+) -> Verdict:
+    """Was what someone describes legal? The outcome, the rules that decide it and the penalties
+    they name, each quoted word for word."""
+    if (known := _judged_before(request, http)) is not None:
+        return known
+    try:
+        return _judge(stewards, request.incident)
+    except Exception as exc:
+        status, detail = _failure(exc)
+        raise HTTPException(status_code=status, detail=detail) from exc
+
+
+@app.post(
+    "/verdicts/stream",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+async def verdict_stream(
+    request: IncidentRequest,
+    http: Request,
+    stewards: Annotated[Stewards, Depends(get_stewards)],
+) -> StreamingResponse:
+    """As `POST /ask/stream`, with `verdict` as the last event: the same body as
+    `POST /verdicts`."""
+    known = _judged_before(request, http)
+    return _stream("verdict", known, lambda emit: _judge(stewards, request.incident, emit))
+
+
+@app.get(
+    "/verdicts/{token}",
+    response_model=verdict_share.SharedVerdict,
+    responses={404: {"description": "Not a link PitWall made"}},
+)
+def shared_verdict(
+    token: Annotated[str, PathParam(max_length=MAX_TOKEN_CHARS)],
+    response: Response,
+    library: Annotated[Library, Depends(get_library)],
+) -> verdict_share.SharedVerdict:
+    """The verdict carried by a share link (`share` in the verdict)."""
+    secret = get_settings().share_secret
+    chunks = _chunks(get_settings().chunks_path)
+    found = secret and verdict_share.read_token(
+        token, secret.get_secret_value(), library.parts, chunks
+    )
+    if not found:
+        raise HTTPException(status_code=404, detail="This isn't a link PitWall made.")
+    response.headers["Cache-Control"] = BROWSE_CACHE
+    return found
+
+
 def _given(share: str, secret: str, library: Library) -> SharedAnswer | None:
-    """The answer a rating is about, if PitWall gave it."""
+    """The answer or verdict that a rating is about, if PitWall gave it."""
     if "." in share:
-        return read_token(share, secret, library.parts)
+        return read_token(share, secret, library.parts) or _given_verdict(share, secret, library)
     prepared = named(get_settings().prepared_answers_path, share)
     return prepared and SharedAnswer(
         question=prepared.question,
@@ -464,6 +623,19 @@ def _given(share: str, secret: str, library: Library) -> SharedAnswer | None:
         refused=prepared.refused,
         citations=prepared.citations,
         answered_on=prepared.prepared_on,
+    )
+
+
+def _given_verdict(share: str, secret: str, library: Library) -> SharedAnswer | None:
+    chunks = _chunks(get_settings().chunks_path)
+    found = verdict_share.read_token(share, secret, library.parts, chunks)
+    return found and SharedAnswer(
+        question=f"{feedback.INCIDENT}{found.verdict.incident}",
+        answer=f"{found.verdict.outcome}: {found.verdict.reason}",
+        refused=found.verdict.outcome == "not_covered",
+        citations=found.verdict.rules,
+        answered_on=found.judged_on,
+        trace_id=found.verdict.trace_id,
     )
 
 
@@ -495,6 +667,7 @@ def rate(
         raise HTTPException(status_code=502, detail="The rating couldn't be saved.")
     if not rating.right:
         get_cache().forget(answer.question)
+        get_verdict_cache().forget(answer.question.removeprefix(feedback.INCIDENT))
 
 
 # --- regulations browser --------------------------------------------------------------

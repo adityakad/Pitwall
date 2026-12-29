@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-judge eval-publish eval-ratings eval-rephrased eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-demo web-e2e atlas answers
+.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-judge eval-publish eval-ratings eval-rephrased eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-demo web-e2e atlas answers verdicts eval-incidents eval-incidents-ci
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -40,6 +40,9 @@ atlas: ## Rebuild what the web app shows of the rulebook without asking the API:
 answers: ## Answer the web app's suggested questions ahead of time (Gemini calls only for what changed)
 	uv run python -m pitwall.prepared $(ANSWERS_ARGS)
 
+verdicts: ## Judge the example incidents of "Was that legal?" ahead of time (Gemini calls only for what changed)
+	uv run python -m pitwall.stewards.prepared $(VERDICTS_ARGS)
+
 search: ## Compare retrieval setups: make search Q="your question"
 	uv run python -m pitwall.retrieval search "$(Q)"
 
@@ -63,6 +66,12 @@ eval-ci: ## CI subset on the deployed setup; fails below evals/thresholds.json
 
 eval-retrieval: ## Retrieval metrics only (no LLM calls, no API key needed)
 	uv run python -m pitwall.evals run --retrieval-only
+
+eval-incidents: ## Are the verdicts of "Was that legal?" right? All test incidents (up to 240 calls) -> evals/incidents.md
+	uv run python -m pitwall.evals incidents --publish
+
+eval-incidents-ci: ## The incidents CI judges; fails below evals/incident_thresholds.json
+	uv run python -m pitwall.evals incidents --subset ci --out evals/incidents-ci.md --check evals/incident_thresholds.json $(EVAL_ARGS)
 
 run: ## Run the API locally with reload on :8000
 	uv run uvicorn pitwall.api:app --reload --port 8000
