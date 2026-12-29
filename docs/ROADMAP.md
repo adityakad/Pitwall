@@ -219,7 +219,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - A daily question (`/daily`) with three choices. The 25,538 lines of the rules stand as a question mark, pass the map of the rulebook, where the article that settles it lights up, and spell the answer. Sixty questions are ready, each with a quote that a test finds in the PDFs. The last seven days can be played, and a day can be sent to a friend without giving the answer away.
 - One movement from page to page: the car, the map, the wall of rules, the question mark and the grid turn into each other instead of loading anew. Every line of the rules flies from its place in one picture to its place in the next, and on pages without a picture it waits in the wordmark.
 
-## Phase 11: found, and usable by everyone
+## Site polish: found, and usable by everyone
 
 **Built** (29 December)
 
