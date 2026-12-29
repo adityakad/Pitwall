@@ -12,6 +12,7 @@ export function PageHeader() {
     path === "/evals" ? "evals"
     : path === "/start" ? "start"
     : path === "/car" ? "car"
+    : path.startsWith("/was-that-legal") ? "legal"
     : path.startsWith("/daily") ? "daily"
     : path === "/regulations/changes" ? "changes"
     : path.startsWith("/regulations") ? "regulations"

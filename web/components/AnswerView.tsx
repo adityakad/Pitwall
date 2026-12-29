@@ -123,7 +123,7 @@ export function AnswerView({
             <CitationCard
               key={article.entry_id}
               article={article}
-              messageId={messageId}
+              id={citationAnchor(messageId, article.article_id, article.applies_from)}
               hovered={hovered === article.entry_id}
               onHover={onHover}
               checked={!outdated}

@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import type { RawAtlas } from "@/lib/atlas";
+import { EXAMPLES } from "@/lib/legal/ruling";
 import { entryHref, sectionHref } from "@/lib/regulations";
 import type { RawRulebook } from "@/lib/rulebook";
 import { NEWEST } from "@/lib/season";
@@ -7,7 +8,7 @@ import { SITE } from "@/lib/site";
 import atlas from "@/public/atlas.json";
 import rulebook from "@/public/rulebook.json";
 
-const PAGES = ["", "/regulations", "/regulations/changes", "/car", "/start", "/daily", "/evals", "/connect"];
+const PAGES = ["", "/regulations", "/regulations/changes", "/car", "/start", "/daily", "/was-that-legal", ...EXAMPLES.map((e) => `/was-that-legal/${e.slug}`), "/evals", "/connect"];
 
 /** Every page there is, from files that are part of the site: the API can be asleep. */
 export default function sitemap(): MetadataRoute.Sitemap {

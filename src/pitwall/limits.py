@@ -1,4 +1,4 @@
-"""Keep a public demo inside the free Gemini quota: an answer cache and request limits.
+"""Keep a public demo inside the free Gemini quota: caches of what was asked, and request limits.
 
 Both are in memory, per process: fine for one small instance, reset on restart. The global
 daily cap is what actually protects the quota; per-client limits only stop one visitor from
@@ -13,6 +13,7 @@ from collections.abc import Callable, Iterable
 from pitwall.answer.models import AskResponse
 from pitwall.answer.verify import normalise
 from pitwall.rephrased import find, meaning
+from pitwall.stewards.models import Verdict
 
 MINUTE, DAY = 60.0, 86_400.0
 
@@ -123,3 +124,36 @@ class AnswerCache:
         del self._items[key]
         if key not in self._prepared:
             self._meanings.pop(key, None)
+
+
+class VerdictCache:
+    """LRU of verdicts on incidents. Only the very same words get the same verdict: a small
+    difference in what happened can turn it round."""
+
+    def __init__(self, size: int, prepared: Iterable[Verdict] = ()) -> None:
+        self.size = size
+        self._prepared = {AnswerCache.key(v.incident): v for v in prepared}
+        self._items: OrderedDict[str, Verdict] = OrderedDict()
+        self._lock = threading.Lock()
+
+    def get(self, incident: str) -> Verdict | None:
+        key = AnswerCache.key(incident)
+        with self._lock:
+            hit = self._prepared.get(key) or self._items.get(key)
+            if hit is None:
+                return None
+            if key in self._items:
+                self._items.move_to_end(key)
+            return hit.model_copy(update={"cached": True})
+
+    def put(self, verdict: Verdict) -> None:
+        with self._lock:
+            key = AnswerCache.key(verdict.incident)
+            self._items[key] = verdict
+            self._items.move_to_end(key)
+            while len(self._items) > self.size:
+                self._items.popitem(last=False)
+
+    def forget(self, incident: str) -> None:
+        with self._lock:
+            self._items.pop(AnswerCache.key(incident), None)

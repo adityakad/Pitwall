@@ -1,3 +1,4 @@
+import type { Ruling } from "./legal/types";
 import type { AskResponse, StreamEvent, Turn } from "./types";
 
 export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(
@@ -51,19 +52,38 @@ async function errorFrom(response: Response): Promise<ApiError> {
 }
 
 /** POST /ask/stream: calls `onEvent` for each progress event and resolves with the answer. */
-export async function streamAsk(
+export const streamAsk = (
   question: string,
   history: Turn[],
   onEvent: (event: StreamEvent) => void,
   signal?: AbortSignal,
   fresh = false, // not the answer to a question that seems to mean the same
-): Promise<AskResponse> {
+): Promise<AskResponse> =>
+  stream("/ask/stream", { question, history, ...(fresh && { fresh }) }, "answer", onEvent, signal);
+
+/** POST /verdicts/stream: the same for "Was that legal?". */
+export const streamVerdict = (
+  incident: string,
+  onEvent: (event: StreamEvent) => void,
+  signal?: AbortSignal,
+): Promise<Ruling> => stream("/verdicts/stream", { incident }, "verdict", onEvent, signal);
+
+type Data<E extends StreamEvent["event"]> = Extract<StreamEvent, { event: E }>["data"];
+
+/** Resolves with the data of the event called `last`. */
+async function stream<E extends "answer" | "verdict">(
+  path: string,
+  body: object,
+  last: E,
+  onEvent: (event: StreamEvent) => void,
+  signal?: AbortSignal,
+): Promise<Data<E>> {
   let response: Response;
   try {
-    response = await fetch(`${API_URL}/ask/stream`, {
+    response = await fetch(`${API_URL}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, history, ...(fresh && { fresh }) }),
+      body: JSON.stringify(body),
       signal,
     });
   } catch (err) {
@@ -79,7 +99,7 @@ export async function streamAsk(
     const { done, value } = await reader.read();
     const events = parser.push(done ? decoder.decode() : decoder.decode(value, { stream: true }));
     for (const ev of events) {
-      if (ev.event === "answer") return ev.data;
+      if (ev.event === last) return ev.data as Data<E>;
       if (ev.event === "error") throw new ApiError(ev.data.status, ev.data.detail);
       onEvent(ev);
     }

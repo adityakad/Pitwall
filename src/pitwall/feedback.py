@@ -20,6 +20,7 @@ from pitwall.share import MAX_TOKEN_CHARS, SharedAnswer
 from pitwall.tracing import Tracer
 
 SCORE = "right"  # the score's name in Langfuse: 1 or 0, so its average is the share that was right
+INCIDENT = "Was this legal? "  # before what someone described, where questions are listed
 Reason = Literal["wrong_rule", "wrong_fact", "incomplete", "should_answer", "other"]
 
 

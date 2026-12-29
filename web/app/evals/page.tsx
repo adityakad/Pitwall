@@ -3,6 +3,7 @@ import { EvalQuestions } from "@/components/EvalQuestions";
 import { JudgeSeat } from "@/components/JudgeSeat";
 import { PageHeader } from "@/components/PageHeader";
 import { SameQuestion } from "@/components/SameQuestion";
+import { VerdictScores } from "@/components/VerdictScores";
 import { formatDay } from "@/lib/answerText";
 import { type Count, type EvalQuestion, type Run, bests, evals, percent, tally } from "@/lib/evals";
 import { caught, judge, kinds, planted, rounds } from "@/lib/judge";
@@ -38,6 +39,7 @@ export default function EvalsPage() {
           answers made up a rule change.
         </p>
         <Runs runs={evals.runs} />
+        <VerdictScores />
         <Decisions />
         <Limits />
       </main>

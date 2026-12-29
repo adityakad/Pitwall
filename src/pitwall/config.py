@@ -72,6 +72,8 @@ class Settings(BaseSettings):
     # call, and never pushed out of the cache.
     prepared_answers_path: Path = Path("web/data/answers.json")
     checked_answers_path: Path = Path("data/checked_answers.json")  # the eval's right answers
+    # Verdicts on the web app's example incidents (`make verdicts`).
+    prepared_verdicts_path: Path = Path("web/data/verdicts.json")
 
     # Browsers on these origins may call the API (the web app on Vercel). Comma-separated,
     # e.g. "https://pitwall.vercel.app,http://localhost:3000". The regex also allows preview

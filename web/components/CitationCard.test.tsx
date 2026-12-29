@@ -9,7 +9,7 @@ afterEach(cleanup);
 
 function show(citation: Citation) {
   const [article] = groupCitations([citation]);
-  return render(<CitationCard article={article} messageId="m1" hovered={false} onHover={() => {}} />);
+  return render(<CitationCard article={article} id="cite-m1" />);
 }
 
 it("shows a table row with each value under its column's name", () => {

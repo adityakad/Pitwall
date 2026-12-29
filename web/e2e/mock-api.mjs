@@ -259,6 +259,59 @@ function answer(question, history) {
   };
 }
 
+/* --- "Was that legal?" --- */
+
+const RELEASE_QUOTE = "Cars must not be released from a garage or Pit Stop Position in a way that could endanger pit lane personnel or another driver.";
+const PENALTY_QUOTE = "a Drive-Through Penalty or a Stop-and-Go Penalty may be imposed on the driver concerned";
+const S_RELEASE = summary("sporting:B1.6.3", "B1.6.3", "Pit Lane Driving", 11, null, "It is the responsibility of the Competitor …");
+const S_LAPS = summary("sporting:B1.9.4", "B1.9.4", "Penalties for Incident(s) during a LTCS", 14, null, "In the event of an incident …");
+const RULING_TOKEN = "vY47DsIwDIav.dPeERld8gIC-4EeyRW_SkQ";
+
+/** Against the rules in the race, with a penalty; in qualifying, from the general list. When the
+ * description doesn't say, it is asked for. */
+function ruling(incident) {
+  const said = /qualifying/i.test(incident) ? "practice_or_qualifying" : /race/i.test(incident) ? "race_or_sprint" : "not_said";
+  const race = said !== "practice_or_qualifying";
+  const quotes = [citation(S_RELEASE, RELEASE_QUOTE)];
+  return {
+    ...{ incident, season: 2026, outcome: "against", when: said, cached: false, prepared_on: null, trace_id: null, share: RULING_TOKEN },
+    reason: "A team may only let a car go when that endangers nobody (Art. B1.6.3). Here it nearly hit another one.",
+    rules: quotes,
+    penalties: race ? [{ applies: "in the race or sprint", kinds: ["drive_through", "stop_and_go"], citation: citation(S_RELEASE, PENALTY_QUOTE) }] : [],
+    general: race ? [] : [{
+      session: "practice_or_qualifying",
+      penalties: [{ kind: "lap_deleted", text: "The Stewards may delete a driver’s lap time." }, { kind: "grid_drop", text: "or drop the driver such number of grid positions as they consider appropriate." }],
+      citation: citation(S_LAPS, "In the event of an incident during any LTCS the Stewards may delete a driver’s lap time"),
+    }],
+    discretion: null,
+    open: said === "not_said" ? [{ question: "When did it happen?", answers: ["It was in qualifying.", "It was in the race."] }] : [],
+    read: [passage(S_RELEASE, { bm25: 1, vector: 1, rrf: 1 }), passage(S_LAPS, {}, "related")],
+    searches: ["release of cars from a pit stop position", "safety in the pit lane"],
+    dropped_quotes: [],
+    usage: { model: "gemini-3.5-flash-lite", input_tokens: 5120, output_tokens: 310, cost_usd: 0.0021 },
+    latency_ms: 2210,
+    timings_ms: { retrieval: 38.2, wording: 610.4, generation: 2170.1, verify: 0.7 },
+  };
+}
+
+async function verdictStream(req, res) {
+  const { incident } = await readJson(req);
+  if (/limit/i.test(incident)) {
+    res.setHeader("Retry-After", "60");
+    return json(res, 429, { detail: "Too many requests. Try again in 60 seconds." });
+  }
+  res.writeHead(200, { "Content-Type": "text/event-stream", ...CORS });
+  const send = (event, data) => res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  send("stage", { stage: "retrieving" });
+  await sleep(150);
+  send("sources", { passages: [S_RELEASE, S_LAPS].map((s) => ({ ...passage(s, {}), page: s.page })) });
+  send("stage", { stage: "generating" });
+  await sleep(1200);
+  send("stage", { stage: "verifying" });
+  send("verdict", ruling(incident));
+  res.end();
+}
+
 const SHARED_TOKEN = "hY47DsIwDIav.dPeERld8gIC-4EeyRW_SkQ";
 function shared() {
   const { question, answer: text, citations } = answer("When is the pit lane exit opened before the race?", []);
@@ -402,12 +455,16 @@ const server = createServer(async (req, res) => {
     if (path === "/health") return json(res, 200, { status: "ok", version: "mock", retrieval_setup: "hybrid", detail: null, records_questions: true });
     if (path === "/mcp" && req.method === "POST") return await assistants(req, res);
     if (path === "/ask/stream" && req.method === "POST") return await askStream(req, res);
+    if (path === "/verdicts/stream" && req.method === "POST") return await verdictStream(req, res);
+    if (path === `/verdicts/${RULING_TOKEN}`) {
+      return json(res, 200, { verdict: { ...ruling("A car leaves its pit box in the race and nearly hits another."), read: [], usage: null, timings_ms: {} }, judged_on: "2026-12-29", outdated: false });
+    }
     if (path === "/regulations") return json(res, 200, DOCUMENTS);
     if (path === "/regulations/changes") return json(res, 200, CHANGES);
     if (path === "/regulations/changes/numbers") return json(res, 200, NUMBERS);
     if (path === "/feedback" && req.method === "POST") {
       const { share } = await readJson(req);
-      if (share !== SHARED_TOKEN && share !== "race-distance-2027") return json(res, 400, { detail: "This isn't an answer PitWall gave." });
+      if (![SHARED_TOKEN, RULING_TOKEN, "race-distance-2027"].includes(share)) return json(res, 400, { detail: "This isn't an answer PitWall gave." });
       res.writeHead(204, CORS);
       return res.end();
     }

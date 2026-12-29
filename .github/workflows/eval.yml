@@ -14,6 +14,7 @@ on:
       - "!src/pitwall/atlas.py"
       - "!src/pitwall/wall.py"
       - "!src/pitwall/evals/agreement.py"
+      - "!src/pitwall/evals/incidents.py"
       - "!src/pitwall/evals/planted.py"
       - "!src/pitwall/evals/publish.py"
       - "!src/pitwall/evals/ratings.py"
@@ -25,6 +26,7 @@ on:
       - "!src/pitwall/prepared.py"
       - "!src/pitwall/rephrased.py"
       - "!src/pitwall/share.py"
+      - "!src/pitwall/stewards/**"
       - "!src/pitwall/tracing.py"
       - "evals/questions.jsonl"
       - "evals/thresholds.json"
@@ -85,8 +87,9 @@ jobs:
       - name: Run eval subset and check thresholds
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        # A fresh runs dir, so no answer is reused from the committed full-run records.
-        run: make eval-ci EVAL_ARGS="--runs-dir $RUNNER_TEMP/eval-runs --rpm 12"
+        # A fresh runs dir, so no answer is reused from the committed full-run records. Gemini's free
+        # tier allows 15 requests a minute, and eval-incidents.yml may run at the same time.
+        run: make eval-ci EVAL_ARGS="--runs-dir $RUNNER_TEMP/eval-runs --rpm 9"
 
       - name: Show results (job summary and log)
         if: always()

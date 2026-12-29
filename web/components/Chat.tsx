@@ -352,6 +352,12 @@ export function Chat() {
               </li>
             ))}
             <li className="to-start first">
+              <Link href="/was-that-legal">
+                <span className="mini-panel" aria-hidden="true" />
+                Was that legal?
+              </Link>
+            </li>
+            <li className="to-start">
               <Link href="/daily">
                 <span className="mini-mark" aria-hidden="true">
                   ?

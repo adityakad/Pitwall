@@ -1,0 +1,50 @@
+[
+  {
+    "slug": "jump-start",
+    "label": "The jump start",
+    "incident": "The red lights are on. One car creeps forward out of its grid spot, stops again, and then the lights go out.",
+    "outcome": "against"
+  },
+  {
+    "slug": "smoke-behind-the-safety-car",
+    "label": "Smoke behind the Safety Car",
+    "incident": "Everyone is driving behind the Safety Car. The car in front slows down with smoke pouring out of the engine, so the driver behind it goes past.",
+    "outcome": "allowed"
+  },
+  {
+    "slug": "blocked-in-qualifying",
+    "label": "Blocked in qualifying",
+    "incident": "In qualifying, a driver on a slow lap stays on the racing line and ruins the fast lap of the driver behind.",
+    "outcome": "against"
+  },
+  {
+    "slug": "winners-doughnuts",
+    "label": "The winner's doughnuts",
+    "incident": "The race winner spins doughnuts in front of the crowd before driving to parc fermé.",
+    "outcome": "allowed"
+  },
+  {
+    "slug": "loose-wheel",
+    "label": "Off with a loose wheel",
+    "incident": "A pit stop goes wrong in the race: the car drives off with a front wheel that isn't fastened.",
+    "outcome": "against"
+  },
+  {
+    "slug": "wing-after-qualifying",
+    "label": "A tweak after qualifying",
+    "incident": "The evening after qualifying, the mechanics change the angle of the front wing flaps.",
+    "outcome": "allowed"
+  },
+  {
+    "slug": "contact-in-the-first-corner",
+    "label": "Contact in the first corner",
+    "incident": "Two cars touch in the first corner of the race. One of them spins and has to retire.",
+    "outcome": "depends"
+  },
+  {
+    "slug": "rant-on-the-radio",
+    "label": "A rant on the radio",
+    "incident": "A driver calls the stewards idiots over the team radio.",
+    "outcome": "not_covered"
+  }
+]

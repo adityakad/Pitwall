@@ -1,0 +1,179 @@
+{
+ "date": "2026-12-29",
+ "model": "gemini-3.5-flash-lite",
+ "unseen": {
+  "n": 30,
+  "right": 25,
+  "outcome": 26,
+  "wrong": [
+   {
+    "incident": "The red flag comes out in first practice, and a driver goes back to the pits at full speed.",
+    "outcome": "not_covered",
+    "expected": [
+     "against"
+    ],
+    "articles": [
+     "B4.1.2"
+    ],
+    "rule": false,
+    "penalty": null
+   },
+   {
+    "incident": "Second practice is over. A driver crosses the finish line, does one more lap and crosses it again.",
+    "outcome": "allowed",
+    "expected": [
+     "against"
+    ],
+    "articles": [
+     "B4.1.2"
+    ],
+    "rule": false,
+    "penalty": null
+   },
+   {
+    "incident": "Three weeks before the race at Silverstone, a team tests its car from two years ago there.",
+    "outcome": "not_covered",
+    "expected": [
+     "against"
+    ],
+    "articles": [
+     "B11.3.5"
+    ],
+    "rule": false,
+    "penalty": null
+   },
+   {
+    "incident": "A team builds a car in which the engine drives all four wheels.",
+    "outcome": "not_covered",
+    "expected": [
+     "against"
+    ],
+    "articles": [
+     "C9.1.1"
+    ],
+    "rule": false,
+    "penalty": null
+   },
+   {
+    "incident": "A team never sends in its accounts for the cost cap.",
+    "outcome": "against",
+    "expected": [
+     "against"
+    ],
+    "articles": [
+     "D10.2.6",
+     "D10.2.1",
+     "D10.2.2",
+     "D10.2.3",
+     "D10.2.4"
+    ],
+    "rule": false,
+    "penalty": false
+   }
+  ]
+ },
+ "seen": {
+  "n": 90,
+  "right": 82,
+  "outcome": 86,
+  "wrong": [
+   {
+    "incident": "A driver passes another car behind the Safety Car, on the track and before the race has been restarted. The other car had no problem.",
+    "outcome": "depends",
+    "expected": [
+     "against"
+    ],
+    "articles": [
+     "B5.13.2",
+     "B5.13.4"
+    ],
+    "rule": true,
+    "penalty": true
+   },
+   {
+    "incident": "The driver in second place has the race suit open down to the waist on the podium.",
+    "outcome": "against",
+    "expected": [
+     "against"
+    ],
+    "articles": [
+     "B10.2.2"
+    ],
+    "rule": true,
+    "penalty": false
+   },
+   {
+    "incident": "Mechanics touch the car while it stands still for its five-second penalty.",
+    "outcome": "against",
+    "expected": [
+     "against"
+    ],
+    "articles": [
+     "B1.9.6"
+    ],
+    "rule": true,
+    "penalty": false
+   },
+   {
+    "incident": "A driver goes out for practice without a head restraint.",
+    "outcome": "against",
+    "expected": [
+     "against"
+    ],
+    "articles": [
+     "B1.8.2"
+    ],
+    "rule": false,
+    "penalty": true
+   },
+   {
+    "incident": "While the car is out on the track, its team changes the engine settings from the pits over a data link.",
+    "outcome": "not_covered",
+    "expected": [
+     "against"
+    ],
+    "articles": [
+     "C8.5.3"
+    ],
+    "rule": false,
+    "penalty": null
+   },
+   {
+    "incident": "A team spends two million on advertising and leaves that out of its cost cap.",
+    "outcome": "allowed",
+    "expected": [
+     "allowed"
+    ],
+    "articles": [
+     "D5.1.1"
+    ],
+    "rule": false,
+    "penalty": null
+   },
+   {
+    "incident": "A driver starts the race without having driven in any practice or qualifying session.",
+    "outcome": "depends",
+    "expected": [
+     "against"
+    ],
+    "articles": [
+     "B5.1.1"
+    ],
+    "rule": false,
+    "penalty": true
+   },
+   {
+    "incident": "In the race a team fits the front tyres of one set with the rear tyres of another set of the same type.",
+    "outcome": "depends",
+    "expected": [
+     "allowed"
+    ],
+    "articles": [
+     "B6.3.3"
+    ],
+    "rule": true,
+    "penalty": true
+   }
+  ]
+ }
+}
