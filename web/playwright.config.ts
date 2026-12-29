@@ -42,6 +42,7 @@ export default defineConfig({
           reuseExistingServer: !CI,
           env: {
             NEXT_PUBLIC_API_URL: `http://localhost:${MOCK_PORT}`,
+            SITE_URL: `http://localhost:${APP_PORT}`,
             NEXT_DIST_DIR: ".next-e2e",
             NEXT_TELEMETRY_DISABLED: "1",
           },

@@ -220,6 +220,18 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - A daily question (`/daily`) with three choices. The 25,528 lines of the rules stand as a question mark, pass the map of the rulebook, where the article that settles it lights up, and spell the answer. Sixty questions are ready, each with a quote that a test finds in the PDFs. The last seven days can be played, and a day can be sent to a friend without giving the answer away.
 - One movement from page to page: the car, the map, the wall of rules, the question mark and the grid turn into each other instead of loading anew. Every line of the rules flies from its place in one picture to its place in the next, and on pages without a picture it waits in the wordmark.
 
+## Site polish: found, and usable by everyone
+
+**Built** (29 December)
+
+- A sitemap of every page and a robots file. Each page names its own address, and each rule's page has a title that says which rulebook it is from.
+- Everything the accessibility checker axe finds on 15 pages is fixed: buttons whose spoken name wasn't what they show, two texts too faint in dark colours, links too small for a finger, a list outside any landmark, a code box the keyboard couldn't scroll. New: a link that skips the menu, answers read out as they arrive, and room for the menu on the narrowest phones. The same check now runs in CI on every kind of page.
+- The page of changes shows its heading before its 4,500 elements are there: 1.4 seconds instead of 4.3 on a simulated slow phone, and the footer no longer jumps.
+
+**Left alone**
+
+- With the 3D picture the front page scores 79 of 100 for speed in Lighthouse, without it 95. The test machine draws it without a graphics chip, so a real phone should do better than 79. That hasn't been measured.
+
 ## Phase 11: a new season
 
 **Found:** PitWall assumed 2026 everywhere: in the ids of its data, the instructions for the model, the test questions, and the wording of every page. The plan had been to take the 2026 files out on 1 January 2027. But people go on asking about the season they watched, and saved links point to its rules.

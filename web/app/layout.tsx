@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import { Flight } from "@/components/Flight";
 import { WakeServer } from "@/components/WakeServer";
+import { SITE } from "@/lib/site";
 import "./globals.css";
 
 // Archivo (SIL Open Font License, see app/fonts/OFL.txt), served from here: its width axis does
@@ -14,6 +15,10 @@ const archivo = localFont({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE),
+  // One address per page, whatever the query: a quote, a filter and a question to send don't make
+  // another page. Pages that need a different one say so themselves.
+  alternates: { canonical: "./" },
   title: "PitWall · Cited answers from the F1 regulations",
   icons: { icon: "/favicon.svg" },
   description:
@@ -34,6 +39,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={archivo.variable}>
       <body>
+        <a href="#content" className="skip">
+          Skip to content
+        </a>
         {children}
         <Flight />
         <WakeServer />

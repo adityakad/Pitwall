@@ -3,6 +3,7 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { spoken } from "@/lib/answerText";
 import { ApiError, type Verdict, checkHealth, streamAsk } from "@/lib/api";
 import { RULE_LINES } from "@/lib/atlas";
 import { EXAMPLES, loadPrepared, preparedAnswer } from "@/lib/prepared";
@@ -111,6 +112,7 @@ export function Chat() {
   const messages = active?.messages ?? [];
   const talking = messages.length > 0;
   const waiting = pending?.conversationId === activeId ? pending : null;
+  const arrived = messages.find((m): m is AssistantMessage => m.id === freshId && m.role === "assistant")?.response;
 
   // The map follows the newest question: what the search found, then what the answer cites.
   const newest = messages.at(-1);
@@ -256,7 +258,7 @@ export function Chat() {
         <SiteNav current="ask" />
       </header>
 
-      <main className="column">
+      <main id="content" className="column">
         {health === "waking" && (
           <p className="wake" role="status">
             <b>Tyre warmers on.</b> The free server cools down when nobody asks and needs about 40
@@ -265,12 +267,18 @@ export function Chat() {
           </p>
         )}
 
+        {/* read out by a screen reader when an answer arrives; the rest is there to browse */}
+        <p className="visually-hidden" role="status">
+          {arrived && spoken(arrived)}
+        </p>
+
         {talking ? (
           <div className="thread">
+            <h1 className="visually-hidden">Questions and answers</h1>
             {messages.map((m) =>
               m.role === "user" ? (
                 <div key={m.id} className="message user">
-                  <p>{m.content}</p>
+                  <h2>{m.content}</h2>
                 </div>
               ) : (
                 <div key={m.id} id={`message-${m.id}`} className="message assistant">

@@ -66,7 +66,7 @@ export function Composer({
           }
         }}
       />
-      <button type="submit" disabled={!canSend} aria-label="Send">
+      <button type="submit" disabled={!canSend} aria-label={busy ? "Answering" : undefined}>
         {busy ? "…" : "Ask"}
       </button>
     </form>

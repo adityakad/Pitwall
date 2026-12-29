@@ -9,10 +9,11 @@ import {
   getChanges,
   getContents,
   listTitle,
+  sectionHref,
 } from "@/lib/regulations";
 import { chapterSlug } from "@/lib/rulebook";
-import { when } from "@/lib/season";
-import { sectionName } from "@/lib/sections";
+import { SEASON, when } from "@/lib/season";
+import { sectionName, sectionOf } from "@/lib/sections";
 
 export const dynamic = "force-dynamic";
 
@@ -26,9 +27,15 @@ const slugOf = (heading: string) => chapterSlug(heading.split(":")[0].replace(/^
 
 const KINDS: Partial<Record<Season["kind"], string>> = { amended: "Reworded", new: "New", moved: "Renumbered" };
 
-export async function generateMetadata({ params }: Props): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { document } = await params;
-  return { title: `${sectionName(document)} · PitWall` };
+  const { season } = await searchParams;
+  const year = typeof season === "string" && /^20\d\d$/.test(season) ? Number(season) : SEASON;
+  return {
+    title: `${year} F1 ${sectionName(document)} · PitWall`,
+    description: `Every article of the ${year} FIA Formula 1 ${sectionName(document)}. ${sectionOf(document)?.about ?? ""}`.trim(),
+    alternates: { canonical: sectionHref(document, year) },
+  };
 }
 
 export default async function ContentsPage({ params, searchParams }: Props) {
@@ -64,7 +71,7 @@ export default async function ContentsPage({ params, searchParams }: Props) {
           {books.map((b) => (
             <Link
               key={b.season}
-              href={`/regulations/${doc.key}${b === doc ? "" : `?season=${b.season}`}`}
+              href={sectionHref(doc.key, b.season)}
               className={b === doc ? "current" : undefined}
               aria-current={b === book ? "page" : undefined}
               scroll={false}

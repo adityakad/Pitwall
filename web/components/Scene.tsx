@@ -281,7 +281,7 @@ export default function Scene(props: SceneProps) {
   const rules = part && atlas?.parts.get(part);
 
   return (
-    <div className={`scene scene-${mode}${settled ? " settled" : ""}`} data-scene>
+    <section className={`scene scene-${mode}${settled ? " settled" : ""}`} aria-label={mode === "car" ? "The car" : "The map of the rules"} data-scene>
       <canvas
         ref={canvasRef}
         aria-hidden="true"
@@ -398,6 +398,6 @@ export default function Scene(props: SceneProps) {
           </button>
         </div>
       )}
-    </div>
+    </section>
   );
 }

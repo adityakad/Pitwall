@@ -9,6 +9,7 @@ import {
   referencedCard,
   segments,
   sentences,
+  spoken,
 } from "./answerText";
 
 describe("segments", () => {
@@ -112,4 +113,11 @@ describe("points", () => {
       rest: ["Plus tyres.", "More in heat."],
     });
   });
+});
+
+it("reads out the short answer and how many articles to find below it", () => {
+  const one = answer({ answer: "At most 40 minutes (Art. B5.2.2)." });
+  expect(spoken(one)).toBe(`Answer: At most 40 minutes (Art. B5.2.2). ${groupCitations(one.citations).length === 1 ? "One article is" : "2 articles are"} cited below it.`);
+  const refused = answer({ refused: true, refusal_reason: "not_supported", answer: "The rules don't say who won.", citations: [] });
+  expect(spoken(refused)).toBe("The regulations found don't answer this. The rules don't say who won.");
 });

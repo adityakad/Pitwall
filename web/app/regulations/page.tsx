@@ -4,6 +4,7 @@ import { RuleWall } from "@/components/RuleWall";
 import { SearchForm } from "@/components/SearchForm";
 import { chapterName } from "@/lib/atlas";
 import { type RawChapter, type RawRulebook, chapterHref, countStates, stateOf } from "@/lib/rulebook";
+import { sectionHref } from "@/lib/regulations";
 import { SEASON } from "@/lib/season";
 import { sectionOf, sectionShort } from "@/lib/sections";
 import data from "@/public/rulebook.json";
@@ -76,7 +77,7 @@ function Section({ section: { key, letter, books, chapters: own } }: { section: 
           <ul className="wall-books">
             {books.map(({ season, issue, pdf }) => (
               <li key={season}>
-                <Link href={`/regulations/${key}${season === SEASON ? "" : `?season=${season}`}`}>
+                <Link href={sectionHref(key, season)}>
                   <strong>{season}</strong> {issue}
                 </Link>
                 {pdf && (

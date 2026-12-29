@@ -10,7 +10,10 @@ type Props = { searchParams: Promise<{ q?: string | string[] }> };
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
   const { q } = await searchParams;
-  return { title: typeof q === "string" && q ? `“${q}” · Regulations · PitWall` : "Search · PitWall" };
+  return {
+    title: typeof q === "string" && q ? `“${q}” · Regulations · PitWall` : "Search · PitWall",
+    robots: { index: false },
+  };
 }
 
 export default async function SearchPage({ searchParams }: Props) {

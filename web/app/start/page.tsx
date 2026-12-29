@@ -13,7 +13,7 @@ export default function StartPage() {
   return (
     <div className="page start-page">
       <PageHeader />
-      <main>
+      <main id="content">
         <StartScene />
       </main>
       <footer className="page-footer">

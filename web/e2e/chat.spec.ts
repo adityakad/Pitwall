@@ -8,7 +8,7 @@ test("a question streams progress, then a cited answer", async ({ page }) => {
   await ask(page);
 
   // the mock pauses on each stage, so the steps are visible while the answer is written
-  await expect(page.getByRole("status")).toHaveText("Writing the answer");
+  await expect(page.locator(".progress").getByRole("status")).toHaveText("Writing the answer");
   await expect(page.locator(".progress")).toContainText("Found Art. B5.2.2");
   await expect(page.locator(".lights .on")).toHaveCount(4);
 

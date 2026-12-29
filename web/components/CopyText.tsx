@@ -22,7 +22,8 @@ export function CopyText({ text, label }: { text: string; label: string }) {
 
   return (
     <div className="copy-text">
-      <pre>
+      {/* wider than a phone: the keyboard can scroll it too */}
+      <pre tabIndex={0} role="group" aria-label={label}>
         <code ref={box}>{text}</code>
       </pre>
       <button type="button" onClick={() => void copy()} aria-label={copied ? undefined : `Copy ${label}`}>

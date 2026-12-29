@@ -9,7 +9,7 @@ export function DailyPage({ day }: { day: string }) {
   return (
     <div className="page daily-page">
       <PageHeader />
-      <main>
+      <main id="content">
         <DailyQuestion key={day} day={day} today={today()} first={FIRST} question={question} article={articleOf(question)} />
       </main>
       <footer className="page-footer">

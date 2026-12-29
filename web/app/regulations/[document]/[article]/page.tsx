@@ -34,8 +34,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const entry = await getEntry(entryIdFrom(document, article));
   if (!entry) return { title: "Not found · PitWall" };
   return {
-    title: `${entryLabel(entry)}${entry.applies_from ? ` (${yearLabel(entry.applies_from).toLowerCase()})` : ""} · PitWall`,
-    description: entry.text.slice(0, 200),
+    title: `${entryLabel(entry)}${entry.applies_from ? ` (${yearLabel(entry.applies_from).toLowerCase()})` : ""} · F1 ${sectionName(entry.document)} · PitWall`,
+    description: entry.text.replace(/[|\s]+/g, " ").slice(0, 200),
+    alternates: { canonical: entryHref(entry.id) },
   };
 }
 

@@ -177,6 +177,10 @@ export function entryHref(id: string, quote?: string): string {
   return `/regulations/${document}/${rest}${query}`;
 }
 
+/** The contents of a section: of the rulebook in force, or of another season's. */
+export const sectionHref = (key: string, season = SEASON) =>
+  `/regulations/${key}${season === SEASON ? "" : `?season=${season}`}`;
+
 /** Route params back to an entry id. Next may hand over encoded or decoded segments. */
 export function entryIdFrom(document: string, article: string): string {
   let decoded = article;
