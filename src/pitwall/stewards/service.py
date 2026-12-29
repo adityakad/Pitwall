@@ -341,6 +341,10 @@ class Stewards:
             verdict.discretion = discretion(self.powers(year), rules)
         verdict.open = _open_facts(llm)
         named = {kind for p in verdict.penalties for kind in p.kinds}
+        # "ignores a drive-through": then the rule on serving one can't be told without naming it
+        ruled = {h.chunk.chunk_id: h.chunk.text for h in hits}
+        about = {kind for c in rules for kind in penalties_in(ruled[c.chunk_id])}
+        named |= about & set(penalties_in(incident))
         verdict.reason = self._reason(llm.reason, incident, rules, hits, named) or (
             NOT_FOUND if llm.outcome == "not_covered" else _see(rules)
         )

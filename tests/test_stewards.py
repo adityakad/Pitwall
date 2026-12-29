@@ -506,6 +506,25 @@ def test_nobody_is_named():
     assert verdict.reason == "A car must be safe when it leaves (Art. B1.6.2)."
 
 
+def test_a_penalty_that_was_ignored_can_be_named():
+    serving = make_chunk(
+        "B1.9.6",
+        "B1.9.6 Serving a Penalty\nIn the case of a Drive-Through Penalty the driver may cross the "
+        "Control Line no more than twice before entering the Pit Lane.",
+    )
+    answer = proposal(
+        reason="A driver with a drive-through penalty must come in within two laps (Art. B1.9.6). "
+        "Staying out breaks this. Then a stop-and-go penalty follows.",
+        rules=[(1, "no more than twice before entering the Pit Lane")],
+    )
+    ignored = "A driver ignores a drive-through penalty."
+    told, _ = judge(ignored, answer, found=(serving,), rules=[*RULES, serving])
+    assert told.reason.startswith("A driver with a drive-through penalty must come in")
+    assert "stop-and-go" not in told.reason
+    other, _ = judge("A driver stays out.", answer, found=(serving,), rules=[*RULES, serving])
+    assert "drive-through" not in other.reason
+
+
 def test_penalties_that_are_not_shown_are_not_mentioned():
     verdict, _ = judge(
         "Loose wheel in the race.",
