@@ -202,13 +202,15 @@ def body(update: Update, settings: Settings) -> str:
     ]
     last = []
     if questions := list(questions_about(changed, Path("evals"))):
-        summary = f"{len(questions)} test questions are about rules that changed"
+        summary = f"Test questions about rules that changed: {len(questions)}"
         note = "Is the expected answer still right? The evals can't know."
         last.append(_folded(summary, [note, "\n".join(f"- {q}" for q in questions[:80])]))
     for b in update.rulebooks:
         if b.new_words:
-            summary = f"{len(b.new_words)} words the rulebooks didn't have ({b.name})"
-            note = "A letter that was read wrongly would show here."
+            summary = f"Words that no rulebook had before: {len(b.new_words)} ({b.name})"
+            note = (
+                "A letter that was read wrongly would show here, and so do the FIA's typing errors."
+            )
             last.append(_folded(summary, [note, ", ".join(b.new_words[:400])]))
 
     left = MOST - sum(len(p) + 2 for p in (*parts, *last))
