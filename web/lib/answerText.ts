@@ -2,7 +2,7 @@
 // can link to their citation cards.
 
 import { sectionName } from "./sections";
-import type { Citation } from "./types";
+import type { AskResponse, Citation } from "./types";
 
 export type Segment =
   | { kind: "text"; text: string }
@@ -115,6 +115,14 @@ export const REFUSAL_LABELS: Record<string, string> = {
   unverified_citations: "No quote could be verified against the regulations",
   deleted_rule: "No longer a rule",
 };
+
+/** What a screen reader says when an answer arrives: the short answer, and what is there to read. */
+export function spoken(response: AskResponse): string {
+  const { lead } = points(response.answer);
+  if (response.refused) return `${REFUSAL_LABELS[response.refusal_reason ?? ""] ?? "No answer"}. ${lead}`;
+  const cited = groupCitations(response.citations).length;
+  return `Answer: ${lead} ${cited === 1 ? "One article is" : `${cited} articles are`} cited below it.`;
+}
 
 export function formatCost(usd: number | null | undefined): string | null {
   if (usd == null) return null;

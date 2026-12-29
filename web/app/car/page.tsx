@@ -32,7 +32,7 @@ export default async function CarPage({ searchParams }: Props) {
   return (
     <div className="page car-page">
       <PageHeader />
-      <main>
+      <main id="content">
         <CarNumbers numbers={numbers} start={{ season, view, box: box?.code ?? null }} />
       </main>
       <footer className="page-footer">

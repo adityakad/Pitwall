@@ -8,6 +8,7 @@
   --muted: #565d63;
   --line: #cdd2cf;
   --accent: #d20a00;
+  --on-accent: #ffffff;
   --accent-soft: #fbe3e0;
   --cited: #6d1fc9;
   --cited-bg: #efe5fb;
@@ -41,6 +42,7 @@
     --muted: #9ba1a7;
     --line: #2a2f35;
     --accent: #ff4a3a;
+    --on-accent: #14171b;
     --accent-soft: #361512;
     --cited: #c08cff;
     --cited-bg: #281a3d;
@@ -104,6 +106,23 @@ a {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.skip {
+  position: absolute;
+  z-index: 10;
+  top: 8px;
+  left: var(--gutter);
+  padding: 8px 14px;
+  border-radius: var(--radius);
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.skip:not(:focus) {
+  clip-path: inset(50%); /* there for the first press of Tab */
 }
 
 .visually-hidden {
@@ -222,6 +241,10 @@ kbd {
   font: inherit;
   font-size: 12px;
   line-height: 18px;
+}
+
+.jump kbd::after {
+  content: attr(data-keys);
 }
 
 /* --- jump to anything ---------------------------------------------------------------- */
@@ -544,6 +567,7 @@ kbd {
 
 .composer:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .composer textarea {
@@ -822,7 +846,7 @@ kbd {
   margin-top: 8px;
 }
 
-.message.user p {
+.message.user h2 {
   margin: 0 0 16px;
   font-size: clamp(21px, 2vw, 28px);
   font-weight: 700;
@@ -2406,7 +2430,7 @@ kbd {
   padding: 11px 20px;
   border-radius: var(--radius);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   font-weight: 650;
   text-decoration: none;
 }
@@ -2727,6 +2751,10 @@ kbd {
   color: var(--muted);
 }
 
+.loading {
+  min-height: 100vh; /* the footer waits out of sight, and doesn't jump when the page is there */
+}
+
 .search {
   display: flex;
   gap: 8px;
@@ -2739,6 +2767,7 @@ kbd {
 
 .search:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .search input {
@@ -2968,6 +2997,10 @@ kbd {
 .wall-books li {
   display: flex;
   gap: 14px;
+}
+
+.wall-books a {
+  padding-block: 2px; /* tall enough for a finger */
 }
 
 .wall-books a:first-child {
@@ -3679,7 +3712,7 @@ del {
 }
 
 .pit-board td.same {
-  color: #6d747b;
+  color: #858c93;
 }
 
 .pit-board .now,
@@ -4138,6 +4171,10 @@ mark {
     display: inline;
   }
 
+  .choice {
+    flex-wrap: wrap;
+  }
+
   .column {
     width: 100%;
     padding-right: var(--gutter);
@@ -4487,6 +4524,7 @@ mark {
 
 .radio-line:focus-within {
   border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
 }
 
 .radio-line code {
@@ -5411,5 +5449,35 @@ mark {
 @keyframes page-in {
   from {
     opacity: 0;
+  }
+}
+
+/* The narrowest phones, and a laptop's page at four times its size. */
+@media (max-width: 379px) {
+  .brand {
+    font-size: 18px;
+  }
+
+  .topbar button,
+  .site-nav a {
+    padding-inline: 5px;
+    font-size: 13.5px;
+  }
+
+  .topbar .jump {
+    padding: 10px 7px;
+  }
+
+  .run-table th,
+  .run-table td {
+    padding-left: 7px;
+  }
+
+  .run-table thead th {
+    font-size: 12px;
+  }
+
+  .run-table td strong {
+    font-size: 17px;
   }
 }

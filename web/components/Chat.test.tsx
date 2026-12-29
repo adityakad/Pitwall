@@ -46,7 +46,7 @@ afterEach(() => {
 
 function ask(text: string) {
   fireEvent.change(screen.getByLabelText("Question"), { target: { value: text } });
-  fireEvent.click(screen.getByRole("button", { name: "Send" }));
+  fireEvent.click(screen.getByRole("button", { name: "Ask" }));
 }
 
 it("shows examples, then a cited answer with linked references", async () => {

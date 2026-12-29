@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Suspense } from "react";
 import { ChangesCar } from "@/components/ChangesCar";
 import { PitBoard } from "@/components/PitBoard";
 import { chapterName } from "@/lib/atlas";
@@ -116,9 +117,12 @@ export default async function ChangesPage({ searchParams }: Props) {
             ))}
           </nav>
         </header>
-        {chapters.map((chapter) => (
-          <Chapter key={`${season}:${chapter.document}:${chapter.heading}:${chapter.open}`} chapter={chapter} />
-        ))}
+        {/* so long that the page above it is sent, and shown, first */}
+        <Suspense>
+          {chapters.map((chapter) => (
+            <Chapter key={`${season}:${chapter.document}:${chapter.heading}:${chapter.open}`} chapter={chapter} />
+          ))}
+        </Suspense>
       </section>
     </div>
   );

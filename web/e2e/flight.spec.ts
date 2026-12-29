@@ -26,7 +26,7 @@ test.describe("with motion", () => {
     await expect(page.locator(".wall")).not.toHaveAttribute("data-landing");
     await expect(page.locator(".cells").first()).toHaveCSS("opacity", "1");
 
-    await nav(page, "Start").click();
+    await nav(page, "Race start").click();
     await expect(flight(page)).toBeVisible();
     await expect(flight(page)).toBeHidden({ timeout: 30_000 });
     await expect(page.locator(".start-canvas")).toHaveCSS("opacity", "1");

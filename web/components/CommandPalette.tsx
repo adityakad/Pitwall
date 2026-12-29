@@ -80,8 +80,9 @@ export function CommandPalette() {
           <circle cx="6.8" cy="6.8" r="4.8" />
           <path d="M10.5 10.5 14.5 14.5" />
         </svg>
-        <span className="jump-label">Jump to…</span>
-        <kbd aria-hidden="true">{mac ? "⌘K" : "Ctrl K"}</kbd>
+        <span className="jump-label">Jump to</span>
+        {/* written by the stylesheet: it isn't part of the button's name */}
+        <kbd aria-hidden="true" data-keys={mac ? "⌘K" : "Ctrl K"} />
       </button>
       <dialog
         ref={dialog}

@@ -24,7 +24,7 @@ export default async function SharedAnswerPage({ params }: Props) {
   return (
     <div className="page">
       <PageHeader />
-      <main className="page-main shared">
+      <main id="content" className="page-main shared">
         {shared ? (
           <>
             <h1>{shared.question}</h1>

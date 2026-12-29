@@ -61,7 +61,7 @@ export default function ConnectPage() {
   return (
     <div className="page">
       <PageHeader />
-      <main className="page-main connect">
+      <main id="content" className="page-main connect">
         <h1>Put your assistant on the pit wall radio</h1>
         <p className="lede">
           Claude, ChatGPT and most code editors can ask PitWall themselves. They get the rule word for word, with its

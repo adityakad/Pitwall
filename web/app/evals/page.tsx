@@ -21,7 +21,7 @@ export default function EvalsPage() {
   return (
     <div className="page">
       <PageHeader />
-      <main className="page-main evals">
+      <main id="content" className="page-main evals">
         <h1>
           Right {right} times out of {counted}
         </h1>

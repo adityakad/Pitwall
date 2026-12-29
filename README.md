@@ -558,6 +558,10 @@ It's a conversation: follow-ups are sent with the earlier turns, and the page sh
 - **Where it belongs:** a small view of the car with the rule's part lit up, or of the map, and the five rules closest in meaning outside its own section.
 - **From a citation:** "Read the full article" on a citation card opens its article with the quote highlighted and scrolled into view. The highlight uses the same matching as the API's quote check (case, whitespace and typographic quotes ignored).
 - **Rendering:** pages are rendered on the server, so they work without JavaScript and every article has its own URL. API responses stay in Next's data cache for an hour, so most visits never wake the free API host; the catch is that a page can trail an API change by up to that hour. New rulebooks don't wait that long: each address names the issues the site was built for, and an API that has others answers 409, so its text is kept for a minute only. While the API wakes, a loading message explains the wait.
+**For search engines.** [`sitemap.ts`](web/app/sitemap.ts) lists every page, some 2,700 of them rules, from files that are part of the site, so it needs no API. Each page names its own address, whatever quote or filter the link carried. [`robots.ts`](web/app/robots.ts) keeps crawlers out of the search and of links that fill in a question, which have no end. No link sends a question by itself, so a crawler can't use up the Gemini quota. `SITE_URL` sets the address for a copy of the site.
+
+**For everyone.** The site works with a keyboard and a screen reader: the first press of Tab offers to skip the menu, an answer is read out when it arrives, and what the 3D pictures show is also there as text. Pages fit a screen 320 pixels wide, which is also a laptop's page at four times its size. The checker [axe](https://github.com/dequelabs/axe-core) goes over every kind of page in CI, in light and dark colours. By its makers' count it finds 57% of what can be wrong, so this is a floor, not a certificate: nobody who uses a screen reader every day has tried the site yet.
+
 **Tests.** Unit and component tests (Vitest, Testing Library) cover the event-stream parser, conversation storage, reference linking, the chat itself against a mocked API (answers, follow-ups, refusals, errors and retry, saved conversations, citation links), the browser's text reflow, quotes, edits, terms and links marked in it, URLs, the ranking behind "Jump to", and the scene: one point per line of the rules, what becomes of each rule on the front page of the regulations, the car's geometry, the camera and speed over time, what is under the pointer, and label placement.
 
 End-to-end tests (Playwright, [`web/e2e/`](web/e2e/)) build the app and drive it in Chromium against a mock API ([`mock-api.mjs`](web/e2e/mock-api.mjs), the same routes and shapes with canned data), so they need no key and no index:
@@ -578,6 +582,8 @@ End-to-end tests (Playwright, [`web/e2e/`](web/e2e/)) build the app and drive it
 - a suggested question answered within a second while the API doesn't reply, and its link;
 - how an answer was found, on a new answer and on a prepared one; the evals page, from what went wrong to any question; the preview image of each kind of link;
 - picking a part of the car, from the list and in the scene, and asking its question; the tour of the parts and pausing it; the page without WebGL;
+- nothing axe can find wrong on any page or in a conversation, in light and dark; no sideways scrolling at 320 pixels; the link that skips the menu; an answer announced to a screen reader;
+- the sitemap, `robots.txt`, and one address per page for search engines;
 - every test fails on a JavaScript or console error.
 
 ```bash

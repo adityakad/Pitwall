@@ -20,7 +20,7 @@ export function SiteNav({ current }: { current: "ask" | "regulations" | "changes
         Daily
       </Link>
       <Link href="/start" className="wide-only" aria-current={current === "start" ? "page" : undefined}>
-        Start
+        Race start
       </Link>
       <Link href="/evals" aria-current={current === "evals" ? "page" : undefined}>
         Evals
