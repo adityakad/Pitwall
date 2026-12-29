@@ -148,9 +148,9 @@ def stored_answers(settings: Settings) -> dict[str, str]:
 
 
 def holds(library: Library, entry: str, quote: str) -> bool:
-    """Is it still the rule, in every season that the text claims?"""
+    """Is it still the rule, in every season that the text claims: the current one and later?"""
     name, _, season = entry.partition("@")
-    years = [int(season)] if season else range(library.first, library.latest + 1)
+    years = [int(season)] if season else range(library.now, library.latest + 1)
     try:
         return all(
             quote_in_text(quote, library.text(library.in_force(entry if season else name, year)))
@@ -192,8 +192,7 @@ def prepare(settings: Settings, rehearse: str | None = None) -> Update | None:
     issues, by_hand = find(before, listed)
     if not issues:
         return None
-    if not rehearse:
-        download_sources(manifest, settings.raw_dir)  # the old ones, to compare with
+    download_sources(manifest, settings.raw_dir)  # to compare with, and the ones that stay
     after = before
     for issue in issues:
         sha256 = fetch(issue.url, settings.raw_dir / issue.url.rsplit("/", 1)[1])

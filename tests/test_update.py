@@ -79,11 +79,21 @@ def project(tmp_path, monkeypatch) -> Settings:
     Path("evals/incidents.jsonl").write_text(json.dumps(case))
 
     monkeypatch.setattr(updating, "published", lambda: [issue_of(BASE + f) for f in RULES])
-    monkeypatch.setattr(updating, "fetch", lambda url, target: f"sha256 of {target.name}")
-    monkeypatch.setattr(updating, "download_sources", lambda *_: [])
-    monkeypatch.setattr(
-        updating, "read_rulebooks", lambda paths, urls: [book(p.name) for p in paths]
-    )
+    def fetch(url: str, target: Path) -> str:
+        target.touch()
+        return f"sha256 of {target.name}"
+
+    def download(manifest: Path, folder: Path) -> None:
+        for document in json.loads(manifest.read_text())["documents"]:
+            fetch(document["url"], folder / document["filename"])
+
+    def read(paths: list[Path], urls: dict) -> list[Rulebook]:
+        assert all(p.exists() for p in paths)
+        return [book(p.name) for p in paths]
+
+    monkeypatch.setattr(updating, "fetch", fetch)
+    monkeypatch.setattr(updating, "download_sources", download)
+    monkeypatch.setattr(updating, "read_rulebooks", read)
     return Settings(gemini_api_key="x")
 
 
