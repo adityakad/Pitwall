@@ -413,7 +413,7 @@ def test_the_website_gets_the_count_and_every_miss():
 
 def test_the_test_incidents_are_well_formed():
     cases = evals.load_incidents(ROOT / evals.INCIDENTS)
-    assert len(cases) == 120 and sum(c.held_out for c in cases) == 30
+    assert len(cases) == 123 and sum(c.held_out for c in cases) == 30
     for case in cases:
         assert 10 <= len(case.incident) <= 600 and case.outcomes
         if "against" in case.outcomes:

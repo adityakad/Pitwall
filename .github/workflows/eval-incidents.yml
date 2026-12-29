@@ -14,6 +14,8 @@ on:
       - "!src/pitwall/ingest/review.py"
       - "!src/pitwall/ingest/updates.py"
       - "src/pitwall/answer/context.py"
+      - "src/pitwall/answer/incidents.py"
+      - "src/pitwall/answer/penalties.py"
       - "src/pitwall/answer/verify.py"
       - "src/pitwall/config.py"
       - "evals/incidents.jsonl"

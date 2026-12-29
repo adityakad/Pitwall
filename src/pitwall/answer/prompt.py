@@ -5,7 +5,14 @@ import re
 from hashlib import sha256
 
 from pitwall.answer.context import mentions
+from pitwall.answer.incidents import (
+    phrases_asked_about,
+    place_gained_off_track,
+    session_asked_about,
+)
 from pitwall.answer.models import LLMAnswer
+from pitwall.answer.penalties import general_list, penalties_in
+from pitwall.answer.verify import normalise
 from pitwall.ingest.changes import current_season, family_of, season
 from pitwall.ingest.chunker import spell_out_tables
 from pitwall.ingest.models import Change, Chunk
@@ -381,6 +388,55 @@ def rulebook_words(question: str) -> str:
     return f"What the regulations may call the words of the question: {words}." if words else ""
 
 
+_OPEN = re.compile(r"(?:^|[.!?]\s+)\W*(?:what|which|how|so what)\b", re.IGNORECASE)
+
+
+def about_the_incident(question: str, hits: list[RetrievedChunk]) -> str:
+    """For a question on what follows from something a driver did: which passage has the rule on it
+    and, if that names no penalty, which ones say what the stewards can impose."""
+    passages = [(n, hit.chunk) for n, hit in enumerate(hits, start=1)]
+    rules = {}
+    for phrase in phrases_asked_about(question):
+        with_it = [(n, c) for n, c in passages if phrase_in(phrase, c)]
+        if with_it:
+            rules[phrase] = with_it[0]
+    if not rules:
+        return ""
+    lines = [
+        f'PASSAGE {n} has the rule on what the question describes, where it says "{phrase}".'
+        for phrase, (n, _) in rules.items()
+    ]
+    lines.append(place_gained_off_track(question))
+    session = session_asked_about(question)
+    lists = {
+        where: n
+        for n, c in reversed(passages)
+        if (where := general_list(c)) and session in (None, where)
+    }
+    if lists and not any(penalties_in(c.text) for _, c in rules.values()):
+        choices = " and ".join(
+            f"in {where.replace('_', ' ')} those in PASSAGE {n}"
+            for where, n in sorted(lists.items(), reverse=True)
+        )
+        # not a question for yes or no
+        begin = 'Begin with "That is not allowed". ' if _OPEN.search(question) else ""
+        lines.append(
+            "That rule names no penalty of its own: the stewards decide. A reader wants to know "
+            "three things, in this order: whether it is allowed, what the driver can still do "
+            f"about it if a passage says so, and what it can cost. {begin}For the last, say that "
+            f"the stewards can give a penalty and which ones they can choose from, {choices}: "
+            "name up to five of them in the answer, the mildest first, each only for the session "
+            "whose passage lists it. Never say that a certain one follows, and leave out who can "
+            'appeal. Write "practice or qualifying" for LTCS and "the race or sprint" for TTCS, '
+            "without those letters."
+        )
+    return "\n".join(filter(None, lines))
+
+
+def phrase_in(phrase: str, chunk: Chunk) -> bool:
+    return normalise(phrase) in normalise(chunk.text)
+
+
 _IN_SEASONS = re.compile(
     r"^[a-z]\. (In the 20\d\d(?:(?:, | and )20\d\d)* Championships?)\W*$", re.M
 )
@@ -465,6 +521,7 @@ def build_prompt(question: str, hits: list[RetrievedChunk]) -> str:
         abbreviations(hits),
         articles_named(hits),
         rulebook_words(question),
+        about_the_incident(question, hits),
         read_together(hits),
         met_by_season(question, hits),
     ]

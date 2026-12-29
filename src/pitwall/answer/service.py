@@ -92,9 +92,10 @@ class Answerer:
 
     def passages(self, question: str, hits: list[RetrievedChunk]) -> list[RetrievedChunk]:
         """What the model reads: the best k articles, those that build on them, what their terms
-        mean and other years' versions."""
+        mean and other years' versions. And, if it asks what follows from something a driver did,
+        the rule on that and the penalties for it."""
         past = asks_about_the_past(question, self.context.now)
-        return self.context.complete(hits, self.k, past)
+        return self.context.with_the_rule(question, self.context.complete(hits, self.k, past))
 
     def fingerprint(self, question: str, passages: list[RetrievedChunk]) -> str:
         """Changes with anything that could change the answer to these passages."""

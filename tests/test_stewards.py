@@ -7,17 +7,18 @@ from time import monotonic, sleep
 import pytest
 
 from fakes import make_chunk
+from pitwall.answer.incidents import USUAL, phrases_for, usual_rules
 from pitwall.answer.models import LLMCitation, Usage
-from pitwall.ingest.models import Chunk
-from pitwall.retrieval.base import RetrievedChunk
-from pitwall.stewards import Stewards
-from pitwall.stewards.models import LLMOpenFact, LLMPenalty, LLMVerdict
-from pitwall.stewards.penalties import (
+from pitwall.answer.penalties import (
     Powers,
     belongs_to_another_letter,
     penalties_in,
     place_in,
 )
+from pitwall.ingest.models import Chunk
+from pitwall.retrieval.base import RetrievedChunk
+from pitwall.stewards import Stewards
+from pitwall.stewards.models import LLMOpenFact, LLMPenalty, LLMVerdict
 from pitwall.stewards.service import (
     NOT_FOUND,
     UNCONFIRMED,
@@ -26,7 +27,6 @@ from pitwall.stewards.service import (
     tidy_references,
 )
 from pitwall.stewards.wording import GeminiWording, Searches
-from pitwall.stewards.words import USUAL, phrases_for, usual_rules
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -214,6 +214,11 @@ def test_the_general_lists_come_from_their_articles():
         ("He cut the chicane and kept the place.", "without gaining any lasting advantage"),
         ("Overtaking behind the safety car", "including the Safety Car"),
         ("Someone does 90 km/h in the pit lane.", "on any driver who exceeds the limit"),
+        # asked on the live site, and answered with "not in these rules"
+        ("what happens if a driver overtakes off of racing track", "any lasting advantage"),
+        ("A driver overtakes another car off the racing track.", "any lasting advantage"),
+        ("A car goes off at turn 4 and comes back ahead.", "any lasting advantage"),
+        ("He passed me with all wheels outside the white lines.", "any lasting advantage"),
     ],
 )
 def test_everyday_words_lead_to_the_rule(incident, words):

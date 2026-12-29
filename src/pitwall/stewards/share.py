@@ -9,10 +9,10 @@ from datetime import UTC, date, datetime
 
 from pydantic import BaseModel, Field
 
+from pitwall.answer.penalties import Powers, penalties_in
 from pitwall.ingest.models import Chunk
 from pitwall.share import pack_id, quote_now, seal, unpack_id, unseal
 from pitwall.stewards.models import Penalty, Verdict
-from pitwall.stewards.penalties import Powers, penalties_in
 from pitwall.stewards.service import discretion, general_penalties
 
 KIND = "verdict"

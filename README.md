@@ -260,12 +260,14 @@ Citations whose quote isn't in the cited passage are dropped even when others su
 
 **Lists.** A long list is often quoted by the start of each item: "no more than: a. 3 engines (ICE) b. 3 turbochargers (TC)". That is accepted when every part is word for word and in order, and is shown with "…" wherever text was left out. Quotes that fail are returned as `dropped_quotes`, so the evals show what was thrown away.
 
+**What happens if …?** "What happens if a driver overtakes off the track?" was refused, although the rule was among the passages: it never says "overtake", only "lasting advantage", and names no penalty. So a question about what a driver did, and what follows from it, now uses the same list of usual incidents as "Was that legal?" below ([`incidents.py`](src/pitwall/answer/incidents.py)). The model gets the rule on it, a line on what a place gained off the track is in that rule's words, and, if the rule names no penalty, the list the stewards choose from in that session.
+
 ### Was that legal?
 
 Someone describes what they saw ("The driver ahead got a wheel loose and the team sent the car out anyway"). [`stewards/`](src/pitwall/stewards/) finds the rule, says whether it was allowed, and shows the penalty. The model only proposes; what is shown is checked by code:
 
-- **Finding the rule.** Nobody who saw a dog in the pit lane writes "the presence of animals is forbidden". For the usual incidents, such as a jumped start or a cut chicane, the rule is found by a phrase of its own text ([`words.py`](src/pitwall/stewards/words.py)). For all others a small model first says what a rule about it would be about ([`wording.py`](src/pitwall/stewards/wording.py)), and that is searched for next to the visitor's own words. On the 28 incidents that showed the gap, the model then read the deciding rule 27 times instead of 21.
-- **The penalty comes from the rule.** [`penalties.py`](src/pitwall/stewards/penalties.py) reads what a sentence of the regulations imposes, a 10-second penalty, a grid drop or a fine. A penalty is only shown with the sentence that names it, and one that stands under another letter of the article is left out. Many rules name none: then the page shows the list the stewards can choose from in that session, and says so.
+- **Finding the rule.** Nobody who saw a dog in the pit lane writes "the presence of animals is forbidden". For the usual incidents, such as a jumped start or a cut chicane, the rule is found by a phrase of its own text ([`incidents.py`](src/pitwall/answer/incidents.py)). For all others a small model first says what a rule about it would be about ([`wording.py`](src/pitwall/stewards/wording.py)), and that is searched for next to the visitor's own words. On the 28 incidents that showed the gap, the model then read the deciding rule 27 times instead of 21.
+- **The penalty comes from the rule.** [`penalties.py`](src/pitwall/answer/penalties.py) reads what a sentence of the regulations imposes, a 10-second penalty, a grid drop or a fine. A penalty is only shown with the sentence that names it, and one that stands under another letter of the article is left out. Many rules name none: then the page shows the list the stewards can choose from in that session, and says so.
 - **Four outcomes:** not legal, legal, it depends, and not in these rules. If a fact is missing that would change the verdict, the page asks for it, and one click judges again with it.
 - **What it doesn't have.** How drivers may race each other and how people behave towards officials is mostly in the FIA's International Sporting Code, which isn't among PitWall's documents. It says that instead of guessing.
 - **Nobody is named.** If a description names a driver or a team, the verdict says "the driver" and "the team". The page calls it PitWall's reading of the rules, not a decision of the stewards.
@@ -432,7 +434,7 @@ make eval-publish NAME="Shorter prompt" CHANGED="The instructions lost a third o
 
 #### Verdicts on incidents
 
-[`evals/incidents.jsonl`](evals/incidents.jsonl) has 120 incidents, each with the right outcome, the article that decides it and the penalties to show. An AI model wrote them from the rules, and no person has checked them. No model marks the verdicts: code compares them. One counts as right when the outcome, the rule and the penalty are all right, and no penalty is shown that doesn't belong there.
+[`evals/incidents.jsonl`](evals/incidents.jsonl) has 123 incidents, each with the right outcome, the article that decides it and the penalties to show. An AI model wrote them from the rules, and no person has checked them. No model marks the verdicts: code compares them. One counts as right when the outcome, the rule and the penalty are all right, and no penalty is shown that doesn't belong there.
 
 An incident that something was fixed for says little about the next one, so every number below was measured once, by the rules of 2026, on 30 incidents that nothing had been adjusted to:
 
