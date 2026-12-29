@@ -79,6 +79,7 @@ def project(tmp_path, monkeypatch) -> Settings:
     Path("evals/incidents.jsonl").write_text(json.dumps(case))
 
     monkeypatch.setattr(updating, "published", lambda: [issue_of(BASE + f) for f in RULES])
+
     def fetch(url: str, target: Path) -> str:
         target.touch()
         return f"sha256 of {target.name}"
