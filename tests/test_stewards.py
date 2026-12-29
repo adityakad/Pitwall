@@ -209,6 +209,7 @@ def test_the_general_lists_come_from_their_articles():
     ("incident", "words"),
     [
         ("He blocked her on a fast lap in qualifying.", "unnecessarily impedes another driver"),
+        ("A slow car ruins the fast lap of another.", "unnecessarily impedes another driver"),
         ("A driver jumped the start.", "before the start signal is given"),
         ("He cut the chicane and kept the place.", "without gaining any lasting advantage"),
         ("Overtaking behind the safety car", "including the Safety Car"),

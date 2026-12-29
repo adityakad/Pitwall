@@ -17,7 +17,7 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 from pitwall.answer.models import AskResponse, Citation
-from pitwall.answer.verify import quote_in_text, table_row
+from pitwall.answer.verify import where_quoted
 from pitwall.ingest.models import Chunk, DeletedRule
 
 MAX_TOKEN_CHARS = 8000
@@ -126,18 +126,11 @@ def quote_now(
     and whether it still holds: it is in there, and was not replaced since."""
     # the whole article: how it is split into chunks can change under a link
     parts = find_parts(chunk_id.split("#", 1)[0])
-    chunk, row = next(
-        (
-            (part, row)
-            for part in parts
-            if (row := table_row(quote, part.text)) or quote_in_text(quote, part.text)
-        ),
-        (None, None),
-    )
+    chunk, heading = where_quoted(quote, parts) or (None, None)
     holds = chunk is not None and not (chunk.past and year <= chunk.applies_until)
     if chunk is None and parts:
         chunk = parts[0]
-    return _citation(chunk_id, page, quote, chunk, row[0] if row else None), holds
+    return _citation(chunk_id, page, quote, chunk, heading), holds
 
 
 def _citation(

@@ -21,6 +21,7 @@ from pitwall.stewards.models import Verdict
 from pitwall.stewards.prepared import (
     EXAMPLES_PATH,
     Example,
+    as_expected,
     load_examples,
     load_saved,
     prepare,
@@ -195,6 +196,20 @@ def test_a_link_reads_the_general_list_from_the_rules_again():
     assert found.verdict.general == verdict.general != []
 
 
+def test_a_long_rule_kept_in_parts_has_not_changed():
+    text = RELEASE.text
+    # parts end at the end of a line, here in the middle of the quote
+    cut = text.index(
+        "\n", text.index("released from a garage or Designated Pit Stop Position in an")
+    )
+    halves = [
+        RELEASE.model_copy(update={"chunk_id": f"{RELEASE.chunk_id}#{n}", "text": part})
+        for n, part in enumerate([text[:cut], text[cut:]], start=1)
+    ]
+    token = share.make_token(judged(), SECRET, DAY)
+    assert share.read_token(token, SECRET, lambda eid: halves, RULES).outdated is False
+
+
 def test_a_link_says_if_the_rule_changed_since():
     token = share.make_token(judged(), SECRET, DAY)
     changed = RELEASE.model_copy(update={"text": "B1.6.2 Release\nCars may leave as they like."})
@@ -231,6 +246,14 @@ def test_an_example_with_another_outcome_is_not_saved():
     assert verdicts == [] and "loose-wheel: allowed" in failed[0]
 
 
+def test_an_example_by_another_rule_is_not_saved():
+    another = WHEEL.model_copy(update={"article": "B4.1.1"})
+    verdicts, failed = prepare([another], {}, stewards(), DAY)
+    assert verdicts == [] and "loose-wheel: against by ['B1.6.2']" in failed[0]
+    right = WHEEL.model_copy(update={"article": "B1.6.2"})
+    assert prepare([right], {}, stewards(), DAY)[1] == []
+
+
 def test_examples_are_only_served_while_their_quotes_hold(tmp_path):
     verdicts, _ = prepare([WHEEL], {}, stewards(), DAY)
     write(tmp_path / "verdicts.json", verdicts)
@@ -259,7 +282,7 @@ def test_the_committed_examples_still_hold():
     assert [v.slug for v in saved] == [e.slug for e in examples]
     for verdict, example in zip(saved, examples, strict=True):
         assert verdict.verdict.incident == example.incident
-        assert verdict.verdict.outcome == example.outcome
+        assert as_expected(verdict.verdict, example), example.slug
         assert quotes_hold(verdict.verdict, lambda eid: by_id.get(eid, [])), example.slug
 
 

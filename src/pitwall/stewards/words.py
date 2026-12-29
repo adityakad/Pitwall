@@ -16,7 +16,8 @@ from pitwall.ingest.models import Chunk
 # everyday words (regex, matched on whole words) -> words of the rule about it
 USUAL: tuple[tuple[str, str], ...] = (
     (
-        r"block(?:s|ed|ing)?|hold(?:s|ing)? up|held up|in the way|baulk\w*|imped\w+",
+        r"block(?:s|ed|ing)?|hold(?:s|ing)? up|held up|in the way|baulk\w*|imped\w+|"
+        r"(?:ruin|spoil|wreck)(?:s|ed|ing)? .{0,40}\blaps?",
         "unnecessarily impedes another driver",
     ),
     (

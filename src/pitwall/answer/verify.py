@@ -2,10 +2,17 @@
 
 import re
 import unicodedata
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from difflib import SequenceMatcher
 
-from pitwall.ingest.chunker import cells, is_table_row, spell_out_tables, table_heading
+from pitwall.ingest.chunker import (
+    cells,
+    is_table_row,
+    join_parts,
+    spell_out_tables,
+    table_heading,
+)
+from pitwall.ingest.models import Chunk
 
 _TRANSLATE = str.maketrans(
     {
@@ -178,3 +185,17 @@ def repair_quote(quote: str, text: str) -> str | None:
     if not _edit_ok(q, norm[start:end]):
         return None
     return text[passage[start][1] : passage[end - 1][2]]
+
+
+def where_quoted(quote: str, parts: Sequence[Chunk]) -> tuple[Chunk, list[str] | None] | None:
+    """The part of an article a saved quote is in, with the column headings if it is a table row,
+    or None if the article doesn't say it. A quote can run from one part into the next: where a
+    long article is cut is PitWall's doing, not the rulebook's."""
+    for part in parts:
+        if row := table_row(quote, part.text):
+            return part, row[0]
+        if quote_in_text(quote, part.text):
+            return part, None
+    if len(parts) > 1 and quote_in_text(quote, join_parts([p.text for p in parts])):
+        return parts[0], None
+    return None

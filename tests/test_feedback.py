@@ -62,6 +62,7 @@ def traced(monkeypatch):
     monkeypatch.setattr(api, "get_settings", lambda: settings)
     monkeypatch.setattr(api, "get_tracer", lambda: tracer)
     monkeypatch.setattr(api, "prepared_answers", list)
+    monkeypatch.setattr(api, "_chunks", lambda path: tuple(CORPUS))
     limiter = RateLimiter(3, 100, 100)
     monkeypatch.setattr(api, "get_rating_limiter", lambda: limiter)
     api.app.dependency_overrides |= {

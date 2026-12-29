@@ -31,7 +31,7 @@ from pydantic import BaseModel
 
 from pitwall.answer.models import AskResponse
 from pitwall.answer.service import Answerer
-from pitwall.answer.verify import quote_in_text, table_row
+from pitwall.answer.verify import where_quoted
 from pitwall.ingest.models import Chunk
 
 if TYPE_CHECKING:
@@ -71,10 +71,8 @@ def quotes_hold(response: AskResponse, find_parts: Callable[[str], list[Chunk]])
     """Every quote is still in the article it is from, and that holds for the same seasons: what
     was the rule when the answer was written may have ended since."""
     return all(
-        any(
-            part.applies_from == c.applies_from
-            and (quote_in_text(c.quote, part.text) or table_row(c.quote, part.text))
-            for part in find_parts(c.entry_id)
+        where_quoted(
+            c.quote, [p for p in find_parts(c.entry_id) if p.applies_from == c.applies_from]
         )
         for c in response.citations
     )

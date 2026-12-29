@@ -20,7 +20,7 @@ from pathlib import Path
 
 from pydantic import BaseModel
 
-from pitwall.answer.verify import quote_in_text
+from pitwall.answer.verify import where_quoted
 from pitwall.ingest.models import Chunk
 from pitwall.stewards.models import Outcome, Verdict
 from pitwall.stewards.service import Stewards
@@ -35,6 +35,7 @@ class Example(BaseModel):
     label: str
     incident: str
     outcome: Outcome  # what it has to be, to be shown
+    article: str | None = None  # the rule that has to be quoted for it
 
 
 class PreparedVerdict(BaseModel):
@@ -53,6 +54,14 @@ def load_saved(path: Path) -> list[PreparedVerdict]:
     return [PreparedVerdict.model_validate(v) for v in json.loads(path.read_text())]
 
 
+def as_expected(verdict: Verdict, example: Example) -> bool:
+    """The right outcome for another reason would be a bad example."""
+    quoted = {c.article_id for c in verdict.rules}
+    return verdict.outcome == example.outcome and (
+        example.article is None or example.article in quoted
+    )
+
+
 def quotes_hold(verdict: Verdict, find_parts: Callable[[str], list[Chunk]]) -> bool:
     quotes = [
         *verdict.rules,
@@ -61,9 +70,8 @@ def quotes_hold(verdict: Verdict, find_parts: Callable[[str], list[Chunk]]) -> b
         *filter(None, [verdict.discretion]),
     ]
     return all(
-        any(
-            part.applies_from == c.applies_from and quote_in_text(c.quote, part.text)
-            for part in find_parts(c.entry_id)
+        where_quoted(
+            c.quote, [p for p in find_parts(c.entry_id) if p.applies_from == c.applies_from]
         )
         for c in quotes
     )
@@ -103,8 +111,11 @@ def prepare(
         wait()
         verdict = stewards.judge(example.incident)
         progress(f"{example.slug}: {verdict.outcome}\n    {verdict.reason}")
-        if verdict.outcome != example.outcome or verdict.dropped_quotes:
-            failed.append(f"{example.slug}: {verdict.outcome}, left out {verdict.dropped_quotes}")
+        if not as_expected(verdict, example) or verdict.dropped_quotes:
+            rules = [c.article_id for c in verdict.rules]
+            failed.append(
+                f"{example.slug}: {verdict.outcome} by {rules}, left out {verdict.dropped_quotes}"
+            )
             out += [old] if old else []
             continue
         # how long it took and where it was traced say nothing to whoever reads it later
