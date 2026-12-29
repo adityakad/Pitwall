@@ -64,6 +64,7 @@ def ids(hits: list[RetrievedChunk]) -> list[str]:
         "Is it legal to pass another car by going off the track?",
         "Does a driver have to give the position back after overtaking off track?",
         "A driver cuts a corner and gains a place. What is the penalty?",
+        "What happened if a driver overtook off the track?",
     ],
 )
 def test_overtaking_off_the_track_leads_to_the_rule_and_the_penalties(question):

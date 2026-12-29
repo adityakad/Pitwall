@@ -123,7 +123,7 @@ def phrases_for(incident: str) -> list[str]:
 
 
 _WHAT_FOLLOWS = _words(
-    r"what (?:happens|would happen|will happen|if)|penal\w+|punish\w*|sanction\w*|"
+    r"what (?:happens|happened|would happen|will happen|if)|penal\w+|punish\w*|sanction\w*|"
     r"(?:il)?legal|against the rules|break\w* the rules|allowed to|get away with|"
     r"(?:gives?|giving|hand|hands|handing) .{0,30}\bback|"
     r"(?:can|may|could) (?:a|the|one|any|another) (?:f1 )?(?:driver|car)"
