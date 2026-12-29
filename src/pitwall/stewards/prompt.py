@@ -4,6 +4,7 @@ import json
 from collections.abc import Sequence
 from hashlib import sha256
 
+from pitwall.answer.incidents import place_gained_off_track
 from pitwall.answer.prompt import articles_named, names_of_abbreviations, seasons_met
 from pitwall.ingest.chunker import spell_out_tables
 from pitwall.retrieval.base import RetrievedChunk
@@ -100,6 +101,16 @@ def ask_again(prompt: str, not_found: Sequence[str]) -> str:
     )
 
 
+def _place_gained(incident: str) -> str:
+    """Who tells of a pass off the track won't say that the place was kept: it's no "depends"."""
+    if not (told := place_gained_off_track(incident)):
+        return ""
+    return (
+        f"{told} If the description doesn't say that the place was given back, take it that it "
+        'wasn\'t: the outcome is then "against", and whether it was given back is an open fact.'
+    )
+
+
 def build_prompt(incident: str, hits: Sequence[RetrievedChunk]) -> str:
     hits = list(hits)
     parts = [
@@ -107,6 +118,7 @@ def build_prompt(incident: str, hits: Sequence[RetrievedChunk]) -> str:
         names_of_abbreviations(hits),
         articles_named(hits),
         "\n".join(seasons_met(incident, hits)),
+        _place_gained(incident),
     ]
     return "\n\n".join([*filter(None, parts), f"What happened: {incident}"])
 

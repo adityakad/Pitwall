@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, Field, field_validator
 
 from pitwall.answer.models import Citation, LLMCitation, ReadPassage, Usage
-from pitwall.stewards.penalties import PenaltyKind, Session
+from pitwall.answer.penalties import PenaltyKind, Session
 
 Outcome = Literal["against", "allowed", "depends", "not_covered"]
 When = Literal["practice_or_qualifying", "race_or_sprint", "not_said", "other"]

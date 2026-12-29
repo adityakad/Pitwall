@@ -3,17 +3,22 @@
 import re
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
+from functools import lru_cache
 
+from pitwall.answer.incidents import phrases_asked_about, session_asked_about, usual_rules
 from pitwall.answer.meanings import Meanings
+from pitwall.answer.penalties import Powers, penalties_in
 from pitwall.ingest.changes import EARLIEST, current_season, family_of
 from pitwall.ingest.chunker import join_parts
 from pitwall.ingest.models import Chunk
 from pitwall.library import entry_id
 from pitwall.retrieval.base import RetrievedChunk
+from pitwall.retrieval.seasons import in_force, years_asked
 
 PLACES = 6  # results the model reads
 TOP = 4  # of those: important enough to be completed
 MAX_NEIGHBOURS = 2
+MAX_USUAL = 2  # rules on what a driver did that are read although search didn't find them
 EXPLAINED = 2  # results whose terms are explained
 MAX_MEANINGS = 2
 MAX_PARTS = 3  # longer articles (big tables) are only read by the part that was found
@@ -37,6 +42,10 @@ class Context:
         self.now = current_season(chunks)
         self.before = max((c.applies_until or 0 for c in chunks if c.past), default=0) or None
         self._meanings = Meanings(chunks)
+        self._usual = lru_cache(maxsize=4)(
+            lambda year: usual_rules(c for c in chunks if in_force(c, year))
+        )
+        self._powers = lru_cache(maxsize=4)(lambda year: Powers(chunks, year))
         self._versions: dict[str, list[Chunk]] = defaultdict(list)
         self._parts: dict[str, list[Chunk]] = defaultdict(list)
         self._headings: dict[int | None, dict[str, str]] = defaultdict(dict)
@@ -77,6 +86,35 @@ class Context:
             )
             for h in self._add_versions(self._add_meanings(hits), past)
         ]
+
+    def with_the_rule(self, question: str, hits: list[RetrievedChunk]) -> list[RetrievedChunk]:
+        """For a question on what follows from something a driver did: the rule on it, if search
+        didn't find it. If that rule names no penalty, also what the stewards can impose, because
+        "What happens if ...?" isn't answered without it."""
+        if not (phrases := phrases_asked_about(question)):
+            return hits
+        year = max(years_asked(question, self.now), default=self.now)
+        usual = self._usual(year)
+        rules = [usual[phrase] for phrase in phrases if phrase in usual][:MAX_USUAL]
+        have = {family_of(h.chunk) for h in hits}
+
+        def read(chunks: Iterable[Chunk | None]) -> list[RetrievedChunk]:
+            new = [c for c in chunks if c and family_of(c) not in have]
+            have.update(family_of(c) for c in new)
+            found = [(c, RetrievedChunk(chunk=c, score=0.0, added="related")) for c in new]
+            return [  # with the other years' text of the article, but not with what builds on it
+                h
+                for chunk, hit in found
+                for h in self.complete([hit], 1)
+                if family_of(h.chunk) == family_of(chunk)
+            ]
+
+        first = read(rules)
+        if not rules or any(penalties_in(rule.text) for rule in rules):
+            return first + hits
+        powers, session = self._powers(year), session_asked_about(question)
+        lists = [c for where, c in powers.lists.items() if session in (None, where)]
+        return first + hits + read([powers.discretion, *lists])
 
     def _refers_to(self, chunk: Chunk) -> dict[str, str]:
         """What the articles it names are about: "imposed under Article B8.2" says nothing to who

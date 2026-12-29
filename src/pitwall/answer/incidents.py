@@ -5,16 +5,30 @@ start. The rule on blocking speaks of who "unnecessarily impedes another driver"
 "blocked in qualifying" finds the rules on qualifying instead. For the usual incidents, the rule is
 looked up by a phrase of its own text, whatever number it has this season. A test checks that every
 phrase still stands in the rulebook.
+
+"Was that legal?" does so for whatever is described. The chat does it for a question about what a
+driver did, and what follows from it: "What happens if a driver overtakes off the track?"
 """
 
 import re
 from collections.abc import Iterable
 
+from pitwall.answer.penalties import Session
 from pitwall.answer.verify import normalise
 from pitwall.ingest.models import Chunk
 
-# everyday words (regex, matched on whole words) -> words of the rule about it
-USUAL: tuple[tuple[str, str], ...] = (
+_THE_TRACK = r"(?:the )?(?:(?:actual|proper|race|racing) )?track"
+OFF_THE_TRACK = (
+    rf"(?:off|outside|beyond|leaves?|left|leaving) (?:of )?{_THE_TRACK}|"
+    r"(?:off|outside) (?:of )?the circuit|track limits|white lines?|"
+    r"(?:runs?|ran|running|goes|went|going) wide|"
+    r"(?:goes|went|slides?|slid|runs?|ran) off (?:at|in|on) (?:the )?"
+    r"(?:turn|corner|chicane|hairpin|first|last|exit)|"
+    r"cut(?:s|ting)? (?:a |the |across the )?(?:chicane|corner)s?|short ?cuts?"
+)
+
+# what drivers do: everyday words (regex, matched on whole words) -> words of the rule about it
+DRIVING: tuple[tuple[str, str], ...] = (
     (
         r"block(?:s|ed|ing)?|hold(?:s|ing)? up|held up|in the way|baulk\w*|imped\w+|"
         r"(?:ruin|spoil|wreck)(?:s|ed|ing)? .{0,40}\blaps?",
@@ -25,12 +39,7 @@ USUAL: tuple[tuple[str, str], ...] = (
         r".{0,60}\b(?:lights?|start)|(?:lights?|start) .{0,60}\b(?:rolls?|moves?|creeps?|moved)",
         "before the start signal is given by extinguishing all red lights",
     ),
-    (
-        r"cut(?:s|ting)? (?:a |the |across the )?(?:chicane|corner)|short ?cuts?|"
-        r"(?:off|leaves?|left|leaving) (?:the )?track|runs? wide|ran wide|track limits|"
-        r"white lines?",
-        "without gaining any lasting advantage",
-    ),
+    (OFF_THE_TRACK, "without gaining any lasting advantage"),
     (
         r"unsafe release|let(?:s|ting)? .{0,20}\bgo from|releas\w+ .{0,40}\b(?:pits?|garage|car)|"
         r"(?:leaves|left|leaving) .{0,12}pit ?(?:stop|box)|loose wheel|"
@@ -54,6 +63,10 @@ USUAL: tuple[tuple[str, str], ...] = (
         r"(?:push\w*|forc\w+|squeez\w+|shov\w+) .{0,30}\b(?:off|wide)",
         "wholly or predominantly to blame",
     ),
+)
+# and the rest: work on the car, its parts, tyres and weight
+USUAL: tuple[tuple[str, str], ...] = (
+    *DRIVING,
     (
         r"refuel\w*|(?:puts?|adds?|fills?|pump\w*|tops?) .{0,25}\bfuel",
         "Refuelling is only permitted in",
@@ -95,14 +108,68 @@ USUAL: tuple[tuple[str, str], ...] = (
     ),
 )
 
-_RULES = tuple(
-    (re.compile(rf"(?<![\w-])(?:{said})(?![\w-])", re.IGNORECASE), phrase) for said, phrase in USUAL
-)
+
+def _words(pattern: str) -> re.Pattern[str]:
+    return re.compile(rf"(?<![\w-])(?:{pattern})(?![\w-])", re.IGNORECASE)
+
+
+_RULES = tuple((_words(said), phrase) for said, phrase in USUAL)
+_OF_DRIVING = frozenset(phrase for _, phrase in DRIVING)
 
 
 def phrases_for(incident: str) -> list[str]:
     """What the rules on the usual incidents in this description say, one phrase for each."""
     return [phrase for rule, phrase in _RULES if rule.search(incident)]
+
+
+_WHAT_FOLLOWS = _words(
+    r"what (?:happens|would happen|will happen|if)|penal\w+|punish\w*|sanction\w*|"
+    r"(?:il)?legal|against the rules|break\w* the rules|allowed to|get away with|"
+    r"(?:gives?|giving|hand|hands|handing) .{0,30}\bback|"
+    r"(?:can|may|could) (?:a|the|one|any|another) (?:f1 )?(?:driver|car)"
+)
+
+
+def phrases_asked_about(question: str) -> list[str]:
+    """The same for a question to the chat, if it asks what follows from what a driver did, or
+    whether that is legal. "What counts as going off the track?" doesn't: search finds that."""
+    if not _WHAT_FOLLOWS.search(question):
+        return []
+    return [phrase for phrase in phrases_for(question) if phrase in _OF_DRIVING]
+
+
+# The rule never says "overtake": it says "lasting advantage".
+_A_PLACE = (
+    r"overt(?:akes?|aking|ook|aken)|pass(?:es|ed|ing)?|gain(?:s|ed|ing)?|ahead|in front|"
+    r"places?|positions?"
+)
+_PLACE_GAINED = _words(rf"(?:{_A_PLACE})\b.{{0,80}}\b(?:{OFF_THE_TRACK})")
+_GAINED_PLACE = _words(rf"(?:{OFF_THE_TRACK})\b.{{0,80}}\b(?:{_A_PLACE})")
+_PUSHED_OFF = _words(r"(?:push|forc|squeez|shov|crowd|knock|punt)\w* .{0,40}\b(?:off|wide|outside)")
+
+
+_QUALIFYING = _words(r"qualifying|quali|practice|fp\d|q\d|fast(?:est)? lap|flying lap|lap times?")
+_RACE = _words(r"race|races|sprint|grand prix|start|safety car|first lap|last lap|points|podium")
+
+
+def session_asked_about(question: str) -> Session | None:
+    """Where it happened, as far as the question says. A place is only gained in a race."""
+    if _QUALIFYING.search(question):
+        return "practice_or_qualifying"
+    if _RACE.search(question) or place_gained_off_track(question):
+        return "race_or_sprint"
+    return None
+
+
+def place_gained_off_track(text: str) -> str:
+    """What gaining a place off the track is in the words of the rule on leaving it."""
+    if _PUSHED_OFF.search(text) or not (_PLACE_GAINED.search(text) or _GAINED_PLACE.search(text)):
+        return ""
+    return (
+        "Passing another car while off the track, or re-joining ahead of it, is an advantage "
+        "gained by leaving the track. It is a lasting one unless the place is given back. So the "
+        "place has to be given back: keeping it is against this rule."
+    )
 
 
 def usual_rules(chunks: Iterable[Chunk]) -> dict[str, Chunk]:

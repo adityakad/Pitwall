@@ -136,6 +136,11 @@ _STANDING = (
 _LISTED = re.compile(r"(?ms)^([a-z])\.\s+(.*?)(?=^[a-z]\.\s|\Z)")
 
 
+def general_list(chunk: Chunk) -> Session | None:
+    """The session that this article lists the stewards' penalties for, if it does."""
+    return next((session for session, title in _LISTS if chunk.title == title), None)
+
+
 def _with_words(chunks: Iterable[Chunk], words: str) -> Chunk | None:
     words = normalise(words)
     return next((c for c in chunks if words in normalise(c.text)), None)

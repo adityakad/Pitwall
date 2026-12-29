@@ -25,7 +25,14 @@ from pitwall.answer.context import (
     right_numbers,
 )
 from pitwall.answer.generator import GeminiJSON
+from pitwall.answer.incidents import phrases_for, usual_rules
 from pitwall.answer.models import Citation, ReadPassage, Usage
+from pitwall.answer.penalties import (
+    Powers,
+    Session,
+    belongs_to_another_letter,
+    penalties_in,
+)
 from pitwall.answer.service import passage_summary, verified_citations
 from pitwall.ingest.changes import family_of
 from pitwall.ingest.models import Chunk
@@ -42,15 +49,8 @@ from pitwall.stewards.models import (
     Verdict,
     When,
 )
-from pitwall.stewards.penalties import (
-    Powers,
-    Session,
-    belongs_to_another_letter,
-    penalties_in,
-)
 from pitwall.stewards.prompt import ask_again, build_prompt, prompt_sha, system_prompt
 from pitwall.stewards.wording import SYSTEM, Wording
-from pitwall.stewards.words import phrases_for, usual_rules
 from pitwall.tracing import Tracer, span
 
 logger = logging.getLogger("pitwall.stewards")

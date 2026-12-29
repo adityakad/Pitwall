@@ -24,11 +24,11 @@ from typing import Literal
 from pydantic import BaseModel, model_validator
 
 from pitwall.answer.generator import is_outside_failure
+from pitwall.answer.penalties import PenaltyKind
 from pitwall.config import Settings, get_settings
 from pitwall.evals.metrics import article_matches
 from pitwall.evals.runner import QuotaExhaustedError, Throttle, is_daily_quota_error, quota_summary
 from pitwall.stewards.models import Outcome, Verdict
-from pitwall.stewards.penalties import PenaltyKind
 from pitwall.stewards.service import Stewards
 
 INCIDENTS = Path("evals/incidents.jsonl")
