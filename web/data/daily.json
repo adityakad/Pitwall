@@ -826,20 +826,6 @@
       "entry": "sporting:B9.2.1",
       "quote": "each Competitor may not have more than a total of sixty (60) “Operational Personnel” who are associated in any way with the operation of the F1 Cars within the confines of the circuit.",
       "why": "That is for both cars together. Only from 45 minutes before the race until a quarter of an hour into it may there be more."
-    },
-    {
-      "id": "number-one",
-      "question": "Who may race with the number 1?",
-      "choices": [
-        "Whoever won the last race",
-        "The reigning champion",
-        "The first to ask for it"
-      ],
-      "right": 1,
-      "word": "CHAMPION",
-      "entry": "general:A2.4.2",
-      "quote": "These words are no longer in the rules.",
-      "why": "They don't have to. Their old number is kept for them."
     }
   ]
 }
