@@ -2,11 +2,12 @@
 // public/atlas.json is built offline by src/pitwall/atlas.py and served as a static file, so it
 // loads even while the free API host is waking up.
 
+import size from "@/data/size.json";
 import { type PartKey, partFor } from "./scene/parts";
 import { SEASON } from "./season";
 
-/** Lines in the current atlas, for text shown before it loads (a test keeps it in step). */
-export const RULE_LINES = 25_528;
+/** Lines in the current atlas, for text shown before it loads. */
+export const RULE_LINES = size.lines;
 
 export interface AtlasEntry {
   id: string; // "technical:C3.10.2", as in the API

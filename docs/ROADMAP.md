@@ -170,7 +170,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 **Changed**
 
-- All six sections are read for both seasons, with the same matching of articles and the same page of changes: 409 rules change in 2027. The weekly check for new issues covers them too.
+- All six sections are read for both seasons, with the same matching of articles and the same page of changes: 409 rules change in 2027. The check for new issues covers them too.
 - 28 eval questions on the new sections, committed before search was touched. The cost cap moved from "must refuse" to "must answer". The right article is among the first five for 96.7% of them, once the glossary knew that people say *budget cap*, *salaries* and *summer break*.
 - The regulations have a front page that shows [the whole rulebook](https://pitwall-web-one.vercel.app/regulations): one block for each of 2,436 rules, coloured by what becomes of it in 2027.
 - Before it answers, the model lists what limits, extends or lifts the rule, so that exceptions aren't left out.
@@ -260,6 +260,23 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - What 29 test questions expect was brought up to date. Six new ones ask what a season brought and how a rule was before it.
 - A price in the middle of a long appendix wasn't found any more, because the text before it had grown and pushed it to the end of a passage about something else. A new topic in a long text now starts a passage of its own.
 - The judge marked right answers down: it read the two ways to get an extra engine as both needed, and didn't know what year it is. It is told both now. A changed judge marks every answer again, and is tested again with mistakes planted on purpose: it saw 74 of 75, and let a wrong number pass.
+
+## Automatic rule updates
+
+**Built** (29 December)
+
+- When the FIA publishes a newer issue, PitWall reads it within a day, prepares the whole update and opens a pull request. It says what changed, word by word, and what that touches: known numbers, prepared answers, test questions. Nothing goes live until a person merges it.
+- A rehearsal goes through every step with the current issue, as if it had just come out, and has to end with exactly what is in the repository.
+- The tests on what a page says run on the issues they were written with. What has to be true of any issue is tested on the current ones. So a new issue only fails a test when something needs a person.
+
+**Found on the way**
+
+- Some of the FIA's files draw "ff" as one shape and don't say what it stands for: four of the nine before today's, and one of today's twelve. "Effect" came out as "ebect". The file's other words now decide what a shape is. The site had one such word, "Coeaicient" in F4.10.1 for 2028. It also showed an empty box for a tick in Appendix C5 for 2027.
+- Between Issue 08 and Issue 09 of the 2026 Sporting Regulations 64 rules differ. 13 of the 20 example answers would stay as they are, the rest would be asked again.
+
+**Left out**
+
+- A new season's rulebooks are reported but not added. How two seasons fit together was decided by hand for 2027.
 
 ## Rules for every phase
 

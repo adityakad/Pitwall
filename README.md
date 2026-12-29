@@ -108,7 +108,18 @@ Everything except Gemini and Langfuse runs inside one process: Qdrant is embedde
 
 The PDFs are not committed. `make download` fetches the exact issues pinned in [`data/sources.json`](data/sources.json) from fia.com and checks their sha256.
 
-New issues appear on the FIA's site without PitWall hearing of them: these 2027 ones were found by looking. A [weekly workflow](.github/workflows/rulebooks.yml) now compares the FIA's own list with the pinned files and opens a GitHub issue when there is something newer ([`updates.py`](src/pitwall/ingest/updates.py)).
+### A new issue
+
+The FIA publishes new issues without PitWall hearing of them: 21 of the 2026 Technical Regulations by October. Once a day [a workflow](.github/workflows/rulebooks.yml) compares the FIA's own list with the pinned files. When there is something newer, it prepares the whole update and opens a pull request. **Nothing on the site changes until a person merges it.**
+
+1. It reads the new issue and puts it in the place of the old one ([`update.py`](src/pitwall/update.py)), then builds the index and everything the web app shows of the rules again.
+2. Prepared answers stay if the model would be given the same words as before: only the issue's number and the pages may differ ([`labels.py`](src/pitwall/labels.py)). The others are written again, and the report shows the new answer beside the old one. A question of the day whose quote no longer stands is taken out, and the table above gets the new issue.
+3. The pull request says [what changed, word by word](src/pitwall/ingest/review.py), and what that touches: numbers people know, test questions whose expected answer may be out of date, article numbers in the code that now stand for something else. It also lists the words that no rulebook had before, because that is where a misread letter shows. The FIA's files do that: some draw "ff" as one shape and don't say which letters it stands for ([`letters.py`](src/pitwall/ingest/letters.py)).
+4. The tests and both evals run on it.
+
+If the repository doesn't let Actions open pull requests (Settings → Actions → General), it opens an issue with a link that does.
+
+`make update REHEARSE=2026-sporting` goes through the same steps with the current issue, as if it had just come out. The result has to be exactly what the repository already has. A rulebook for a new season is only reported: that needs work by hand.
 
 ### Ingestion
 
@@ -652,7 +663,7 @@ Five GitHub Actions workflows:
 | [`eval.yml`](.github/workflows/eval.yml) | pushes that change code that can alter an answer, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 35-question subset on `hybrid` with fresh Gemini calls, asks a question again after one and three minutes if Gemini was overloaded or out of reach, and fails if a metric is outside the limits in [`evals/thresholds.json`](evals/thresholds.json) |
 | [`eval-incidents.yml`](.github/workflows/eval-incidents.yml) | pushes that change code that can alter a verdict, the test incidents or their limits; or by hand | judges 20 incidents with fresh Gemini calls, and fails outside the limits in [`evals/incident_thresholds.json`](evals/incident_thresholds.json) |
 | [`smoke.yml`](.github/workflows/smoke.yml) | each production deploy of the web app (Vercel's commit status); or by hand | opens the live site in Chromium, asks one real question, checks the answer cites the right article and that its share link opens, checks that a suggested question answers within a second, then opens an article and the changes page: one Gemini call per deploy |
-| [`rulebooks.yml`](.github/workflows/rulebooks.yml) | every Monday; or by hand | compares the FIA's list of documents with the pinned ones and opens an issue, once, when there is a newer one. It fails if the list no longer shows the pinned files, because then finding nothing would mean nothing |
+| [`rulebooks.yml`](.github/workflows/rulebooks.yml) | every day; or by hand, also as a rehearsal | compares the FIA's list of documents with the pinned ones and [puts a newer issue up for approval](#a-new-issue) as a pull request, once. It fails if the list no longer shows the pinned files, because then finding nothing would mean nothing |
 
 The gate is citation accuracy of at least 0.84 on the subset's 22 in-scope questions, at most one of the 6 out-of-scope questions answered, no false change, and no errored question. One in-scope question is worth 0.045, so the gate allows three misses: tight enough to catch a regression, loose enough that a single changed answer doesn't fail a build. The results table goes into the job summary and log, and the per-question records are uploaded as an artifact.
 
@@ -746,7 +757,7 @@ All variables are read from the environment (or `.env`) and documented in [`.env
 ```
 src/pitwall/
   ingest/          download (sha256-pinned), page layout, article chunker, seasons matched and compared,
-                   check for newer issues
+                   list of the FIA's newest issues, two issues compared word by word
   retrieval/       season asked about, glossary, BM25, vector (Qdrant), hybrid fusion + rerank, factory
   answer/          context, prompt, Gemini generator, follow-up rewrite, quote and change checks
   stewards/        "Was that legal?": usual incidents, searches in the rulebook's words, prompt, penalties read
@@ -763,6 +774,8 @@ src/pitwall/
   excerpts.py      a few words around each edit; headlines.py: the numbers people know, per season
   share.py         links that carry an answer, and their signature
   prepared.py      answers the suggested questions ahead of time (make answers)
+  update.py        puts a newer issue in the place of the old one; update_report.py: what that changes;
+                   labels.py: which prepared answers can stay
   atlas.py         builds the web app's map and closest rules from the index (make atlas)
   boxes.py         reads the boxes a car has to fit in from the rules; solids.py builds them,
                    measures.py finds the car's sizes and masses
@@ -787,7 +800,7 @@ web/               Next.js app: chat (/), regulations browser (/regulations), ev
 tests/             unit tests (fakes for models and Gemini); integration tests marked
 evals/             questions.jsonl, thresholds.json, results.md, history.json
 data/sources.json  pinned regulation PDFs (URLs and sha256); PDFs and index not committed
-docs/              roadmap, recording and screenshot of the app
+docs/              roadmap, recording and screenshot of the app; updates/: what each new issue changed
 Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 .github/workflows/ ci.yml, eval.yml, eval-incidents.yml, smoke.yml, rulebooks.yml
 ```

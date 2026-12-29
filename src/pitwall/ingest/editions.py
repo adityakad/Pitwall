@@ -64,7 +64,7 @@ class _Article:
         self.is_definition = self.id.count(":") > 1  # 'sporting:Appendix B1:current-car'
 
 
-def _articles(chunks: Sequence[Chunk]) -> dict[str, _Article]:
+def articles_of(chunks: Sequence[Chunk]) -> dict[str, _Article]:
     groups: dict[str, list[Chunk]] = {}
     for chunk in chunks:
         groups.setdefault(entry_of(chunk), []).append(chunk)
@@ -140,8 +140,8 @@ def add_edition(current: list[Chunk], later: list[Chunk]) -> tuple[list[Chunk], 
     season is left out, as the later one has it all, in its final form."""
     year = int(later[0].document_title[:4])
     current = [c for c in current if (c.applies_from or 0) < year]
-    now = _articles([c for c in current if c.applies_from is None])
-    then = _articles([c for c in later if c.applies_from is None])
+    now = articles_of([c for c in current if c.applies_from is None])
+    then = articles_of([c for c in later if c.applies_from is None])
     beyond = [c for c in later if c.applies_from]  # that rulebook's own approved changes
     pairs = match(now, then)
 

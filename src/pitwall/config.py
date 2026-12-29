@@ -123,6 +123,11 @@ class Settings(BaseSettings):
         return self.processed_dir / "deleted.json"
 
     @property
+    def labels_path(self) -> Path:
+        """The issue and page of every text before the last update of the regulations."""
+        return self.processed_dir / "labels.json"
+
+    @property
     def sources_path(self) -> Path:
         return self.data_dir / "sources.json"
 

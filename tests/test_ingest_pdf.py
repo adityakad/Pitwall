@@ -21,8 +21,13 @@ from pitwall.prepared import load_saved, quotes_hold
 
 RAW = Path(__file__).resolve().parents[1] / "data" / "raw"
 QUESTIONS = RAW.parents[1] / "evals" / "questions.jsonl"
-MANIFEST = json.loads((RAW.parent / "sources.json").read_text())
-SOURCES = MANIFEST["documents"]
+SEASON = json.loads((RAW.parent / "sources.json").read_text()).get("season")
+
+
+def files_of(manifest: Path) -> dict[tuple[str, int], Path]:
+    documents = json.loads(manifest.read_text())["documents"]
+    return {(d["key"], d["season"]): RAW / d["filename"] for d in documents}
+
 
 COVER = """SECTION B: SPORTING REGULATIONS
 2026 Formula 1 Regulations - Section B [Sporting]
@@ -105,38 +110,75 @@ def test_download_rejects_hash_mismatch(tmp_path):
     assert not (tmp_path / "raw" / "doc.pdf").exists()
 
 
-# --- against the real PDFs (run `make download` first; skipped otherwise) ----------
+# --- against the real PDFs (skipped if they aren't there) ---------------------------
+#
+# Two sets of them, the same files until the FIA publishes a newer issue. What has to be true of
+# any issue is checked on those PitWall uses now (`make download`). What a page says, and how many
+# rules changed, is checked on the issues that these tests were written with (`make
+# test-documents`), so that a newer issue can't fail them, and nobody has to rewrite them for it.
 
-PDFS = {(d["key"], d["season"]): RAW / d["filename"] for d in SOURCES}
 KEYS = [section.key for section in SECTIONS.values()]
-every_rulebook = pytest.mark.parametrize("book", list(PDFS), ids=lambda b: f"{b[0]}-{b[1]}")
+NOW = files_of(RAW.parent / "sources.json")
+KNOWN = files_of(Path(__file__).with_name("issues.json"))
+every_rulebook = pytest.mark.parametrize("book", list(NOW), ids=lambda b: f"{b[0]}-{b[1]}")
 needs_pdfs = pytest.mark.skipif(
-    not all(p.exists() for p in PDFS.values()), reason="regulation PDFs not downloaded"
+    not all(p.exists() for p in NOW.values()), reason="regulation PDFs not downloaded"
+)
+needs_known_pdfs = pytest.mark.skipif(
+    not all(p.exists() for p in KNOWN.values()), reason="the tests' PDFs not downloaded"
 )
 
 
 @pytest.fixture(scope="module")
-def parsed():
-    """(document, season) -> its pages and chunks."""
+def read():
+    """file -> its pages and chunks, each read once."""
+    paths = [p for p in dict.fromkeys([*NOW.values(), *KNOWN.values()]) if p.exists()]
     with ProcessPoolExecutor() as pool:
-        read = list(pool.map(read_pages, PDFS.values()))
+        pages = dict(zip(paths, pool.map(read_pages, paths), strict=True))
     out = {}
-    for book, pages in zip(PDFS, read, strict=True):
-        doc = detect_document(pages, PDFS[book].name)
+    for path in paths:
+        doc = detect_document(pages[path], path.name)
+        out[path] = doc, pages[path], chunk_pages(pages[path], doc)
+    return out
+
+
+def books_of(read, files):
+    """(document, season) -> its pages and chunks."""
+    for book, path in files.items():
+        doc = read[path][0]
         assert (doc.key, doc.season) == book  # the manifest names the right file
-        out[book] = (pages, chunk_pages(pages, doc))
+    return {book: read[path][1:] for book, path in files.items()}
+
+
+@pytest.fixture(scope="module")
+def parsed(read):
+    return books_of(read, NOW)
+
+
+@pytest.fixture(scope="module")
+def known(read):
+    return books_of(read, KNOWN)
+
+
+def together(books):
+    """document -> entry id -> its first chunk, with both seasons together."""
+    out = {}
+    for key in KEYS:
+        chunks, [edition] = combine(
+            [[c.model_copy() for c in books[key, year][1]] for year in (2026, 2027)]
+        )
+        out[key] = {entry_id(c): c for c in reversed(chunks)}, edition
     return out
 
 
 @pytest.fixture(scope="module")
 def combined(parsed):
-    """document -> entry id -> its first chunk, with both seasons together."""
-    out = {}
-    for key in KEYS:
-        books = [[c.model_copy() for c in parsed[key, year][1]] for year in (2026, 2027)]
-        chunks, [edition] = combine(books)
-        out[key] = {entry_id(c): c for c in reversed(chunks)}, edition
-    return out
+    return together(parsed)
+
+
+@pytest.fixture(scope="module")
+def known_combined(known):
+    return together(known)
 
 
 @needs_pdfs
@@ -182,20 +224,38 @@ def test_no_page_furniture_in_the_rules(parsed, book):
 
 
 @needs_pdfs
-def test_struck_out_rules_are_gone(parsed):
+@every_rulebook
+def test_every_character_means_something(parsed, book):
+    """None is left that only this file's own font can show."""
+    _, chunks = parsed[book]
+    unread = re.compile("[\ue000-\uf8ff\N{REPLACEMENT CHARACTER}]")
+    assert [c.chunk_id for c in chunks if unread.search(c.text)] == []
+
+
+@needs_known_pdfs
+def test_letters_that_the_file_leaves_out_are_read(known):
+    """The shape for "ff" has no name in this file, and another code in each of its fonts."""
+    chunks = {c.chunk_id: c.text for c in known["operational", 2027][1]}
+    assert "Coefficient C as a function of" in chunks["operational:F4.10.1@2028"]
+    text = " ".join(chunks.values())
+    assert text.count("ffect") > 10 and not re.search(r"\b(?!elect|eject)[ae][a-z]ects?\b", text)
+
+
+@needs_known_pdfs
+def test_struck_out_rules_are_gone(known):
     """The PDFs show deleted text with a line through it. It must never be quoted as a rule."""
-    chunks = parsed["sporting", 2026][1]
+    chunks = known["sporting", 2026][1]
     assert not any("Rain Hazard" in c.text or c.title == "Rain Hazard" for c in chunks)
     assert not any("~" in c.chunk_id for c in chunks if c.article_id.startswith("B1.5"))
 
 
-@needs_pdfs
-def test_the_one_whole_rule_crossed_out_is_known(parsed):
+@needs_known_pdfs
+def test_the_one_whole_rule_crossed_out_is_known(known):
     """Most crossed-out text is a word or a clause. Two articles are cut for 2027 and 2028 only."""
     found = []
     for book in ((key, 2026) for key in KEYS):  # only the rules in force now
-        pages, chunks = parsed[book]
-        found += deleted_rules(pages, detect_document(pages, PDFS[book].name), chunks)
+        pages, chunks = known[book]
+        found += deleted_rules(pages, detect_document(pages, KNOWN[book].name), chunks)
     assert [(r.article_id, r.title, r.page) for r in found] == [("B1.5.11", "Rain Hazard", 8)]
     assert found[0].text.startswith("If the Official Weather Service predicts that")
     assert found[0].text.endswith("a “Rain Hazard” may be declared.")
@@ -205,14 +265,14 @@ def test_the_one_whole_rule_crossed_out_is_known(parsed):
     assert named == ["e029"]  # and no other question in the evals
 
 
-@needs_pdfs
-def test_tables_keep_row_and_column_names(parsed):
-    sporting = {c.chunk_id: c for c in parsed["sporting", 2026][1]}
+@needs_known_pdfs
+def test_tables_keep_row_and_column_names(known):
+    sporting = {c.chunk_id: c for c in known["sporting", 2026][1]}
     tyres = sporting["sporting:B6.2.4"].text.split("\n")
     heading = tyres.index(next(line for line in tyres if line.startswith("|")))
     assert "Alternative Format Competition" in tyres[heading]
     assert "| Intermediate Tyres | 5 | 6 | 5 |" in tyres
-    technical = "\n".join(c.text for c in parsed["technical", 2026][1])
+    technical = "\n".join(c.text for c in known["technical", 2026][1])
     assert "| RON | | 95.0(1) | 102.0(1) |" in re.sub(r"\|\s+\|", "| |", technical)
 
 
@@ -223,11 +283,11 @@ def _rows(chunks, chunk_id: str) -> list[list[str]]:
     ]
 
 
-@needs_pdfs
+@needs_known_pdfs
 @pytest.mark.parametrize("season", [2026, 2027])  # tagged, and from its borders alone
-def test_numbers_stand_under_their_own_name(parsed, season):
+def test_numbers_stand_under_their_own_name(known, season):
     """Merged cells and small tables hold the values that questions about limits are after."""
-    operational, general = (parsed[key, season][1] for key in ("operational", "general"))
+    operational, general = (known[key, season][1] for key in ("operational", "general"))
 
     limits = _rows(operational, "operational:F4.6.1")
     [names] = [row for row in limits if row[0] == "Championship Classification"]
@@ -244,29 +304,29 @@ def test_numbers_stand_under_their_own_name(parsed, season):
     assert ["1st", "6", "13", "19", "25"] in points and ["10th", "", "", "1", "1"] in points
 
 
-@needs_pdfs
-def test_lines_drawn_corner_by_corner_delete_too(parsed):
-    chunks = {c.chunk_id: c.text for c in parsed["operational", 2027][1]}
+@needs_known_pdfs
+def test_lines_drawn_corner_by_corner_delete_too(known):
+    chunks = {c.chunk_id: c.text for c in known["operational", 2027][1]}
     assert "ends at the earliest" not in chunks["operational:F4.2.2"]
     assert "midnight" not in chunks["operational:F4.2.2"]
 
 
-@needs_pdfs
-def test_the_2027_files_mark_deleted_text_in_their_own_way(parsed):
+@needs_known_pdfs
+def test_the_2027_files_mark_deleted_text_in_their_own_way(known):
     """They draw the old and the new number in one piece of text, and all their changes in
     colour, which plain extraction doesn't show: "350 375 kW"."""
-    technical = {c.chunk_id: c.text for c in parsed["technical", 2027][1]}
+    technical = {c.chunk_id: c.text for c in known["technical", 2027][1]}
     assert technical["technical:C5.2.7"] == (
         "C5.2.7 The absolute electrical DC power of the ERS-K may not exceed 375kW."
     )
-    sporting = {c.chunk_id: c.text for c in parsed["sporting", 2027][1]}
+    sporting = {c.chunk_id: c.text for c in known["sporting", 2027][1]}
     assert "290km" in sporting["sporting:B2.5.2"] and "305" not in sporting["sporting:B2.5.2"]
 
 
-@needs_pdfs
-def test_the_2027_rules_are_the_real_differences(combined):
+@needs_known_pdfs
+def test_the_2027_rules_are_the_real_differences(known_combined):
     def kinds(key, year):
-        chunks = combined[key][0].values()
+        chunks = known_combined[key][0].values()
         found = {(family_of(c), ch.kind) for c in chunks for ch in c.changes if ch.year == year}
         return {kind: sum(k == kind for _, k in found) for _, kind in found}
 
@@ -277,7 +337,7 @@ def test_the_2027_rules_are_the_real_differences(combined):
     assert kinds("pu-financial", 2027) == {}  # the 2027 issue is this season's, word for word
     assert kinds("operational", 2027) == {"amended": 2, "new": 66}
 
-    entries, edition = combined["sporting"]
+    entries, edition = known_combined["sporting"]
     distance = entries["sporting:B2.5.2"].changes
     assert [(c.year, c.until, c.kind) for c in distance] == [
         (2027, 2027, "amended"),
@@ -287,13 +347,26 @@ def test_the_2027_rules_are_the_real_differences(combined):
     assert (edition.season, edition.issue) == (2027, "Issue 02")
 
 
-@needs_pdfs
-def test_the_headline_numbers_are_in_every_season(parsed):
+def library_of(books, season: int | None = None) -> Library:
     chunks = []
     for key in KEYS:
-        books = [[c.model_copy() for c in parsed[key, year][1]] for year in (2026, 2027)]
-        chunks += combine(books)[0]
-    found = {h.label: [v.value for v in h.values] for h in headlines(Library(chunks))}
+        both = [[c.model_copy() for c in books[key, y][1]] for y in (2026, 2027)]
+        chunks += combine(both, season)[0]
+    return Library(chunks)
+
+
+@needs_pdfs
+def test_the_headline_numbers_are_still_where_they_are_looked_for(parsed):
+    library = library_of(parsed)
+    for pick in _PICKS:
+        for season in library.seasons(pick.rule):
+            text = " ".join(library.text(season.entry_id).split())
+            assert re.search(pick.pattern, text), (pick.label, season.year)
+
+
+@needs_known_pdfs
+def test_the_headline_numbers_are_in_every_season(known):
+    found = {h.label: [v.value for v in h.values] for h in headlines(library_of(known))}
     assert list(found) == [pick.label for pick in _PICKS]  # none left out
     assert found["Race distance"] == ["305", "290", "305"]
     assert found["Electric motor power"] == ["350", "375", "400"]
@@ -301,10 +374,10 @@ def test_the_headline_numbers_are_in_every_season(parsed):
     assert found["Power unit mass"] == ["185", "185", "187"]
 
 
-@needs_pdfs
-def test_a_number_used_again_is_not_the_same_rule(combined):
+@needs_known_pdfs
+def test_a_number_used_again_is_not_the_same_rule(known_combined):
     """Art. B8.2.4 and B8.2.6 go in 2027, and the articles after them move up."""
-    entries, _ = combined["sporting"]
+    entries, _ = known_combined["sporting"]
     [change] = entries["sporting:B8.2.4"].changes
     assert change.kind == "removed"
     seals = entries["sporting:B8.2.7@2027"]
@@ -330,10 +403,10 @@ def test_every_rule_of_the_2027_rulebook_is_kept(parsed, combined, key):
             assert (chunk.text, chunk.document_title) == (original.text, original.document_title)
 
 
-@needs_pdfs
-def test_known_articles(parsed):
-    sporting = {c.chunk_id: c for c in parsed["sporting", 2026][1]}
-    technical = {c.chunk_id: c for c in parsed["technical", 2026][1]}
+@needs_known_pdfs
+def test_known_articles(known):
+    sporting = {c.chunk_id: c for c in known["sporting", 2026][1]}
+    technical = {c.chunk_id: c for c in known["technical", 2026][1]}
     b174 = sporting["sporting:B1.7.4"]
     assert (b174.page_start, b174.title) == (12, "Changes Of Driver")
     assert "additional drivers during FP1 and FP2" in b174.text
@@ -348,13 +421,9 @@ def test_known_articles(parsed):
 @needs_pdfs
 def test_prepared_answers_quote_the_current_issue(parsed):
     """Fails when the PDFs moved on and `make answers` wasn't run."""
-    parts: dict[str, list] = {}
-    for key in KEYS:
-        books = [[c.model_copy() for c in parsed[key, year][1]] for year in (2026, 2027)]
-        for chunk in combine(books, MANIFEST.get("season"))[0]:
-            parts.setdefault(entry_id(chunk), []).append(chunk)
+    library = library_of(parsed, SEASON)
     for saved in load_saved(RAW.parents[1] / "web/data/answers.json"):
-        assert quotes_hold(saved.response, lambda eid: parts.get(eid, [])), saved.slug
+        assert quotes_hold(saved.response, library.parts), saved.slug
 
 
 def printed(parsed, year: int) -> dict[str, list[str]]:

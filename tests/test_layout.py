@@ -140,9 +140,9 @@ def test_text_and_lines_on_a_scaled_page():
 
 
 def test_letters_drawn_as_one_shape_are_two_letters():
-    from pitwall.ingest.layout import _LIGATURES
+    from pitwall.ingest.layout import _SHAPES
 
-    assert "ﬁve oﬃcial ﬂags".translate(_LIGATURES) == "five official flags"
+    assert "ﬁve oﬃcial ﬂags \uf0fc".translate(_SHAPES) == "five official flags ✓"
 
 
 def test_two_byte_characters_have_their_own_widths():

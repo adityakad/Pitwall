@@ -12,6 +12,7 @@ from pitwall.config import Settings
 from pitwall.evals import incidents as evals
 from pitwall.evals.runner import QuotaExhaustedError
 from pitwall.ingest.models import Chunk
+from pitwall.labels import Label, Relabelling
 from pitwall.library import Library, entry_id
 from pitwall.limits import RateLimiter, VerdictCache
 from pitwall.share import make_token as answer_token
@@ -239,6 +240,21 @@ def test_examples_are_judged_once(tmp_path):
     assert len(used.drafter.prompts) == 1
     prepare([WHEEL], saved, used, DAY, again=["loose-wheel"])
     assert len(used.drafter.prompts) == 2
+
+
+def test_an_example_is_kept_when_only_the_issue_and_the_pages_are_others():
+    [old], _ = prepare([WHEEL], {}, stewards(), DAY)
+    used = stewards()
+    now = used.passages(LOOSE, used.search(LOOSE))
+    # as if every page had been another one before an update
+    before = {h.chunk.chunk_id: Label(issue="Issue 08", page=500) for h in now}
+    sha = used.fingerprint(LOOSE, Relabelling(before).as_before(now))
+    assert sha != old.prompt_sha
+    saved = old.model_copy(update={"prompt_sha": sha}, deep=True)
+    saved.verdict.rules[0].page = 500
+    labels = Relabelling(before, {entry_id(h.chunk): [h.chunk] for h in now})
+    assert prepare([WHEEL], {"loose-wheel": saved}, used, DAY, labels=labels) == ([old], [])
+    assert used.drafter.prompts == []
 
 
 def test_an_example_with_another_outcome_is_not_saved():

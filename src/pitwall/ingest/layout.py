@@ -22,6 +22,8 @@ from typing import NamedTuple
 from pypdf import PageObject, PdfReader
 from pypdf.generic import ArrayObject, ByteStringObject, ContentStream, FloatObject, NameObject
 
+from pitwall.ingest.letters import mark_nameless, spell
+
 _SHOW_TEXT = {b"Tj", b"TJ", b"'", b'"'}
 _FILL = {b"f", b"F", b"f*", b"B", b"B*"}
 _END_PATH = {b"n", b"S", b"s", b"b", b"b*"}
@@ -36,14 +38,11 @@ _STRIKE_ABOVE_BASELINE = (0.12, 0.5)
 _BORDER_MAX_WIDTH = 3.2
 _BORDER_GAP = 5.0
 
-# Wingdings ticks and crosses arrive as private-use characters.
-_SYMBOLS = {"\uf0fb": "✗", "\uf0fc": "✓"}
-# Two letters drawn as one shape: "ﬁve" is "five".
-_LIGATURES = str.maketrans({"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl"})
-# One file calls its "ff" shape an opening quote ("different" is "di" + quote + "erent"). A quote
-# never opens straight after a letter.
-# Another calls it "a" in its headings: "affecting" is "aaecting".
-_FF_MISNAMED = re.compile("(?<=[A-Za-z])\N{LEFT SINGLE QUOTATION MARK}|(?<=\\ba)a(?=ect)")
+# Two letters drawn as one shape: "ﬁve" is "five". And Wingdings ticks and crosses arrive as
+# private-use characters.
+_SHAPES = str.maketrans(
+    {"ﬀ": "ff", "ﬁ": "fi", "ﬂ": "fl", "ﬃ": "ffi", "ﬄ": "ffl", "\uf0fb": "✗", "\uf0fc": "✓"}
+)
 
 _WRAP = "\ue000"  # where the text of a table cell goes on in the next line
 
@@ -738,8 +737,7 @@ class _PageText:
         original = self.page.raw_get("/Contents")
         self.page[NameObject("/Contents")] = stream
         try:
-            text = (self.page.extract_text() or "").translate(_LIGATURES)
-            return _FF_MISNAMED.sub("ff", text)
+            return (self.page.extract_text() or "").translate(_SHAPES)
         finally:
             self.page[NameObject("/Contents")] = original
 
@@ -803,6 +801,7 @@ def page_texts(reader: PdfReader) -> list[str]:
 
 def rules_and_struck(reader: PdfReader) -> list[tuple[str, str]]:
     """For every page: its rules, tables as Markdown, and the text it shows crossed out."""
+    shapes = mark_nameless(reader)
     pages = [_PageText(reader, page) for page in reader.pages]
     tables = tagged_tables(reader)
     if "/StructTreeRoot" not in reader.trailer["/Root"]:
@@ -861,6 +860,8 @@ def rules_and_struck(reader: PdfReader) -> list[tuple[str, str]]:
         parts.append(page.of(plain))
         struck = page.of([r for r in page.runs if r.struck and not r.furniture])
         texts.append(("\n".join(p for p in parts if p), struck))
+    letters = spell([text for text, _ in texts], shapes)
+    texts = [(text.translate(letters), struck.translate(letters)) for text, struck in texts]
     rules = _mend_narrow_cells(_mend_split_words(texts))
     return [(text, struck) for text, (_, struck) in zip(rules, texts, strict=True)]
 
@@ -873,6 +874,4 @@ def _fill(cell: Cell, pages: list[_PageText], by_mark: list[dict[int, list[Run]]
         if runs and cell.x is None:
             cell.x, cell.y = min(r.x for r in runs), max(r.y for r in runs)
     text = re.sub(r"(?<=\w)\s*\n\s*(?=\w)", _WRAP, " ".join(pieces).replace("|", "/"))
-    for private, symbol in _SYMBOLS.items():
-        text = text.replace(private, symbol)
     cell.text = " ".join(text.split())

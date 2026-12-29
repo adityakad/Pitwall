@@ -16,6 +16,16 @@ def sha256_of(path: Path) -> str:
     return digest.hexdigest()
 
 
+def fetch(url: str, target: Path) -> str:
+    """Saves the file and returns its sha256. Nothing half-loaded stays behind."""
+    request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    tmp = target.with_suffix(".part")
+    with urllib.request.urlopen(request, timeout=120) as resp:
+        tmp.write_bytes(resp.read())
+    tmp.rename(target)
+    return sha256_of(target)
+
+
 def download_sources(manifest: Path, raw_dir: Path) -> list[Path]:
     raw_dir.mkdir(parents=True, exist_ok=True)
     paths = []
@@ -24,18 +34,13 @@ def download_sources(manifest: Path, raw_dir: Path) -> list[Path]:
         if target.exists() and sha256_of(target) == doc["sha256"]:
             print(f"ok      {target.name}")
         else:
-            request = urllib.request.Request(doc["url"], headers={"User-Agent": USER_AGENT})
-            with urllib.request.urlopen(request, timeout=120) as resp:
-                tmp = target.with_suffix(".part")
-                tmp.write_bytes(resp.read())
-            actual = sha256_of(tmp)
+            actual = fetch(doc["url"], target)
             if actual != doc["sha256"]:
-                tmp.unlink()
+                target.unlink()
                 raise RuntimeError(
                     f"{doc['filename']}: sha256 mismatch (got {actual}). "
                     "The FIA may have replaced the file; update data/sources.json."
                 )
-            tmp.rename(target)
             print(f"fetched {target.name}")
         paths.append(target)
     return paths

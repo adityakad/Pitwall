@@ -1,23 +1,49 @@
 name: Rulebooks
 
-# Once a week: has the FIA published a newer issue than the ones in data/sources.json? PitWall's
-# answers are only as current as the PDFs it has read. A new issue opens one GitHub issue that says
-# what to update; nothing changes by itself. No Gemini calls.
+# Once a day: has the FIA published a newer issue than the ones in data/sources.json? PitWall's
+# answers are only as current as the PDFs it has read. If so, this prepares the whole update: reads
+# the new issue, builds everything that comes from the rules again, renews the stored answers that
+# quote a changed rule, and opens a pull request that says what changed, word by word. The tests
+# and the evals run on it. Nothing on the site changes until a person merges it.
+#
+# A rulebook of a new season only opens an issue: that needs work by hand.
 # GitHub pauses schedules in repositories without a commit for 60 days, and says so by e-mail.
 on:
   schedule:
-    - cron: "23 13 * * 1" # Mondays, 13:23 UTC
+    - cron: "23 10 * * *" # after the free Gemini quota has refilled at 08:00 UTC
   workflow_dispatch:
+    inputs:
+      rehearse:
+        description: "Rehearse with the current issue of a rulebook, such as 2026-sporting. Opens and changes nothing."
+        type: string
+        default: ""
+      again:
+        description: "Prepare it anew, also if there is a pull request already"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
-  issues: write
+
+concurrency:
+  group: rulebooks
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash # with pipefail: a list that can't be read is not a list with nothing new
 
 jobs:
-  check:
+  look:
     name: Compare with the FIA's list
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # to report a new season
+      pull-requests: read
+    outputs:
+      update: ${{ steps.reported.outputs.update }}
     steps:
       - uses: actions/checkout@v5
       - uses: astral-sh/setup-uv@v6
@@ -26,20 +52,122 @@ jobs:
           enable-cache: true
       - run: uv sync --locked
       - name: Look for newer issues
+        id: look
+        run: uv run python -m pitwall.update look | tee -a "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY"
+      - name: Only what wasn't reported before
+        id: reported
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPDATE: ${{ steps.look.outputs.update }}
+          BY_HAND: ${{ steps.look.outputs.by_hand }}
+          AGAIN: ${{ inputs.again }}
         run: |
-          uv run python -m pitwall.ingest check > new.md
-          cat new.md >> "$GITHUB_STEP_SUMMARY"
-          [ -s new.md ] || echo "The pinned issues are the latest." >> "$GITHUB_STEP_SUMMARY"
-      - name: Open an issue about them, once
-        if: hashFiles('new.md') != ''
+          # also closed ones: what the owner has closed isn't opened again every day
+          titles=$(gh pr list --state all --limit 200 --json title --jq '.[].title'
+            gh issue list --state all --limit 200 --json title --jq '.[].title')
+          reported() { grep -qxF "$1" <<< "$titles"; }
+          if [ -n "$BY_HAND" ] && ! reported "$BY_HAND"; then
+            gh issue create --title "$BY_HAND" --assignee "$GITHUB_REPOSITORY_OWNER" --body \
+              "The FIA has published a rulebook for a season PitWall doesn't have yet. It needs work by hand: see data/sources.json and src/pitwall/ingest/editions.py."
+          fi
+          if [ -n "$UPDATE" ] && { [ "$AGAIN" = true ] || ! reported "$UPDATE"; }; then
+            echo "update=$UPDATE" >> "$GITHUB_OUTPUT"
+          else
+            echo "Nothing to prepare." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  prepare:
+    name: Prepare the update
+    needs: look
+    if: needs.look.outputs.update != '' || inputs.rehearse != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write # its own branch
+      pull-requests: write
+      issues: write
+      actions: write # to start the tests and the evals: GitHub doesn't for a workflow's own push
+    env:
+      REHEARSE: ${{ inputs.rehearse }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Cache embedding and reranker models
+        uses: actions/cache@v4
+        with:
+          path: .cache/fastembed
+          key: fastembed-${{ hashFiles('src/pitwall/config.py') }}
+
+      - name: Read the new issue and compare it with the old one
+        run: make update
+      - name: Build the vector index
+        run: make index
+      - name: Build what the web app shows of the rules
+        run: make atlas
+
+      - name: Renew the stored answers that quote a changed rule
+        # A spent quota or a poor answer doesn't stop the update: the report names what is left.
+        if: inputs.rehearse == ''
+        continue-on-error: true
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: make --keep-going answers verdicts
+
+      - name: Say what changed
+        run: |
+          make update-report
+          cat data/processed/update.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: A rehearsal has to end where it began
+        # but for the map, whose points a different processor puts a little differently
+        if: inputs.rehearse != ''
+        run: |
+          git checkout web/public/atlas.json
+          git status --short
+          git diff --stat
+          test -z "$(git status --porcelain)"
+
+      - name: Put it up for approval
+        if: inputs.rehearse == ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [ -s new.md ] || exit 0
-          title=$(head -1 new.md)
-          # also closed ones: an issue the owner has closed isn't opened again every Monday
-          if gh issue list --state all --limit 200 --json title --jq '.[].title' | grep -qxF "$title"; then
-            echo "Already reported."
-          else
-            tail -n +2 new.md | gh issue create --title "$title" --body-file -
+          title=$(head -1 data/processed/update.md)
+          tail -n +3 data/processed/update.md > "$RUNNER_TEMP/body.md"
+          edition=$(sed -n 's/^const EDITION = "\(.*\)";$/\1/p' web/lib/regulations.ts)
+          branch="rulebooks/$edition"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add --all
+          git commit --quiet -m "$title"
+          git push --quiet --force origin "$branch" # only this workflow writes there
+
+          if [ "$(gh pr view "$branch" --json state --jq .state 2>/dev/null)" = OPEN ]; then
+            gh pr edit "$branch" --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          elif ! gh pr create --base "$GITHUB_REF_NAME" --head "$branch" --title "$title" \
+              --body-file "$RUNNER_TEMP/body.md" --assignee "$GITHUB_REPOSITORY_OWNER"; then
+            # "Allow GitHub Actions to create and approve pull requests" is off in the settings:
+            # then an issue, with a link that opens the pull request
+            url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$GITHUB_REF_NAME...$branch?expand=1"
+            { echo "**[Open the pull request]($url)** to put this on the site."; echo
+              cat "$RUNNER_TEMP/body.md"; } > "$RUNNER_TEMP/issue.md"
+            gh issue create --title "$title" --body-file "$RUNNER_TEMP/issue.md" \
+              --assignee "$GITHUB_REPOSITORY_OWNER"
           fi
+
+          for workflow in ci.yml eval.yml eval-incidents.yml; do
+            gh workflow run "$workflow" --ref "$branch"
+          done
+
+          # an update nobody has approved yet is in this one too
+          gh pr list --state open --json number,headRefName --jq \
+            ".[] | select((.headRefName | startswith(\"rulebooks/\")) and .headRefName != \"$branch\") | .number" |
+            while read -r older; do
+              gh pr comment "$older" --body "There is a newer update that includes this one: \`$branch\`. This one can be closed."
+            done

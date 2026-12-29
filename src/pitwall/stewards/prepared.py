@@ -22,6 +22,7 @@ from pydantic import BaseModel
 
 from pitwall.answer.verify import where_quoted
 from pitwall.ingest.models import Chunk
+from pitwall.labels import SAME, Relabelling
 from pitwall.stewards.models import Outcome, Verdict
 from pitwall.stewards.service import Stewards
 
@@ -77,6 +78,15 @@ def quotes_hold(verdict: Verdict, find_parts: Callable[[str], list[Chunk]]) -> b
     )
 
 
+def put_on_its_pages(verdict: Verdict, labels: Relabelling) -> None:
+    """Where each of its quotes is printed."""
+    verdict.rules = [labels.on_its_page(c) for c in verdict.rules]
+    if verdict.discretion:
+        verdict.discretion = labels.on_its_page(verdict.discretion)
+    for shown in (*verdict.penalties, *verdict.general):
+        shown.citation = labels.on_its_page(shown.citation)
+
+
 def servable(path: Path, find_parts: Callable[[str], list[Chunk]]) -> list[Verdict]:
     """The saved verdicts that are still true to the regulations as indexed now."""
     good = []
@@ -96,6 +106,7 @@ def prepare(
     again: Sequence[str] = (),
     wait: Callable[[], None] = lambda: None,
     progress: Callable[[str], None] = lambda _: None,
+    labels: Relabelling = SAME,
 ) -> tuple[list[PreparedVerdict], list[str]]:
     """A verdict for each example, reusing those that are up to date, and what went wrong. One
     that comes out differently than it should isn't saved."""
@@ -104,8 +115,11 @@ def prepare(
         old = saved.get(example.slug)
         passages = stewards.passages(example.incident, stewards.search(example.incident))
         sha = stewards.fingerprint(example.incident, passages)
-        same = old and old.verdict.incident == example.incident and old.prompt_sha == sha
-        if same and example.slug not in again:
+        before = stewards.fingerprint(example.incident, labels.as_before(passages))
+        same = old and old.verdict.incident == example.incident
+        if same and old.prompt_sha in (sha, before) and example.slug not in again:
+            old.prompt_sha = sha
+            put_on_its_pages(old.verdict, labels)
             out.append(old)
             continue
         wait()
@@ -121,6 +135,7 @@ def prepare(
         # how long it took and where it was traced say nothing to whoever reads it later
         verdict.latency_ms, verdict.trace_id, verdict.timings_ms = None, None, {}
         verdict.prepared_on = today
+        put_on_its_pages(verdict, labels)
         out.append(PreparedVerdict(slug=example.slug, prompt_sha=sha, verdict=verdict))
     return out, failed
 
@@ -149,6 +164,7 @@ def main() -> None:
         again=[s for s in args.again.split(",") if s],
         wait=Throttle(args.rpm).wait,
         progress=lambda line: print(line, flush=True),
+        labels=Relabelling.load(settings.labels_path, settings.chunks_path),
     )
     write(path, verdicts)
     print(f"{path}: {len(verdicts)} verdicts")

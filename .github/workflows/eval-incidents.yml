@@ -11,6 +11,7 @@ on:
       - "!src/pitwall/stewards/share.py"
       - "src/pitwall/retrieval/**"
       - "src/pitwall/ingest/**"
+      - "!src/pitwall/ingest/review.py"
       - "!src/pitwall/ingest/updates.py"
       - "src/pitwall/answer/context.py"
       - "src/pitwall/answer/verify.py"

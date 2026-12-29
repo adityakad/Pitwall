@@ -4,6 +4,7 @@ search uses:
 - `web/public/atlas.json`: every regulation entry as a point in 3D, for the scene
 - `web/data/related.json`: for every entry, the rules closest to it in meaning
 - `web/public/rulebook.json`: every rule by section and chapter (see pitwall.wall)
+- `web/data/size.json`: how many lines they have, for text shown before the scene loads
 
     make atlas      (after `make ingest index`)
 
@@ -30,6 +31,7 @@ from pitwall.library import Library, chapter_id, entry_id, without_year
 
 ATLAS_PATH = Path("web/public/atlas.json")
 RELATED_PATH = Path("web/data/related.json")
+SIZE_PATH = Path("web/data/size.json")
 RELATED = 5  # rules listed as closest in meaning
 
 
@@ -171,6 +173,7 @@ def main() -> None:
     library = Library.load(settings.chunks_path, settings.sources_path, chunks)
     write(wall.WALL_PATH, wall.build(library, sources))
     total = sum(e[3] for e in atlas["entries"])
+    write(SIZE_PATH, {"lines": total})
     print(f"{ATLAS_PATH}: {len(atlas['entries'])} entries, {total} lines")
 
 
