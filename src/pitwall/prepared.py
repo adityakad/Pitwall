@@ -14,7 +14,8 @@ ship with. They then appear at once, also while the free API host sleeps, and co
   No calls: the eval made them.
 
 An answer is kept until the model would be sent something else (a new issue of the regulations, a
-new prompt, a better search), so running this again costs calls only for what changed. A test
+new prompt, a better search), so running this again costs calls only for what changed. A new issue
+that leaves the passages word for word as they were is no reason: see `pitwall.labels`. A test
 checks every saved quote against the regulations, and so does the API before it serves one.
 """
 
@@ -33,6 +34,8 @@ from pitwall.answer.models import AskResponse
 from pitwall.answer.service import Answerer
 from pitwall.answer.verify import where_quoted
 from pitwall.ingest.models import Chunk
+from pitwall.labels import SAME, Relabelling
+from pitwall.retrieval.base import RetrievedChunk
 
 if TYPE_CHECKING:
     from pitwall.evals.records import EvalRecord
@@ -103,6 +106,20 @@ def problem(question: Suggested, response: AskResponse) -> str | None:
     return None
 
 
+def same_words(
+    question: str,
+    prompt_sha: str,
+    answerer: Answerer,
+    passages: list[RetrievedChunk],
+    labels: Relabelling,
+) -> str | None:
+    """What identifies the prompt now, if the model would be sent the same words as for a saved
+    answer: only the number of the issue and the pages may be others."""
+    now = answerer.fingerprint(question, passages)
+    before = answerer.fingerprint(question, labels.as_before(passages))
+    return now if prompt_sha in (now, before) else None
+
+
 def prepare(
     questions: Sequence[Suggested],
     saved: Mapping[str, Prepared],
@@ -112,6 +129,7 @@ def prepare(
     wait: Callable[[], None] = lambda: None,
     progress: Callable[[str], None] = lambda _: None,
     save: Callable[[list[Prepared]], None] = lambda _: None,
+    labels: Relabelling = SAME,
 ) -> tuple[list[Prepared], list[str]]:
     """Answers for all questions, reusing the saved ones that are up to date, and what went
     wrong. A question that fails keeps its old answer, if it had one. `save` is called after
@@ -120,9 +138,11 @@ def prepare(
     for i, q in enumerate(questions):
         old = saved.get(q.slug)
         hits = answerer.search(q.question)
-        sha = answerer.fingerprint(q.question, answerer.passages(q.question, hits))
-        same = old is not None and old.response.question == q.question and old.prompt_sha == sha
-        if same and q.slug not in again:
+        read = answerer.passages(q.question, hits)
+        same = old and old.response.question == q.question and q.slug not in again
+        if same and (sha := same_words(q.question, old.prompt_sha, answerer, read, labels)):
+            old.prompt_sha = sha
+            old.response.citations = [labels.on_its_page(c) for c in old.response.citations]
             answerer.explain(old.response, q.question, hits)  # searching again costs nothing
             out.append(old)
             continue
@@ -136,6 +156,8 @@ def prepare(
         # how long it took and where it was traced say nothing to whoever reads it later
         response.latency_ms, response.trace_id, response.timings_ms = None, None, {}
         response.prepared_on = today
+        response.citations = [labels.on_its_page(c) for c in response.citations]
+        sha = answerer.fingerprint(q.question, read)
         out.append(Prepared(slug=q.slug, prompt_sha=sha, response=response))
         save(out + [saved[later.slug] for later in questions[i + 1 :] if later.slug in saved])
         progress(f"{q.slug} ({response.usage.model if response.usage else 'no model'})")
@@ -144,7 +166,11 @@ def prepare(
 
 
 def checked(
-    records: Iterable["EvalRecord"], saved: Mapping[str, Prepared], answerer: Answerer, today: date
+    records: Iterable["EvalRecord"],
+    saved: Mapping[str, Prepared],
+    answerer: Answerer,
+    today: date,
+    labels: Relabelling = SAME,
 ) -> list[Prepared]:
     """The eval's answers that are right in every respect it checks, and that the model would be
     asked for in the same way today."""
@@ -155,15 +181,20 @@ def checked(
         if not (r.in_scope and r.judge and outcome(r) == "right") or r.dropped_claims:
             continue
         hits = answerer.search(r.question)
-        if answerer.fingerprint(r.question, answerer.passages(r.question, hits)) != r.prompt_sha:
-            continue
+        read = answerer.passages(r.question, hits)
         old = saved.get(r.id)
         same = old and (old.response.question, old.response.answer) == (r.question, r.answer)
+        # after an update, the saved answer has the identity of its prompt as it is now
+        known = [r.prompt_sha, *([old.prompt_sha] if same else [])]
+        shas = (same_words(r.question, k, answerer, read, labels) for k in known)
+        sha = next(filter(None, shas), None)
+        if not sha:
+            continue
         response = AskResponse(
             question=r.question,
             answer=r.answer,
             refused=False,
-            citations=r.citations,
+            citations=[labels.on_its_page(c) for c in r.citations],
             cited_article_ids=r.cited_article_ids,
             dropped_quotes=r.dropped_quotes,
             retrieval_setup=r.setup,
@@ -171,7 +202,7 @@ def checked(
             prepared_on=old.response.prepared_on if same else today,
         )
         answerer.explain(response, r.question, hits)
-        out.append(Prepared(slug=r.id, prompt_sha=r.prompt_sha, response=response))
+        out.append(Prepared(slug=r.id, prompt_sha=sha, response=response))
     return out
 
 
@@ -194,10 +225,11 @@ def main() -> None:
     settings = get_settings()
     path = settings.prepared_answers_path
     answerer, today = build_answerer(settings), datetime.now(UTC).date()
+    labels = Relabelling.load(settings.labels_path, settings.chunks_path)
     if args.evals.exists():
         records = [EvalRecord.model_validate_json(x) for x in args.evals.read_text().splitlines()]
         ready = settings.checked_answers_path
-        right = checked(records, {a.slug: a for a in load_saved(ready)}, answerer, today)
+        right = checked(records, {a.slug: a for a in load_saved(ready)}, answerer, today, labels)
         write(ready, right)
         print(f"{ready}: {len(right)} of the eval's {len(records)} answers", flush=True)
     answers, failed = prepare(
@@ -209,6 +241,7 @@ def main() -> None:
         wait=Throttle(args.rpm).wait,
         progress=lambda line: print(line, flush=True),
         save=lambda so_far: write(path, so_far),
+        labels=labels,
     )
     write(path, answers)
     print(f"{path}: {len(answers)} answers")

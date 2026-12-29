@@ -97,7 +97,7 @@ def edits(old: list[str], new: list[str]) -> list[tuple[int, int, int, int]]:
     return [e for e in out if _letters(old[e[0] : e[1]]) != _letters(new[e[2] : e[3]])]
 
 
-def _readable(found: list[tuple[int, int, int, int]]) -> list[tuple[int, int, int, int]]:
+def readable(found: list[tuple[int, int, int, int]]) -> list[tuple[int, int, int, int]]:
     """Join edits when fewer words stay the same between them than change on either side. In a
     rewritten passage those few words match by chance, and only cut it to pieces."""
     out = found[:1]
@@ -117,7 +117,7 @@ def mark_edits(before: Chunk, old_text: str, after: Chunk, new_text: str) -> lis
     old, new_lead = old[len(old) - len(old_rule) :], len(new) - len(new_rule)
     ends = [0, *accumulate(len(word) for word in new)]
     out = []
-    for i1, i2, j1, j2 in _readable(edits(old_rule, new_rule)):
+    for i1, i2, j1, j2 in readable(edits(old_rule, new_rule)):
         removed = old_text[old[i1].start() : old[i2 - 1].end()] if i2 > i1 else ""
         added = "".join(new[new_lead + j1 : new_lead + j2])
         length = len(added)

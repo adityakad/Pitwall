@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-judge eval-publish eval-ratings eval-rephrased eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-demo web-e2e atlas answers verdicts eval-incidents eval-incidents-ci
+.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-judge eval-publish eval-ratings eval-rephrased eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-demo web-e2e atlas answers verdicts eval-incidents eval-incidents-ci test-documents update update-report
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -26,7 +26,10 @@ check: lint test ## Lint + tests (what CI runs)
 download: ## Fetch the pinned regulation PDFs into data/raw (sha256-checked)
 	uv run python -m pitwall.ingest download
 
-ingest: ## Parse data/raw/*.pdf into data/processed/chunks.jsonl
+test-documents: ## Fetch the issues that tests/test_ingest_pdf.py knows by heart
+	uv run python -m pitwall.ingest download --manifest tests/issues.json
+
+ingest: ## Parse the pinned PDFs into data/processed/chunks.jsonl
 	uv run python -m pitwall.ingest build
 
 index: ## Embed the chunks and save the vectors in data/qdrant (or in Qdrant, if QDRANT_URL is set)
@@ -42,6 +45,12 @@ answers: ## Answer the web app's suggested questions ahead of time (Gemini calls
 
 verdicts: ## Judge the example incidents of "Was that legal?" ahead of time (Gemini calls only for what changed)
 	uv run python -m pitwall.stewards.prepared $(VERDICTS_ARGS)
+
+update: ## Has the FIA published a newer issue? Then read it and put it in the place of the old one
+	uv run python -m pitwall.update prepare $(if $(REHEARSE),--rehearse $(REHEARSE))
+
+update-report: ## What the update changes, word by word (after make update index atlas answers verdicts)
+	uv run python -m pitwall.update report
 
 search: ## Compare retrieval setups: make search Q="your question"
 	uv run python -m pitwall.retrieval search "$(Q)"

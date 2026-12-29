@@ -11,6 +11,7 @@ from pitwall.answer import Answerer
 from pitwall.evals.dataset import load_questions
 from pitwall.evals.records import EvalRecord, JudgeVerdict
 from pitwall.ingest.models import Chunk
+from pitwall.labels import Relabelling, labels_of, save_labels
 from pitwall.library import entry_id
 from pitwall.limits import AnswerCache
 from pitwall.prepared import (
@@ -144,6 +145,15 @@ def test_only_the_evals_right_answers_are_used_and_only_while_the_prompt_is_the_
     later = date(2026, 12, 30)  # the date says when the answer was written, not saved
     assert checked(records, {"s008": saved}, answerer, later) == [saved]
 
+    # a new issue with the same words: kept, and still kept without the labels of that update
+    _, _, answerer, labels = after_update(renumbered(), [made])
+    [kept] = checked(records, {"s008": saved}, answerer, later, labels)
+    assert kept.prompt_sha != saved.prompt_sha and kept.response.prepared_on == DAY
+    assert [c.page for c in kept.response.citations] == [99]
+    after = Relabelling(texts=labels.texts)
+    assert checked(records, {"s008": kept}, answerer, later, after) == [kept]
+    assert checked(records, {}, answerer, later, after) == []
+
 
 # --- the committed files --------------------------------------------------------------
 
@@ -185,3 +195,67 @@ def test_cache_finds_a_suggested_question_however_it_is_typed():
     answers, _, _ = run(GOOD)
     cache = AnswerCache(0, [a.response for a in answers])
     assert cache.get("  how many DRIVERS ").prepared_on == DAY
+
+
+# --- after an update of the regulations (pitwall.update) --------------------------------
+
+
+def renumbered(**kw):
+    """The rule as another issue prints it."""
+    [rule] = [c for c in CORPUS if c.chunk_id == "sporting:B1.7.1"]
+    return rule.model_copy(update={"issue": "Issue 10", "page_start": 99} | kw)
+
+
+def after_update(chunk, saved, **kw):
+    """The answers for the new issue, given those saved for the old one."""
+
+    class NewIssue(StubRetriever):
+        def search(self, query, k=5):
+            return [h.model_copy(update={"chunk": chunk}) for h in super().search(query, k)]
+
+    gen = ScriptedGenerator(GOOD)
+    answerer = Answerer(NewIssue(["sporting:B1.7.1"]), gen)
+    labels = Relabelling(before=labels_of(CORPUS), texts={entry_id(chunk): [chunk]})
+    saved = {a.slug: a.model_copy(deep=True) for a in saved}
+    [answer], _ = prepare([DRIVERS], saved, answerer, date(2027, 2, 1), labels=labels, **kw)
+    return answer, len(gen.prompts), answerer, labels
+
+
+def test_an_answer_is_kept_when_only_the_issue_and_the_page_are_others():
+    [old], _, _ = run(GOOD)
+    new, calls, answerer, _ = after_update(renumbered(), [old])
+    assert calls == 0 and new.response.answer == old.response.answer
+    assert new.response.prepared_on == DAY  # it wasn't written again
+    assert [c.page for c in new.response.citations] == [99]  # but its link opens the right page
+    # and it is known by the prompt of the new issue from now on
+    assert new.prompt_sha != old.prompt_sha
+    assert prepare([DRIVERS], {"drivers": new}, answerer, DAY) == ([new], [])
+
+
+def test_an_answer_is_written_again_when_the_rule_says_something_else():
+    [old], _, _ = run(GOOD)
+    [rule] = [c for c in CORPUS if c.chunk_id == "sporting:B1.7.1"]
+    new, calls, _, _ = after_update(renumbered(text=f"{rule.text} Or three."), [old])
+    assert calls == 1 and new.response.prepared_on == date(2027, 2, 1)
+
+
+def test_a_quote_has_the_page_of_its_own_part_of_a_long_article():
+    """The answer reads the parts as one text, so its citation can name either of them."""
+    first = renumbered(text="B1.7.1 The first page says this.", page_start=30)
+    second = renumbered(text="The next one says that.", chunk_id="sporting:B1.7.1#2", page_start=31)
+    labels = Relabelling(texts={"sporting:B1.7.1": [first, second]})
+    [saved], _, _ = run(GOOD)
+    [citation] = saved.response.citations
+    for chunk_id in ("sporting:B1.7.1", "sporting:B1.7.1#2"):
+        for quote, page in (("The first page says", 30), ("one says that", 31), ("gone", 7)):
+            quoted = citation.model_copy(update=dict(chunk_id=chunk_id, quote=quote, page=7))
+            assert labels.on_its_page(quoted).page == page
+
+
+def test_labels_are_only_those_of_an_update(tmp_path):
+    before, chunks = tmp_path / "labels.json", tmp_path / "chunks.jsonl"
+    chunks.write_text(renumbered().model_dump_json() + "\n")
+    now = {"sporting:B1.7.1": [renumbered()]}
+    assert Relabelling.load(before, chunks) == Relabelling(texts=now)  # no update was made here
+    save_labels(before, labels_of(CORPUS))
+    assert Relabelling.load(before, chunks) == Relabelling(labels_of(CORPUS), now)

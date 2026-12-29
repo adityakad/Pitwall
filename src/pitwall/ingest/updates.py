@@ -1,15 +1,14 @@
 """Has the FIA published a newer issue than the ones pinned in data/sources.json?
 
-The FIA lists every issue on one page. A weekly workflow (.github/workflows/rulebooks.yml) runs
-`python -m pitwall.ingest check` and opens a GitHub issue with what it prints.
+The FIA lists every issue on one page. A daily workflow (.github/workflows/rulebooks.yml) looks
+there, and prepares the update for the owner to approve (`pitwall.update`).
 """
 
-import json
 import re
 import urllib.request
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from datetime import date
 from itertools import groupby
-from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urljoin
 
@@ -65,10 +64,12 @@ def listed(html: str) -> list[Issue]:
 
 def newer(pinned: Iterable[Issue], published: Iterable[Issue]) -> list[Issue]:
     """The latest issue of every rulebook that is ahead of the pinned one, or not pinned at all.
+    Also the same issue at another address, if the pinned one is gone: the FIA has replaced it.
 
     Raises if a pinned issue isn't listed: then the page or its file names have changed, and
     finding nothing new would mean nothing.
     """
+    published = list(published)
     have = {(i.season, i.key): i for i in pinned}
     latest: dict[tuple[int, str], Issue] = {}
     for issue in published:
@@ -79,35 +80,88 @@ def newer(pinned: Iterable[Issue], published: Iterable[Issue]) -> list[Issue]:
     if missing:
         raise LookupError(f"{LISTING} doesn't list {', '.join(missing)}: has the page changed?")
     first = min(season for season, _ in have)
+    urls = {i.url for i in published}
     return [
         issue
-        for (season, key), issue in sorted(latest.items())
-        if season >= first
-        and ((season, key) not in have or issue.number > have[season, key].number)
+        for rulebook, issue in sorted(latest.items())
+        if issue.season >= first
+        and (
+            rulebook not in have
+            or issue.number > have[rulebook].number
+            or have[rulebook].url not in urls
+        )
     ]
 
 
-def report(issues: list[Issue]) -> str:
-    """A title, then what to do, for the GitHub issue."""
-    names = "; ".join(i.name for i in issues)
-    links = "\n".join(f"- [{i.name}]({i.url})" for i in issues)
-    return f"""New from the FIA: {names}
-
-{links}
-
-PitWall still answers from the issues in `data/sources.json`. To update it: put the new address, \
-file name and hash there, run `make download ingest index atlas`, check the tests and the eval, \
-and change `EDITION` in `web/lib/regulations.ts` so that no page shows old text from a cache.
-"""
+def pinned(sources: Mapping) -> list[Issue]:
+    """The issues in data/sources.json."""
+    issues = [i for d in sources["documents"] if (i := issue_of(d["url"]))]
+    if len(issues) != len(sources["documents"]):
+        raise ValueError("data/sources.json has a file name this check can't read")
+    return issues
 
 
-def check(manifest: Path) -> str | None:
-    """What to tell the owner, or None if the pinned issues are the latest."""
-    documents = json.loads(manifest.read_text())["documents"]
-    pinned = [i for d in documents if (i := issue_of(d["url"]))]
-    if len(pinned) != len(documents):
-        raise ValueError(f"{manifest} has a file name this check can't read")
+def published() -> list[Issue]:
+    """Every issue on the FIA's page."""
     request = urllib.request.Request(LISTING, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(request, timeout=60) as response:
-        found = newer(pinned, listed(response.read().decode("utf-8", "replace")))
-    return report(found) if found else None
+        return listed(response.read().decode("utf-8", "replace"))
+
+
+def one_before(issue: Issue, issues: Iterable[Issue]) -> Issue:
+    """The issue it replaced, to rehearse an update with."""
+    older = [i for i in issues if (i.season, i.key) == issue[:2] and i.number < issue.number]
+    if not older:
+        raise LookupError(f"{LISTING} lists nothing before {issue.name}")
+    return max(older, key=lambda i: i.number)
+
+
+def pin(sources: Mapping, issue: Issue, sha256: str) -> dict:
+    """data/sources.json with this issue in the place of the one it has of the same rulebook."""
+    renewed = {
+        "filename": issue.url.rsplit("/", 1)[1],
+        "url": issue.url,
+        "sha256": sha256,
+    }
+    rulebook = (issue.season, issue.key)
+    return {
+        **sources,
+        "documents": [
+            {**d, **renewed} if (d["season"], d["key"]) == rulebook else d
+            for d in sources["documents"]
+        ],
+    }
+
+
+def with_edition(regulations_ts: str, sources: Mapping) -> str:
+    """web/lib/regulations.ts for these issues. The web app asks for the texts by the name of their
+    edition, so that no cache shows old ones."""
+    documents = sources["documents"]
+    first = min(d["season"] for d in documents)
+    name = edition((d["url"] for d in documents), sources.get("season", first))
+    text, found = re.subn(r'(?<=const EDITION = ")[^"]*', name, regulations_ts)
+    if found != 1:
+        raise ValueError("web/lib/regulations.ts has no EDITION to change")
+    return text
+
+
+def with_issue(readme: str, issue: Issue) -> str:
+    """The README, with this issue in its table of source documents: a row for each section, a
+    column for each season."""
+    [letter] = [letter for letter, section in SECTIONS.items() if section.key == issue.key]
+    says = f"Issue {issue.number:02d}"
+    if m := re.search(r"_(\d{4})-(\d\d)-(\d\d)[^/]*$", issue.url):
+        day = date(int(m[1]), int(m[2]), int(m[3]))
+        says += f", {day.day} {day:%B %Y}"
+    lines, column = readme.split("\n"), None
+    for n, line in enumerate(lines):
+        cells = line.split(" | ")
+        if line.startswith("| Section |"):
+            column = next(
+                (i for i, c in enumerate(cells) if c.strip(" |") == str(issue.season)), None
+            )
+        elif column and line.startswith(f"| {letter}: "):
+            cells[column] = says + (" |" if column == len(cells) - 1 else "")
+            lines[n] = " | ".join(cells)
+            break
+    return "\n".join(lines)
