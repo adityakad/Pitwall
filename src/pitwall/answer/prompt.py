@@ -2,10 +2,12 @@
 
 import json
 import re
+from collections.abc import Collection
 from hashlib import sha256
 
 from pitwall.answer.context import mentions
 from pitwall.answer.incidents import (
+    asks_to_give_it_back,
     phrases_asked_about,
     place_gained_off_track,
     session_asked_about,
@@ -390,19 +392,39 @@ def about_the_incident(question: str, hits: list[RetrievedChunk]) -> str:
             f"in {where.replace('_', ' ')} those in PASSAGE {n}"
             for where, n in sorted(lists.items(), reverse=True)
         )
-        # not a question for yes or no
-        begin = 'Begin with "That is not allowed". ' if _OPEN.search(question) else ""
         lines.append(
             "That rule names no penalty of its own: the stewards decide. A reader wants to know "
-            "three things, in this order: whether it is allowed, what the driver can still do "
-            f"about it if a passage says so, and what it can cost. {begin}For the last, say that "
+            "four things, in this order: whether it is allowed, what the rule forbids or requires, "
+            "what the driver can still do about it if a passage says so, and what it can cost. "
+            "For the last, say that "
             f"the stewards can give a penalty and which ones they can choose from, {choices}: "
             "name up to five of them in the answer, the mildest first, each only for the session "
-            "whose passage lists it. Never say that a certain one follows, and leave out who can "
-            'appeal. Write "practice or qualifying" for LTCS and "the race or sprint" for TTCS, '
+            'whose passage lists it, and never write "the penalties below". Never say that a '
+            "certain one follows, and leave out who can appeal. Write "
+            '"practice or qualifying" for LTCS and "the race or sprint" for TTCS, '
             "without those letters."
         )
+        lines.append(_opening(question, rules))
     return "\n".join(filter(None, lines))
+
+
+def _opening(question: str, rules: Collection[str]) -> str:
+    """How the answer has to begin: with the rule itself, and as what it is. The rule on leaving
+    the track forbids keeping a place but orders nothing; the one on blame forbids nothing."""
+    kept = "a driver may not gain a lasting advantage by leaving the track"
+    if place_gained_off_track(question):
+        if asks_to_give_it_back(question):
+            return f'Begin the answer with "Yes: {kept}".'
+        if _OPEN.search(question):
+            return f'Begin the answer with "That is not allowed: {kept}".'
+    if not _OPEN.search(question):  # a question for yes or no
+        return ""
+    if all("to blame" in phrase for phrase in rules):
+        return (
+            'Begin the answer with "The stewards can give a penalty if it is clear that the '
+            'driver was wholly or predominantly to blame".'
+        )
+    return 'Begin the answer with "That is not allowed: " and a sentence on what the rule forbids.'
 
 
 def phrase_in(phrase: str, chunk: Chunk) -> bool:

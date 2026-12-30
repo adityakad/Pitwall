@@ -1,5 +1,5 @@
 {
-  "_comment": "CI gate for `make eval-ci` (34-question subset: 28 in scope, 6 out of scope). One in-scope question is worth 0.036, so 0.84 allows 4 citation misses out of 28. Of 28 answers, 0.81 allows 5 that leave out a fact they should state. No answer may bring up a later-year change that nothing it cites backs. The gate tests the deployed setup (hybrid).",
+  "_comment": "CI gate for `make eval-ci` (35-question subset: 29 in scope, 6 out of scope). One in-scope question is worth 0.034, so 0.84 allows 4 citation misses out of 29. Of 29 answers, 0.81 allows 5 that leave out a fact they should state. No answer may bring up a later-year change that nothing it cites backs. The gate tests the deployed setup (hybrid).",
   "setup": "hybrid",
   "min": {
     "citation_accuracy": 0.84,

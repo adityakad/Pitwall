@@ -71,7 +71,7 @@ def test_overtaking_off_the_track_leads_to_the_rule_and_the_penalties(question):
     hits = read(question, OTHER)
     assert ids(hits) == ["B1.8.6", "B7.2.4", "B1.9.3", "B1.9.5"]  # a place is gained in a race
     told = about_the_incident(question, hits)
-    assert "PASSAGE 1 has the rule" in told and "the place has to be given back" in told
+    assert "PASSAGE 1 has the rule" in told and "keeping the place is against this rule" in told
     assert "in race or sprint those in PASSAGE 4" in told
     assert told in build_prompt(question, hits)
 
@@ -99,14 +99,27 @@ def test_the_list_is_the_one_for_the_session():
     assert session_asked_about(asked) is None
 
 
-def test_only_an_open_question_is_told_how_to_begin():
-    begin = 'Begin with "That is not allowed"'
-    for question, told in (
-        ("What happens if a driver overtakes off the track?", True),
-        ("A driver cuts a corner and gains a place. What is the penalty?", True),
-        ("Can a driver overtake off the track?", False),
-    ):
-        assert (begin in about_the_incident(question, read(question))) == told
+KEPT = "a driver may not gain a lasting advantage by leaving the track"
+
+
+@pytest.mark.parametrize(
+    ("question", "begins"),
+    [
+        ("What happens if a driver overtakes off the track?", f"That is not allowed: {KEPT}"),
+        ("A driver cuts a corner and gains a place. What now?", None),  # asks for no penalty
+        ("A driver cuts a corner and gains a place. What is the penalty?", KEPT),
+        ("Does a driver have to give the position back after passing off track?", f"Yes: {KEPT}"),
+        ("Must a driver return a place gained by cutting a corner?", f"Yes: {KEPT}"),
+        ("What is the penalty for exceeding track limits?", "That is not allowed: "),
+        ("What happens if a driver causes a collision?", "The stewards can give a penalty if"),
+        ("Can a driver overtake off the track?", None),  # a question for yes or no
+    ],
+)
+def test_an_answer_begins_with_the_rule_as_what_it_is(question, begins):
+    """It forbids keeping a place, orders nothing, and the one on blame doesn't forbid at all."""
+    last = about_the_incident(question, read(question)).split("\n")[-1]
+    assert last.startswith("Begin the answer with") == (begins is not None)
+    assert begins is None or begins in last
 
 
 @pytest.mark.parametrize(
@@ -116,6 +129,7 @@ def test_only_an_open_question_is_told_how_to_begin():
         "Who must the Race Director stay in radio contact with while cars are allowed on track?",
         "What happens if a team spends 1% more than the cost cap allows?",
         "What's the punishment for using too many engine parts?",  # not something a driver did
+        "Must a driver return to the pit lane after a red flag?",
         "How long is the race?",
     ],
 )

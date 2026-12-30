@@ -128,14 +128,21 @@ _WHAT_FOLLOWS = _words(
     r"(?:gives?|giving|hand|hands|handing) .{0,30}\bback|"
     r"(?:can|may|could) (?:a|the|one|any|another) (?:f1 )?(?:driver|car)"
 )
+_GIVEN_BACK = _words(
+    r"(?:have|has|need|needs|must|should|required|obliged)\b.{0,40}\b(?:give|hand|return)"
+)
 
 
 def phrases_asked_about(question: str) -> list[str]:
     """The same for a question to the chat, if it asks what follows from what a driver did, or
     whether that is legal. "What counts as going off the track?" doesn't: search finds that."""
-    if not _WHAT_FOLLOWS.search(question):
+    if not (_WHAT_FOLLOWS.search(question) or asks_to_give_it_back(question)):
         return []
     return [phrase for phrase in phrases_for(question) if phrase in _OF_DRIVING]
+
+
+def asks_to_give_it_back(question: str) -> bool:
+    return bool(_GIVEN_BACK.search(question))
 
 
 # The rule never says "overtake": it says "lasting advantage".
@@ -167,8 +174,8 @@ def place_gained_off_track(text: str) -> str:
         return ""
     return (
         "Passing another car while off the track, or re-joining ahead of it, is an advantage "
-        "gained by leaving the track. It is a lasting one unless the place is given back. So the "
-        "place has to be given back: keeping it is against this rule."
+        "gained by leaving the track. It is a lasting one unless the place is given back, so "
+        "keeping the place is against this rule."
     )
 
 
