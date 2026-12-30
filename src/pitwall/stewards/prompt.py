@@ -106,8 +106,11 @@ def _place_gained(incident: str) -> str:
     if not (told := place_gained_off_track(incident)):
         return ""
     return (
-        f"{told} If the description doesn't say that the place was given back, take it that it "
-        'wasn\'t: the outcome is then "against", and whether it was given back is an open fact.'
+        f"{told} In the reason, say that a driver may not gain a lasting advantage by leaving the "
+        "track. If the description doesn't say whether the place was given back, take it that it "
+        'wasn\'t: the outcome is then "against", and there is an open fact, "Was the place given '
+        'back?", with the answers "The driver gave the place back." and "The driver kept the '
+        'place."'
     )
 
 

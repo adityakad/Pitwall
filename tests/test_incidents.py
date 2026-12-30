@@ -159,7 +159,9 @@ def test_a_verdict_is_told_what_gaining_a_place_is():
     assert told in verdict_prompt("A driver overtakes another car off the racing track.", hits)
     assert told in verdict_prompt("A car goes off the circuit and comes back ahead.", hits)
     assert told not in verdict_prompt("A driver leaves the track and hits a wall.", hits)
-    assert "take it that it wasn't" in verdict_prompt("He overtakes me off the track.", hits)
+    told = verdict_prompt("He overtakes me off the track.", hits)
+    assert "take it that it wasn't" in told and '"Was the place given back?"' in told
+    assert "may not gain a lasting advantage" in told
 
 
 def test_who_is_pushed_off_gains_nothing():

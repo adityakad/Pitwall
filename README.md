@@ -444,7 +444,7 @@ An incident that something was fixed for says little about the next one, so ever
 
 The second row is the lesson. By then all 60 older incidents had the right outcome, and new ones did no better than before: the fixes had taught it those incidents, not the rulebook. What was missing was the rule itself, which the model never got to read for one in four. That needed another way to search, not another special case. It now reads the rule for 24 of the last 28 that have one.
 
-One incident is worth three points here, so the three rows don't differ by much. Of the 90 incidents it has been improved on, 82 are fully right, and 86 have the right outcome. When it is wrong, it mostly doesn't find the rule and says so, or says that it depends. In one of the 30 it said that something was legal which isn't: crossing the line twice after practice, which is allowed only for a practice start.
+One incident is worth three points here, so the three rows don't differ by much. Of the 93 incidents it has been improved on, 85 are fully right, and 89 have the right outcome. When it is wrong, it mostly doesn't find the rule and says so, or says that it depends. In one of the 30 it said that something was legal which isn't: crossing the line twice after practice, which is allowed only for a practice start.
 
 ```bash
 make eval-incidents      # all of them -> evals/incidents.md and the evals page (up to 240 calls, to two models)
