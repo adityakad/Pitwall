@@ -4138,7 +4138,7 @@ mark {
 
 /* the lower the window, the fewer examples: the column ends above the parts of the car */
 @media (max-height: 830px) and (min-width: 960px) {
-  .examples li:nth-child(3),
+  .examples li:nth-child(1),
   .examples li:nth-child(5),
   .examples li:nth-child(6) {
     display: none;
@@ -4147,7 +4147,7 @@ mark {
 
 @media (max-height: 660px) and (min-width: 960px),
   (max-height: 830px) and (min-width: 960px) and (max-width: 1240px) {
-  .examples li:nth-child(1),
+  .examples li:nth-child(3),
   .examples li:nth-child(4) {
     display: none;
   }
