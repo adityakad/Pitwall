@@ -1,12 +1,14 @@
 # Eval results
 
-Generated 2026-12-30 08:54 UTC from commit `d9a9f5e`.
+Generated 2026-12-30 08:54 UTC from commit `0200625`.
 Dataset: `evals/questions.jsonl` (all: 190 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `gemini-3.1-flash-lite`.
 Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).
 
 | Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Completeness | Refusal acc. | False changes | p50 latency | Avg tokens in / out | Est. cost / 1k questions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | `hybrid` | 96.5% | 0.817 | 98.2% | 98.2% | 98.2% | 96.4% | 100.0% | 0 | 5.2 s | 3837 / 1671 | $5.33 |
+
+**What this measured.** The run of 28 December by the 2027 rules (175 of 186 right), brought up to date on 30 December: four new questions (`e036` to `e039`, after a visitor's question got no good answer) and two older ones for which the model now reads something else were asked and judged. The fix was made with the four in view, and judged several times on the way, so they show that this failure is gone, not how PitWall does on questions it hasn't seen. Now 179 of 190 are right. The latency was measured while the machine was busy with other work.
 
 171 in-scope and 19 out-of-scope questions per setup.
 
