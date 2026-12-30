@@ -1,25 +1,25 @@
 # Eval results
 
-Generated 2026-12-26 09:15 UTC from commit `a2ed399`.
-Dataset: `evals/questions.jsonl` (all: 180 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `gemini-3.1-flash-lite`.
+Generated 2026-12-30 08:41 UTC from commit `a843a23`.
+Dataset: `evals/questions.jsonl` (all: 184 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `gemini-3.1-flash-lite`.
 Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).
 
 | Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Completeness | Refusal acc. | False changes | p50 latency | Avg tokens in / out | Est. cost / 1k questions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `hybrid` | 97.5% | 0.828 | 97.5% | 98.1% | 98.7% | 96.8% | 100.0% | 0 | 3.8 s | 3991 / 1704 | $5.46 |
+| `hybrid` | 96.4% | 0.820 | 97.6% | 98.2% | 98.8% | 96.9% | 100.0% | 0 | 3.8 s | 4026 / 1719 | $5.50 |
 
-**What this measured.** The first version with all six sections that is good enough to go live. In one pass 165 of 180 were right: 140 of the 152 older questions, the same as on the version before, and 25 of the 28 new ones. Then five faults were fixed that reading the answers had shown (limits added up, one more engine this season not told at once, "unless" turned around, an article named without a quote, a short answer said twice). Nine questions got another prompt by that and were asked again (`s042`, `s043`, `e005`, `e006`, `e033`, `e034`, `e035`, `n003`, `n017`); seven answers that code changed were judged again (`s006`, `s013`, `s035`, `s045`, `t064`, `t065`, `t075`). That gave 145 and 25. The other 164 are from the one pass.
+**What this measured.** The run of 26 December (170 of 180 right), brought up to date on 30 December: four new questions (`e036` to `e039`, after a visitor's question got no good answer) and six older ones for which the model now reads something else were asked and judged. The fix was made with the four in view, so they show that this failure is gone, not how PitWall does on questions it hasn't seen. Now 174 of 184 are right.
 
-161 in-scope and 19 out-of-scope questions per setup.
+165 in-scope and 19 out-of-scope questions per setup.
 
 ## By kind of question
 
 | Setup | Questions | In + out of scope | Hit@5 | Citation acc. | Answer rate | Faithfulness | Completeness | Refusal acc. |
 |---|---|---|---|---|---|---|---|---|
-| `hybrid` | rulebook's words | 85 + 12 | 96.5% | 100.0% | 100.0% | 100.0% | 96.5% | 100.0% |
-| `hybrid` | everyday words | 31 + 4 | 96.8% | 93.5% | 96.8% | 100.0% | 93.3% | 100.0% |
+| `hybrid` | rulebook's words | 85 + 12 | 96.5% | 100.0% | 100.0% | 100.0% | 97.6% | 100.0% |
+| `hybrid` | everyday words | 35 + 4 | 91.4% | 94.3% | 97.1% | 100.0% | 94.1% | 100.0% |
 | `hybrid` | about 2027 | 16 + 1 | 100.0% | 100.0% | 100.0% | 93.8% | 100.0% | 100.0% |
-| `hybrid` | general, financial and operational | 29 + 2 | 100.0% | 93.1% | 93.1% | 96.3% | 100.0% | 100.0% |
+| `hybrid` | general, financial and operational | 29 + 2 | 100.0% | 93.1% | 93.1% | 96.3% | 96.3% | 100.0% |
 
 **Definitions** (in-scope = questions the regulations answer; out-of-scope = the ones they don't)
 
@@ -46,6 +46,8 @@ Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).
 - `s030` How are teams told that a Virtual Safety Car has been deployed in a race? expected B5.12.1; got B5.13.2, B5.12, Appendix A1, B5.13.1, B7.2.4
 - `s052` How many demonstration events can a team run with a current car? expected B11.7.1; got B11.7.2, B11.2.7, B11.7.3, B11.2.7, B11.2.7
 - `e010` How much space is there between cars lined up on the grid? expected B5.1.2; got B2.3.4, B2.5.4, B2.5.4, B2.3.4, B5.10.2
+- `e038` A driver cuts a corner and gains a place. What is the penalty? expected B1.8.6; got B1.9.6, B1.9.5, B1.9.6, B1.9.6, B1.9.3
+- `e039` What happens if a driver blocks another car in qualifying? expected B4.1.1; got B2.2.3, B2.4.3, B2.4.3, B2.5.4, B2.4.2
 
 **Citation misses**
 
@@ -63,8 +65,8 @@ Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).
 
 - `s021` If a qualifying session is interrupted, is the lost running time made up? Not stated: not necessarily if no car could still have started a timed lap
 - `s032` What happens around the track when the Safety Car is deployed? Not stated: the message SAFETY CAR DEPLOYED
-- `s043` Do drivers with a new power unit manufacturer get extra power unit elements? Not stated: in 2026 every driver gets it
 - `e013` How many sets of intermediates does each driver get on a sprint weekend? Not stated: a sixth only if intermediates were used in FP1, Sprint Qualifying or the Sprint
 - `e016` How much battery energy can be recovered per lap? Not stated: 8.5 MJ; up to 0.5 MJ more under conditions; the limit may be lower at some Competitions
+- `r021` How much wind tunnel time does the team that won the championship get? Not stated: the base limits are 320 runs, 80 hours of wind-on time and 400 hours of occupancy (or the results: 224, 56 and 280)
 
 </details>

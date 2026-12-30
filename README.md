@@ -19,7 +19,7 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 
 **What to look at**
 
-- **[The evals page](https://pitwall-web-one.vercel.app/evals)** shows how often it is right: 180 questions with known answers, 35 of them worded the way people ask, 17 about 2027 and 31 about points, money and the factory, each with what PitWall said, and why it was marked wrong or what it left out. It also explains [what the numbers decided](https://pitwall-web-one.vercel.app/evals#decisions), such as hybrid search without a reranker.
+- **[The evals page](https://pitwall-web-one.vercel.app/evals)** shows how often it is right: 184 questions with known answers, 39 of them worded the way people ask, 17 about 2027 and 31 about points, money and the factory, each with what PitWall said, and why it was marked wrong or what it left out. It also explains [what the numbers decided](https://pitwall-web-one.vercel.app/evals#decisions), such as hybrid search without a reranker.
 - **Every answer explains itself.** Open "How this was answered" under one to see where each search ranked every article, what the model read, the tokens, the time and the cost ([an example](https://pitwall-web-one.vercel.app/answer/halo)).
 - **Every citation is checked against the source.** The model must quote the passage it cites; quotes that aren't in that passage are dropped, and an answer with no verified quote becomes a refusal ([`answer/verify.py`](src/pitwall/answer/verify.py)).
 - **Was that legal?** [Describe what happened](https://pitwall-web-one.vercel.app/was-that-legal), and a light panel beside the track shows the verdict: the rule that decides it and the penalty it names, both quoted word for word ([Was that legal?](#was-that-legal)).
@@ -257,7 +257,7 @@ Citations whose quote isn't in the cited passage are dropped even when others su
 
 **Lists.** A long list is often quoted by the start of each item: "no more than: a. 3 engines (ICE) b. 3 turbochargers (TC)". That is accepted when every part is word for word and in order, and is shown with "…" wherever text was left out. Quotes that fail are returned as `dropped_quotes`, so the evals show what was thrown away.
 
-**What happens if …?** "What happens if a driver overtakes off the track?" was refused, although the rule was among the passages: it never says "overtake", only "lasting advantage", and names no penalty. So a question about what a driver did, and what follows from it, now uses the same list of usual incidents as "Was that legal?" below ([`incidents.py`](src/pitwall/answer/incidents.py)). The model gets the rule on it, a line on what a place gained off the track is in that rule's words, and, if the rule names no penalty, the list the stewards choose from in that session.
+**What happens if …?** "What happens if a driver overtakes off the track?" was refused, although the rule was among the passages: it never says "overtake", only "lasting advantage", and names no penalty. So a question about what a driver did, and what follows from it, now uses the same list of usual incidents as "Was that legal?" below ([`incidents.py`](src/pitwall/answer/incidents.py)). The model gets the rule on it, a line on what a place gained off the track is in that rule's words, and, if the rule names no penalty, the list the stewards choose from in that session. Code also decides how the answer opens, as the rule says it: the one on leaving the track forbids keeping a place, but orders nobody to give it back, and the one on blame forbids nothing.
 
 ### Was that legal?
 
@@ -355,15 +355,16 @@ You can [move the line yourself](https://pitwall-web-one.vercel.app/evals#decisi
 
 ## Evals
 
-[`evals/questions.jsonl`](evals/questions.jsonl) holds 180 questions, each with the article ids a correct answer should cite, the facts it must state, and a short reference answer for reviewers:
+[`evals/questions.jsonl`](evals/questions.jsonl) holds 184 questions, each with the article ids a correct answer should cite, the facts it must state, and a short reference answer for reviewers:
 
 - **97 in the rulebook's words** (85 the regulations answer, 12 they don't), drafted from the regulation text and reviewed by a person;
 - **35 in everyday words** (31 and 4), written before the fixes they were meant to measure and since reviewed by a person. They include three PitWall got wrong on the live site: "how many pu can a driver use in a year?" and two like it;
+- **4 more in everyday words** (`e036` to `e039`), after a visitor asked "what happens if a driver overtakes off of racing track" on 29 December and got no good answer. The fix was made with them in view, so they show that this failure is gone and not how PitWall does on new questions. No person has reviewed them yet;
 - **17 about 2027** (16 and 1), written with the 2027 rulebooks: what changes, what stays, what is new, gone or renumbered. No person has reviewed these yet;
 - **31 on the general, financial and operational rules** (29 and 2). Three were in the first group, such as the cost cap, which PitWall had to refuse while it read only two sections. The other 28 were drafted by Claude and checked by Claude against the full articles, not yet by a person;
 - the ones that must be refused are race results, people, tickets, other series and general knowledge.
 
-34 of them (`"ci": true`, 28 in scope and 6 out) form the CI subset.
+35 of them (`"ci": true`, 29 in scope and 6 out) form the CI subset.
 
 | Metric | What it measures |
 |---|---|
@@ -378,7 +379,7 @@ You can [move the line yourself](https://pitwall-web-one.vercel.app/evals#decisi
 ```bash
 make eval-retrieval   # retrieval metrics for all 4 setups, no LLM calls (~5 min, most of it the reranker)
 make eval             # everything: answers + judge for all setups (~1,200 Gemini calls)
-make eval-ci          # the 34-question subset on hybrid, checked against evals/thresholds.json
+make eval-ci          # the 35-question subset on hybrid, checked against evals/thresholds.json
 ```
 
 Every question's retrieved chunks, answer, citations and judge verdict are saved to `evals/runs/<setup>.jsonl`. An answer is reused only while everything the model was sent is unchanged. Re-runs retry errored questions, so a run interrupted by a quota limit resumes where it stopped.
@@ -390,16 +391,17 @@ The deployed setup (`hybrid`; answers: `gemini-3.5-flash-lite`, judge: `gemini-3
 | Questions | | Hit@5 | Citation acc. | Answer rate | Faithfulness | Completeness | Refusal acc. | False changes |
 |---|---|---|---|---|---|---|---|---|
 | in the rulebook's words | before | 94.1% | 92.9% | 92.9% | 94.9% | not checked | 100% | not counted |
-| | **now** | **96.5%** | **100%** | **100%** | **100%** | **96.5%** | **100%** | **0** |
+| | **now** | **96.5%** | **100%** | **100%** | **100%** | **97.6%** | **100%** | **0** |
 | in everyday words | before | 64% (18 / 28) | 54% (15 / 28) | | | not checked | 3 of 4 | not counted |
-| | **now** | **96.8%** | **93.5%** | **96.8%** | **100%** | **93.3%** | **4 of 4** | **0** |
+| | **now** | **91.4%** | **94.3%** | **97.1%** | **100%** | **94.1%** | **4 of 4** | **0** |
 | about 2027 | **now** | **16 of 16** | **16 of 16** | **16 of 16** | **15 of 16** | **16 of 16** | **1 of 1** | **0** |
-| general, financial and operational | **now** | **29 of 29** | **27 of 29** | **27 of 29** | **26 of 27** | **27 of 27** | **2 of 2** | **0** |
+| general, financial and operational | **now** | **29 of 29** | **27 of 29** | **27 of 29** | **26 of 27** | **26 of 27** | **2 of 2** | **0** |
 
-- **What "now" measured.** All 180 questions, on 26 December 2026. In one pass 165 were right: 140 of the 152 older ones, as many as on the version before, and 25 of the 28 about the new sections. Reading the answers led to five fixes. "3 engines and one more this season" was told as "4 engines", or as 3 with the fourth further down, "unless" was turned around, some articles were named without a quote, and a short answer was sometimes said twice. Only what these change was done again: nine questions were asked anew, and seven more answers were judged anew. That made it 170. So these numbers are a little kinder than those of questions PitWall has never seen.
-- **170 of 180 are right.** Four answers leave something out (`s021`, `s032`, `s043`, `e013`), three are refusals although the rule was there to read (`e022`, `r006`, `r018`), two say more than their quotes back (`n016`, `r025`), and one takes the wrong limit (`e016`).
+- **What "now" measured.** All 180 questions of that day, on 26 December 2026. In one pass 165 were right: 140 of the 152 older ones, as many as on the version before, and 25 of the 28 about the new sections. Reading the answers led to five fixes. "3 engines and one more this season" was told as "4 engines", or as 3 with the fourth further down, "unless" was turned around, some articles were named without a quote, and a short answer was sometimes said twice. Only what these change was done again: nine questions were asked anew, and seven more answers were judged anew. That made it 170. So these numbers are a little kinder than those of questions PitWall has never seen.
+- **Since then**, on 30 December: the four new questions, and the six older ones for which the model now reads something else. Nothing else was asked again, as nothing it is sent had changed. One of the six got better (`s043`) and one worse (`r021`, which no longer names the number of runs). Hit@5 in everyday words went down because search alone finds the rule for only two of the four new ones; the other two get it from the [list of usual incidents](src/pitwall/answer/incidents.py).
+- **174 of 184 are right.** Four answers leave something out (`s021`, `s032`, `e013`, `r021`), three are refusals although the rule was there to read (`e022`, `r006`, `r018`), two say more than their quotes back (`n016`, `r025`), and one takes the wrong limit (`e016`).
 - The judge became stricter about later years since "before", and now sees what abbreviations and named articles stand for, so the faithfulness figures aren't measured in quite the same way.
-- **Thinking costs most.** An answer now costs an estimated $5.46 per 1,000. The version before cost $1.73, and the one before that $0.84. Half of them take less than 3.8 seconds, where it was 1.4. The model writes seven times as much, nearly all of it before it answers. On 30 hard questions that took it from 15 right to 23, more than any change of wording did, and on the free tier it costs only time.
+- **Thinking costs most.** An answer now costs an estimated $5.50 per 1,000. The version before cost $1.73, and the one before that $0.84. Half of them take less than 3.8 seconds, where it was 1.4. The model writes seven times as much, nearly all of it before it answers. On 30 hard questions that took it from 15 right to 23, more than any change of wording did, and on the free tier it costs only time.
 
 [`evals/results.md`](evals/results.md) lists every miss, with what was retrieved and cited.
 
@@ -409,7 +411,7 @@ The deployed setup (`hybrid`; answers: `gemini-3.5-flash-lite`, judge: `gemini-3
 make eval-publish NAME="Shorter prompt" CHANGED="The instructions lost a third of their length."
 ```
 
-**Search alone, same version** (hit@5, no LLM calls):
+**Search alone** (hit@5 on the 180 questions of 26 December, no LLM calls):
 
 | Setup | Rulebook's words | Everyday words | About 2027 | General, financial, operational | All 161 | MRR@5 |
 |---|---|---|---|---|---|---|
@@ -425,7 +427,7 @@ make eval-publish NAME="Shorter prompt" CHANGED="The instructions lost a third o
 
 - **Each question lists the facts its answer must state** (`must_say`): the direct answer, plus any exception, extra or condition that changes it in a case the question covers. An AI model wrote the lists from the rules; no person has checked them yet.
 - **The judge points, code checks.** For each fact the judge copies the words of the answer that state it, and code looks for those words in the answer ([`completeness.py`](src/pitwall/evals/completeness.py)). A fact without a verdict, or with words that aren't there, is asked again and otherwise reported as not checked, never as stated.
-- **Ten questions fit in one call**, because the rules themselves aren't needed: 16 extra calls for a full run, 3 in CI. In CI at most five of 28 answers may leave something out.
+- **Ten questions fit in one call**, because the rules themselves aren't needed: 16 extra calls for a full run, 3 in CI. In CI at most five of 29 answers may leave something out.
 - **Is the judge right?** The model that wrote the lists also read and marked all 128 answers, before the judge saw them. The two agreed on every one. Then one fact was cut out of each of 62 answers, and the judge noticed 58 times. In the other four, the rest of the answer still said it, at least in part. It also flags the answer that went wrong. That is good agreement between two AI models, not proof that a person would agree.
 
 #### Verdicts on incidents
@@ -704,7 +706,7 @@ A public demo shares one free Gemini quota, so `/ask` has guards (in memory, per
 
 | Guard | Default | Response |
 |---|---|---|
-| Prepared answers | the 20 suggested questions | never reach Gemini (`"prepared_on": "2026-12-22"`) |
+| Prepared answers | the 21 suggested questions | never reach Gemini (`"prepared_on": "2026-12-22"`) |
 | Checked answers | the eval's questions that were answered right | the same |
 | Answer cache | 256 questions, [other wordings](#asked-before-in-other-words) included | repeat questions cost nothing (`"cached": true`) |
 | Per client | 5 a minute, 50 a day | 429 with a message |

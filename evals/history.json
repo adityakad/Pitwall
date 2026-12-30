@@ -440,5 +440,103 @@
    ],
    "false_changes": 0
   }
+ },
+ {
+  "date": "2026-12-30",
+  "commit": "a843a23",
+  "name": "What happens if",
+  "changed": "Four new questions about what follows when a driver breaks a rule, after a visitor's question got no good answer. Six older questions were asked again because the model now reads something else for them; the other answers are unchanged.",
+  "rulebook": {
+   "found": [
+    82,
+    85
+   ],
+   "cited": [
+    85,
+    85
+   ],
+   "faithful": [
+    85,
+    85
+   ],
+   "complete": [
+    83,
+    85
+   ],
+   "refused": [
+    12,
+    12
+   ],
+   "false_changes": 0
+  },
+  "everyday": {
+   "found": [
+    32,
+    35
+   ],
+   "cited": [
+    33,
+    35
+   ],
+   "faithful": [
+    34,
+    34
+   ],
+   "complete": [
+    32,
+    34
+   ],
+   "refused": [
+    4,
+    4
+   ],
+   "false_changes": 0
+  },
+  "next_season": {
+   "found": [
+    16,
+    16
+   ],
+   "cited": [
+    16,
+    16
+   ],
+   "faithful": [
+    15,
+    16
+   ],
+   "complete": [
+    16,
+    16
+   ],
+   "refused": [
+    1,
+    1
+   ],
+   "false_changes": 0
+  },
+  "other_sections": {
+   "found": [
+    29,
+    29
+   ],
+   "cited": [
+    27,
+    29
+   ],
+   "faithful": [
+    26,
+    27
+   ],
+   "complete": [
+    26,
+    27
+   ],
+   "refused": [
+    2,
+    2
+   ],
+   "false_changes": 0
+  }
  }
 ]

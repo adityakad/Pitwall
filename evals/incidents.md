@@ -4,8 +4,8 @@ Written with AI from the 2026 rulebook, always before PitWall judged them. Not r
 
 | Incidents | n | Rule was read | Outcome right | Right rule quoted | Penalty right | A wrong penalty shown | Someone named |
 |---|---|---|---|---|---|---|---|
-| all | 120 | 94% | 93% | 92% | 96% | 0 | 0 |
-| used while building | 90 | 96% | 96% | 95% | 97% | 0 | 0 |
+| all | 123 | 94% | 93% | 92% | 96% | 0 | 0 |
+| used while building | 93 | 97% | 96% | 95% | 97% | 0 | 0 |
 | held out | 30 | 86% | 87% | 82% | 95% | 0 | 0 |
 
 | | What happened | Verdict | Outcome | Rule | Penalty |
@@ -39,7 +39,7 @@ Written with AI from the 2026 rulebook, always before PitWall judged them. Not r
 | t27 | Two cars touch in the first corner of the race and one of them has to retire. | depends | yes | yes | yes |
 | t28 | The race has been stopped with a red flag, and the team puts new tyres on the car in the pit lane. | allowed | yes | yes | n/a |
 | t29 | What will the weather be like in Monza on Sunday? | not covered | yes | n/a | n/a |
-| t30 | A driver leaves the track in the race and gains a place by doing so. | depends | yes | yes | yes |
+| t30 | A driver leaves the track in the race and gains a place by doing so. | against | yes | yes | yes |
 | h01 | The red light at the end of the pit lane is on, but a driver drives out onto the track anyway during the race. | against | yes | yes | yes |
 | h02 | A driver goes too fast while the Virtual Safety Car is out in the race. | against | yes | yes | yes |
 | h03 | During the Virtual Safety Car, a driver coming out of the pits passes a car on the track before the second safety car line. | allowed | yes | yes | n/a |
@@ -100,6 +100,9 @@ Written with AI from the 2026 rulebook, always before PitWall judged them. Not r
 | n28 | Sainz and Piastri bang wheels on the last lap of the race. Both make it to the finish. | depends | yes | yes | yes |
 | n29 | A driver does a second lap to the grid before the race, driving slowly through the pit lane in between. | allowed | yes | yes | n/a |
 | n30 | In the race a team fits the front tyres of one set with the rear tyres of another set of the same type. | depends | **no** | yes | yes |
+| w01 | what happens if a driver overtakes off of racing track | against | yes | yes | yes |
+| w02 | A car goes off the circuit at turn 4 and comes back ahead of the car it was fighting. | against | yes | yes | yes |
+| w03 | A driver overtakes off track and then gives the position back. | allowed | yes | yes | n/a |
 | u01 | The lights on the Safety Car have gone out and the restart is near. The driver in second pulls up right beside the leader. | against | yes | yes | yes |
 | u02 | The red flag comes out in first practice, and a driver goes back to the pits at full speed. | not covered | **no** | **no** | n/a |
 | u03 | The race has just been stopped with a red flag. On the way back to the pit lane a driver overtakes another car. | against | yes | yes | yes |
