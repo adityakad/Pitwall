@@ -411,12 +411,15 @@ def about_the_incident(question: str, hits: list[RetrievedChunk]) -> str:
 def _opening(question: str, rules: Collection[str]) -> str:
     """How the answer has to begin: with the rule itself, and as what it is. The rule on leaving
     the track forbids keeping a place but orders nothing; the one on blame forbids nothing."""
-    kept = "a driver may not gain a lasting advantage by leaving the track"
+    kept = "driver may not gain a lasting advantage by leaving the track"
     if place_gained_off_track(question):
         if asks_to_give_it_back(question):
-            return f'Begin the answer with "Yes: {kept}".'
+            return (
+                "No rule orders it, and none lets the driver keep the place, so answer with "
+                f'neither yes nor no. Begin the answer with "A {kept}".'
+            )
         if _OPEN.search(question):
-            return f'Begin the answer with "That is not allowed: {kept}".'
+            return f'Begin the answer with "That is not allowed: a {kept}".'
     if not _OPEN.search(question):  # a question for yes or no
         return ""
     if all("to blame" in phrase for phrase in rules):

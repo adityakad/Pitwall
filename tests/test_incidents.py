@@ -99,17 +99,23 @@ def test_the_list_is_the_one_for_the_session():
     assert session_asked_about(asked) is None
 
 
-KEPT = "a driver may not gain a lasting advantage by leaving the track"
+KEPT = "driver may not gain a lasting advantage by leaving the track"
 
 
 @pytest.mark.parametrize(
     ("question", "begins"),
     [
-        ("What happens if a driver overtakes off the track?", f"That is not allowed: {KEPT}"),
+        ("What happens if a driver overtakes off the track?", f"That is not allowed: a {KEPT}"),
         ("A driver cuts a corner and gains a place. What now?", None),  # asks for no penalty
         ("A driver cuts a corner and gains a place. What is the penalty?", KEPT),
-        ("Does a driver have to give the position back after passing off track?", f"Yes: {KEPT}"),
-        ("Must a driver return a place gained by cutting a corner?", f"Yes: {KEPT}"),
+        (
+            "Does a driver have to give the position back after passing off track?",
+            f'neither yes nor no. Begin the answer with "A {KEPT}',
+        ),
+        (
+            "Must a driver return a place gained by cutting a corner?",
+            f'neither yes nor no. Begin the answer with "A {KEPT}',
+        ),
         ("What is the penalty for exceeding track limits?", "That is not allowed: "),
         ("What happens if a driver causes a collision?", "The stewards can give a penalty if"),
         ("Can a driver overtake off the track?", None),  # a question for yes or no
@@ -118,7 +124,7 @@ KEPT = "a driver may not gain a lasting advantage by leaving the track"
 def test_an_answer_begins_with_the_rule_as_what_it_is(question, begins):
     """It forbids keeping a place, orders nothing, and the one on blame doesn't forbid at all."""
     last = about_the_incident(question, read(question)).split("\n")[-1]
-    assert last.startswith("Begin the answer with") == (begins is not None)
+    assert ("Begin the answer with" in last) == (begins is not None)
     assert begins is None or begins in last
 
 
