@@ -19,7 +19,7 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 
 **What to look at**
 
-- **[The evals page](https://pitwall-web-one.vercel.app/evals)** shows how often it is right: 186 questions with known answers, 35 of them worded the way people ask, 23 that name a season and 31 about points, money and the factory, each with what PitWall said, and why it was marked wrong or what it left out. It also explains [what the numbers decided](https://pitwall-web-one.vercel.app/evals#decisions), such as hybrid search without a reranker.
+- **[The evals page](https://pitwall-web-one.vercel.app/evals)** shows how often it is right: 190 questions with known answers, 39 of them worded the way people ask, 23 that name a season and 31 about points, money and the factory, each with what PitWall said, and why it was marked wrong or what it left out. It also explains [what the numbers decided](https://pitwall-web-one.vercel.app/evals#decisions), such as hybrid search without a reranker.
 - **Every answer explains itself.** Open "How this was answered" under one to see where each search ranked every article, what the model read, the tokens, the time and the cost ([an example](https://pitwall-web-one.vercel.app/answer/halo)).
 - **Every citation is checked against the source.** The model must quote the passage it cites; quotes that aren't in that passage are dropped, and an answer with no verified quote becomes a refusal ([`answer/verify.py`](src/pitwall/answer/verify.py)).
 - **Was that legal?** [Describe what happened](https://pitwall-web-one.vercel.app/was-that-legal), and a light panel beside the track shows the verdict: the rule that decides it and the penalty it names, both quoted word for word ([Was that legal?](#was-that-legal)).
@@ -34,7 +34,7 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 - **Other AI assistants can use it.** An MCP server lets Claude, ChatGPT or a code editor search, read and compare the rules themselves. [Try its tools live](https://pitwall-web-one.vercel.app/connect), or read [how it works](#use-it-from-another-assistant).
 - **An answer is a link.** Share one and the link itself carries it: nothing is stored, and a signature proves PitWall wrote it ([Shared answers](#shared-answers)).
 - **Suggested questions answer at once.** The free host sleeps when nobody visits, so the 20 questions the page suggests are answered ahead of time by the same pipeline and shipped with the web app ([Prepared answers](#prepared-answers)).
-- **CI runs the evals.** Every relevant push answers a 35-question subset with live Gemini calls and fails below a threshold in [`evals/thresholds.json`](evals/thresholds.json) ([CI](#ci)).
+- **CI runs the evals.** Every relevant push answers a 36-question subset with live Gemini calls and fails below a threshold in [`evals/thresholds.json`](evals/thresholds.json) ([CI](#ci)).
 - **Visitors mark its homework.** "Was this right?" under each answer is kept with that answer's trace, and a wrong one becomes a draft of an eval question ([Observability](#observability)).
 - **Tracing and cost per request.** Each request is a Langfuse trace with per-stage spans, token counts and an estimated cost ([Observability](#observability)).
 
@@ -260,7 +260,7 @@ Citations whose quote isn't in the cited passage are dropped even when others su
 
 **Lists.** A long list is often quoted by the start of each item: "no more than: a. 3 engines (ICE) b. 3 turbochargers (TC)". That is accepted when every part is word for word and in order, and is shown with "…" wherever text was left out. Quotes that fail are returned as `dropped_quotes`, so the evals show what was thrown away.
 
-**What happens if …?** "What happens if a driver overtakes off the track?" was refused, although the rule was among the passages: it never says "overtake", only "lasting advantage", and names no penalty. So a question about what a driver did, and what follows from it, now uses the same list of usual incidents as "Was that legal?" below ([`incidents.py`](src/pitwall/answer/incidents.py)). The model gets the rule on it, a line on what a place gained off the track is in that rule's words, and, if the rule names no penalty, the list the stewards choose from in that session.
+**What happens if …?** "What happens if a driver overtakes off the track?" was refused, although the rule was among the passages: it never says "overtake", only "lasting advantage", and names no penalty. So a question about what a driver did, and what follows from it, now uses the same list of usual incidents as "Was that legal?" below ([`incidents.py`](src/pitwall/answer/incidents.py)). The model gets the rule on it, a line on what a place gained off the track is in that rule's words, and, if the rule names no penalty, the list the stewards choose from in that session. Code also decides how the answer opens, as the rule says it: the one on leaving the track forbids keeping a place, but orders nobody to give it back (so "Does a driver have to give the place back?" gets neither a yes nor a no), and the one on blame forbids nothing.
 
 ### Was that legal?
 
@@ -358,16 +358,17 @@ You can [move the line yourself](https://pitwall-web-one.vercel.app/evals#decisi
 
 ## Evals
 
-[`evals/questions.jsonl`](evals/questions.jsonl) holds 186 questions, each with the article ids a correct answer should cite, the facts it must state, and a short reference answer for reviewers:
+[`evals/questions.jsonl`](evals/questions.jsonl) holds 190 questions, each with the article ids a correct answer should cite, the facts it must state, and a short reference answer for reviewers:
 
 - **97 in the rulebook's words** (85 the regulations answer, 12 they don't), drafted from the regulation text and reviewed by a person;
 - **35 in everyday words** (31 and 4), written before the fixes they were meant to measure and since reviewed by a person. They include three PitWall got wrong on the live site: "how many pu can a driver use in a year?" and two like it;
+- **4 more in everyday words** (`e036` to `e039`), after a visitor asked "what happens if a driver overtakes off of racing track" on 29 December and got no good answer. The fix was made with them in view, and judged several times on the way, so they show that this failure is gone and not how PitWall does on new questions. No person has reviewed them yet;
 - **23 that name a season** (22 and 1): what changed in 2027, what stayed, what is new, gone or renumbered, how a rule was in 2026, and what comes in 2028. No person has reviewed these yet;
 - **31 on the general, financial and operational rules** (29 and 2). Three were in the first group, such as the cost cap, which PitWall had to refuse while it read only two sections. The other 28 were drafted by Claude and checked by Claude against the full articles, not yet by a person;
 - **a new season changes the expected answer to some of them**. For 2027 that was so for twelve, such as the race distance and the engines a driver may use, and 15 more now have to cite the 2027 text of their article. Claude worked these out from the 2027 rulebooks, so the twelve count as not reviewed;
 - the ones that must be refused are race results, people, tickets, other series and general knowledge.
 
-35 of them (`"ci": true`, 29 in scope and 6 out) form the CI subset.
+36 of them (`"ci": true`, 30 in scope and 6 out) form the CI subset.
 
 | Metric | What it measures |
 |---|---|
@@ -382,7 +383,7 @@ You can [move the line yourself](https://pitwall-web-one.vercel.app/evals#decisi
 ```bash
 make eval-retrieval   # retrieval metrics for all 4 setups, no LLM calls (~5 min, most of it the reranker)
 make eval             # everything: answers + judge for all setups (~1,200 Gemini calls)
-make eval-ci          # the 35-question subset on hybrid, checked against evals/thresholds.json
+make eval-ci          # the 36-question subset on hybrid, checked against evals/thresholds.json
 ```
 
 Every question's retrieved chunks, answer, citations and judge verdict are saved to `evals/runs/<setup>.jsonl`. An answer is reused only while everything the model was sent is unchanged. Re-runs retry errored questions, so a run interrupted by a quota limit resumes where it stopped.
@@ -396,14 +397,15 @@ The deployed setup (`hybrid`; answers: `gemini-3.5-flash-lite`, judge: `gemini-3
 | in the rulebook's words | before | 94.1% | 92.9% | 92.9% | 94.9% | not checked | 100% | not counted |
 | | **now** | **96.5%** | **100%** | **100%** | **98.8%** | **97.6%** | **100%** | **0** |
 | in everyday words | before | 64% (18 / 28) | 54% (15 / 28) | | | not checked | 3 of 4 | not counted |
-| | **now** | **96.8%** | **96.8%** | **96.8%** | **96.7%** | **96.7%** | **4 of 4** | **0** |
+| | **now** | **91.4%** | **97.1%** | **97.1%** | **97.1%** | **97.1%** | **4 of 4** | **0** |
 | naming a season | **now** | **22 of 22** | **22 of 22** | **22 of 22** | **21 of 22** | **22 of 22** | **1 of 1** | **0** |
 | general, financial and operational | **now** | **29 of 29** | **27 of 29** | **27 of 29** | **27 of 27** | **24 of 27** | **2 of 2** | **0** |
 
-- **What "now" measured.** All 186 questions, on 28 December 2026, with 2027 as the season in force. In one pass 171 were right. Of the 180 older questions it was 165, exactly as many as when 2026 was the season. Several of the misses were the judge's: it [had to be told](#is-the-judge-any-good) what year it is, and that there are two ways to get an extra engine. The clearer wording goes to the answering model too, so ten answers were written again, and then every answer was marked again by the changed judge. That made it 175. So these numbers are a little kinder than those of questions PitWall has never seen.
-- **175 of 186 are right**, 94%, as on the version before (170 of 180). Five answers leave something out (`s037`, `s042`, `r007`, `r010`, `r014`), and three are refusals although the rule was there to read (`e022`, `r006`, `r018`). One names an article without quoting it (`t084`). The judge marked down two more that hold up against the rules (`e005`, `n004`). They stay counted as wrong, because nobody corrects the judge by hand.
+- **What "now" measured.** All 186 questions of that day, on 28 December 2026, with 2027 as the season in force. In one pass 171 were right. Of the 180 older questions it was 165, exactly as many as when 2026 was the season. Several of the misses were the judge's: it [had to be told](#is-the-judge-any-good) what year it is, and that there are two ways to get an extra engine. The clearer wording goes to the answering model too, so ten answers were written again, and then every answer was marked again by the changed judge. That made it 175. So these numbers are a little kinder than those of questions PitWall has never seen.
+- **Since then**, on 30 December: the four new questions, and the two older ones for which the model now reads something else (`e033`, `r021`, both still right). Nothing else was asked again, as nothing it is sent had changed. Hit@5 in everyday words went down because search alone finds the rule for only two of the four new ones; the other two get it from the [list of usual incidents](src/pitwall/answer/incidents.py).
+- **179 of 190 are right**, 94%, as when 2026 was the season (174 of 184). Five answers leave something out (`s037`, `s042`, `r007`, `r010`, `r014`), and three are refusals although the rule was there to read (`e022`, `r006`, `r018`). One names an article without quoting it (`t084`). The judge marked down two more that hold up against the rules (`e005`, `n004`). They stay counted as wrong, because nobody corrects the judge by hand.
 - The judge became stricter about later years since "before", and now sees what abbreviations and named articles stand for, so the faithfulness figures aren't measured in quite the same way.
-- **Thinking costs most.** Answers now cost an estimated $5.28 per 1,000. Before PitWall thought first it was $1.73, and earlier still $0.84. Half of them took less than 3.8 seconds, where it was 1.4. (The last run says 5.2, but the machine was busy with other work.) The model writes seven times as much, nearly all of it before it answers. On 30 hard questions that took it from 15 right to 23, more than any change of wording did, and on the free tier it costs only time.
+- **Thinking costs most.** Answers now cost an estimated $5.33 per 1,000. Before PitWall thought first it was $1.73, and earlier still $0.84. Half of them took less than 3.8 seconds, where it was 1.4. (The last run says 5.2, but the machine was busy with other work.) The model writes seven times as much, nearly all of it before it answers. On 30 hard questions that took it from 15 right to 23, more than any change of wording did, and on the free tier it costs only time.
 
 [`evals/results.md`](evals/results.md) lists every miss, with what was retrieved and cited.
 
@@ -413,7 +415,7 @@ The deployed setup (`hybrid`; answers: `gemini-3.5-flash-lite`, judge: `gemini-3
 make eval-publish NAME="Shorter prompt" CHANGED="The instructions lost a third of their length."
 ```
 
-**Search alone, same version** (hit@5, no LLM calls):
+**Search alone** (hit@5 on the 186 questions of 28 December, no LLM calls):
 
 | Setup | Rulebook's words | Everyday words | Naming a season | General, financial, operational | All 167 | MRR@5 |
 |---|---|---|---|---|---|---|
@@ -429,7 +431,7 @@ make eval-publish NAME="Shorter prompt" CHANGED="The instructions lost a third o
 
 - **Each question lists the facts its answer must state** (`must_say`): the direct answer, plus any exception, extra or condition that changes it in a case the question covers. An AI model wrote the lists from the rules; no person has checked them yet.
 - **The judge points, code checks.** For each fact the judge copies the words of the answer that state it, and code looks for those words in the answer ([`completeness.py`](src/pitwall/evals/completeness.py)). A fact without a verdict, or with words that aren't there, is asked again and otherwise reported as not checked, never as stated.
-- **Ten questions fit in one call**, because the rules themselves aren't needed: 16 extra calls for a full run, 3 in CI. In CI at most five of 29 answers may leave something out.
+- **Ten questions fit in one call**, because the rules themselves aren't needed: 16 extra calls for a full run, 3 in CI. In CI at most five of 30 answers may leave something out.
 - **Is the judge right?** The model that wrote the lists also read and marked all 128 answers, before the judge saw them. The two agreed on every one. Then one fact was cut out of each of 62 answers, and the judge noticed 58 times. In the other four, the rest of the answer still said it, at least in part. It also flags the answer that went wrong. That is good agreement between two AI models, not proof that a person would agree.
 
 #### Verdicts on incidents
@@ -662,7 +664,7 @@ Five GitHub Actions workflows:
 | Workflow | Runs on | What it does |
 |---|---|---|
 | [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | `uv sync --locked`, `make lint` (ruff), `make test` (unit tests, and the parser on the real PDFs, which are cached between runs); the web app's `npm ci`, typecheck, tests and production build; its end-to-end tests in Chromium against the mock API; then builds the Docker image and starts it under a 512 MB memory limit to check `/health` and the page, and runs ten searches at once to check it stays within that limit |
-| [`eval.yml`](.github/workflows/eval.yml) | pushes that change code that can alter an answer, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 35-question subset on `hybrid` with fresh Gemini calls, asks a question again after one and three minutes if Gemini was overloaded or out of reach, and fails if a metric is outside the limits in [`evals/thresholds.json`](evals/thresholds.json) |
+| [`eval.yml`](.github/workflows/eval.yml) | pushes that change code that can alter an answer, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 36-question subset on `hybrid` with fresh Gemini calls, asks a question again after one and three minutes if Gemini was overloaded or out of reach, and fails if a metric is outside the limits in [`evals/thresholds.json`](evals/thresholds.json) |
 | [`eval-incidents.yml`](.github/workflows/eval-incidents.yml) | pushes that change code that can alter a verdict, the test incidents or their limits; or by hand | judges 20 incidents with fresh Gemini calls, and fails outside the limits in [`evals/incident_thresholds.json`](evals/incident_thresholds.json) |
 | [`smoke.yml`](.github/workflows/smoke.yml) | each production deploy of the web app (Vercel's commit status); or by hand | opens the live site in Chromium, asks one real question, checks the answer cites the right article and that its share link opens, checks that a suggested question answers within a second, then opens an article and the changes page: one Gemini call per deploy |
 | [`rulebooks.yml`](.github/workflows/rulebooks.yml) | every day; or by hand, also as a rehearsal | compares the FIA's list of documents with the pinned ones and [puts a newer issue up for approval](#a-new-issue) as a pull request, once. It fails if the list no longer shows the pinned files, because then finding nothing would mean nothing |
@@ -710,7 +712,7 @@ A public demo shares one free Gemini quota, so `/ask` has guards (in memory, per
 
 | Guard | Default | Response |
 |---|---|---|
-| Prepared answers | the 20 suggested questions | never reach Gemini (`"prepared_on": "2026-12-22"`) |
+| Prepared answers | the 21 suggested questions | never reach Gemini (`"prepared_on": "2026-12-22"`) |
 | Checked answers | the eval's questions that were answered right | the same |
 | Answer cache | 256 questions, [other wordings](#asked-before-in-other-words) included | repeat questions cost nothing (`"cached": true`) |
 | Per client | 5 a minute, 50 a day | 429 with a message |

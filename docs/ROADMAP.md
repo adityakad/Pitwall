@@ -238,7 +238,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 - A page (`/was-that-legal`) where you describe what happened. A light panel beside the track shows the verdict with its flag. Below it are the rule that decides it, the penalty it names, each quoted word for word, and what would change the verdict if it had been told.
 - The penalty is read from the rule's own words by code. When a rule names none, the page shows the list the stewards choose from, and says so.
-- 120 test incidents, each with the right verdict. CI judges 20 of them when something changes that could change a verdict.
+- 123 test incidents, each with the right verdict. CI judges 20 of them when something changes that could change a verdict.
 
 **Found on the way**
 

@@ -1,5 +1,5 @@
 {
- "date": "2026-12-29",
+ "date": "2026-12-30",
  "model": "gemini-3.5-flash-lite",
  "unseen": {
   "n": 30,
@@ -73,9 +73,9 @@
   ]
  },
  "seen": {
-  "n": 90,
-  "right": 82,
-  "outcome": 86,
+  "n": 93,
+  "right": 85,
+  "outcome": 89,
   "wrong": [
    {
     "incident": "A driver passes another car behind the Safety Car, on the track and before the race has been restarted. The other car had no problem.",

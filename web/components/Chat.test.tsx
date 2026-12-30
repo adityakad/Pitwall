@@ -61,7 +61,7 @@ it("shows examples, then a cited answer with linked references", async () => {
   render(<Chat />);
   expect(screen.getByText(/made of rules/)).toBeTruthy();
   await waitFor(() => expect(scene.mode).toBe("car"));
-  expect(within(screen.getByRole("list", { name: "Examples" })).getAllByRole("button")).toHaveLength(6);
+  expect(within(screen.getByRole("list", { name: "Examples" })).getAllByRole("button")).toHaveLength(7);
   ask("When does the pit lane open for the race?");
 
   const cited = await screen.findByRole("list", { name: "Cited articles" });

@@ -1,23 +1,21 @@
 # Eval results
 
-Generated 2026-12-28 08:22 UTC from commit `2c6e390`.
-Dataset: `evals/questions.jsonl` (all: 186 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `gemini-3.1-flash-lite`.
+Generated 2026-12-30 08:54 UTC from commit `d9a9f5e`.
+Dataset: `evals/questions.jsonl` (all: 190 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `gemini-3.1-flash-lite`.
 Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).
 
 | Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Completeness | Refusal acc. | False changes | p50 latency | Avg tokens in / out | Est. cost / 1k questions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `hybrid` | 97.6% | 0.825 | 98.2% | 98.2% | 98.2% | 96.3% | 100.0% | 0 | 5.2 s | 3797 / 1658 | $5.28 |
+| `hybrid` | 96.5% | 0.817 | 98.2% | 98.2% | 98.2% | 96.4% | 100.0% | 0 | 5.2 s | 3837 / 1671 | $5.33 |
 
-**What this measured.** The version that answers for 2027. In one pass 171 of 186 were right, and 165 of the 180 older questions, as many as when 2026 was the season. Several misses were the judge's: it didn't know what year it is, and read the two ways to get an extra engine as both needed. After it was told, ten answers whose instructions had changed with it were written again, and all of them were marked again. That made it 175. The latency was measured with two halves of the test and other work running at once, so it can't be compared with the 3.8 s before.
-
-167 in-scope and 19 out-of-scope questions per setup.
+171 in-scope and 19 out-of-scope questions per setup.
 
 ## By kind of question
 
 | Setup | Questions | In + out of scope | Hit@5 | Citation acc. | Answer rate | Faithfulness | Completeness | Refusal acc. |
 |---|---|---|---|---|---|---|---|---|
 | `hybrid` | rulebook's words | 85 + 12 | 96.5% | 100.0% | 100.0% | 98.8% | 97.6% | 100.0% |
-| `hybrid` | everyday words | 31 + 4 | 96.8% | 96.8% | 96.8% | 96.7% | 96.7% | 100.0% |
+| `hybrid` | everyday words | 35 + 4 | 91.4% | 97.1% | 97.1% | 97.1% | 97.1% | 100.0% |
 | `hybrid` | naming a season | 22 + 1 | 100.0% | 100.0% | 100.0% | 95.5% | 100.0% | 100.0% |
 | `hybrid` | general, financial and operational | 29 + 2 | 100.0% | 93.1% | 93.1% | 100.0% | 88.9% | 100.0% |
 
@@ -46,6 +44,8 @@ Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).
 - `s030` How are teams told that a Virtual Safety Car has been deployed in a race? expected B5.12.1; got B5.13.2, B5.12, Appendix A1, B5.13.1, B7.2.4
 - `s052` How many demonstration events can a team run with a current car? expected B11.7.1; got B11.7.2, B11.7.3, B11.2.7, B11.2.7, B10.1.2
 - `e010` How much space is there between cars lined up on the grid? expected B5.1.2; got B2.3.4, B2.5.4, B2.5.4, B2.3.4, B5.10.2
+- `e038` A driver cuts a corner and gains a place. What is the penalty? expected B1.8.6; got B1.9.6, B1.9.5, B1.9.6, B1.9.6, B5.11.1
+- `e039` What happens if a driver blocks another car in qualifying? expected B4.1.1; got B2.2.3, B2.4.3, B2.4.3, B2.5.4, B2.4.2
 
 **Citation misses**
 

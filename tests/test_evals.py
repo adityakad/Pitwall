@@ -29,14 +29,14 @@ def test_dataset_shape():
     out = [q for q in questions if not q.in_scope]
     assert len(out) == 19
     everyday = [q for q in questions if q.id.startswith("e")]
-    assert len(everyday) == 35  # worded as people ask, not as the rulebook writes
+    assert len(everyday) == 39  # worded as people ask, not as the rulebook writes
     later = [q for q in questions if q.id.startswith("n")]
     assert len(later) == 23  # naming a season: 2027, or the one before
     others = [q for q in questions if q.id.startswith("r")]
     assert len(others) == 28  # about the sections that came in last: money, points, factories
     assert all(q.must_say for q in questions if q.in_scope)
     ci = load_questions(QUESTIONS, "ci")
-    assert len(ci) == 35
+    assert len(ci) == 36
     assert sum(not q.in_scope for q in ci) >= 5
 
 
