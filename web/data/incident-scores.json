@@ -1,9 +1,10 @@
 {
  "date": "2026-12-30",
+ "season": "2027",
  "model": "gemini-3.5-flash-lite",
  "unseen": {
   "n": 30,
-  "right": 25,
+  "right": 26,
   "outcome": 26,
   "wrong": [
    {
@@ -53,55 +54,14 @@
     ],
     "rule": false,
     "penalty": null
-   },
-   {
-    "incident": "A team never sends in its accounts for the cost cap.",
-    "outcome": "against",
-    "expected": [
-     "against"
-    ],
-    "articles": [
-     "D10.2.6",
-     "D10.2.1",
-     "D10.2.2",
-     "D10.2.3",
-     "D10.2.4"
-    ],
-    "rule": false,
-    "penalty": false
    }
   ]
  },
  "seen": {
   "n": 93,
-  "right": 85,
-  "outcome": 89,
+  "right": 84,
+  "outcome": 87,
   "wrong": [
-   {
-    "incident": "A driver passes another car behind the Safety Car, on the track and before the race has been restarted. The other car had no problem.",
-    "outcome": "depends",
-    "expected": [
-     "against"
-    ],
-    "articles": [
-     "B5.13.2",
-     "B5.13.4"
-    ],
-    "rule": true,
-    "penalty": true
-   },
-   {
-    "incident": "The driver in second place has the race suit open down to the waist on the podium.",
-    "outcome": "against",
-    "expected": [
-     "against"
-    ],
-    "articles": [
-     "B10.2.2"
-    ],
-    "rule": true,
-    "penalty": false
-   },
    {
     "incident": "Mechanics touch the car while it stands still for its five-second penalty.",
     "outcome": "against",
@@ -127,6 +87,56 @@
     "penalty": true
    },
    {
+    "incident": "On the formation lap a car is very slow to get away, so the ones behind go past it to keep everyone moving.",
+    "outcome": "depends",
+    "expected": [
+     "allowed"
+    ],
+    "articles": [
+     "B5.6.4"
+    ],
+    "rule": true,
+    "penalty": false
+   },
+   {
+    "incident": "The car is being refuelled in the garage while the driver is still sitting in it. The engine is off.",
+    "outcome": "depends",
+    "expected": [
+     "allowed"
+    ],
+    "articles": [
+     "B1.5.9"
+    ],
+    "rule": true,
+    "penalty": true
+   },
+   {
+    "incident": "After the finish, a mechanic secretly pours water into the car before it is weighed.",
+    "outcome": "against",
+    "expected": [
+     "against"
+    ],
+    "articles": [
+     "B3.2.4",
+     "B3.6.1"
+    ],
+    "rule": true,
+    "penalty": false
+   },
+   {
+    "incident": "On Friday a team puts up screens in front of its garage so that nobody can photograph the car.",
+    "outcome": "depends",
+    "expected": [
+     "against"
+    ],
+    "articles": [
+     "B3.3.1",
+     "B3.3.2"
+    ],
+    "rule": true,
+    "penalty": true
+   },
+   {
     "incident": "While the car is out on the track, its team changes the engine settings from the pits over a data link.",
     "outcome": "not_covered",
     "expected": [
@@ -140,7 +150,7 @@
    },
    {
     "incident": "A team spends two million on advertising and leaves that out of its cost cap.",
-    "outcome": "allowed",
+    "outcome": "not_covered",
     "expected": [
      "allowed"
     ],
@@ -160,18 +170,6 @@
      "B5.1.1"
     ],
     "rule": false,
-    "penalty": true
-   },
-   {
-    "incident": "In the race a team fits the front tyres of one set with the rear tyres of another set of the same type.",
-    "outcome": "depends",
-    "expected": [
-     "allowed"
-    ],
-    "articles": [
-     "B6.3.3"
-    ],
-    "rule": true,
     "penalty": true
    }
   ]

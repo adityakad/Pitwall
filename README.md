@@ -438,17 +438,22 @@ make eval-publish NAME="Shorter prompt" CHANGED="The instructions lost a third o
 
 [`evals/incidents.jsonl`](evals/incidents.jsonl) has 123 incidents, each with the right outcome, the article that decides it and the penalties to show. An AI model wrote them from the rules, and no person has checked them. No model marks the verdicts: code compares them. One counts as right when the outcome, the rule and the penalty are all right, and no penalty is shown that doesn't belong there.
 
-An incident that something was fixed for says little about the next one, so every number below was measured once, by the rules of 2026, on 30 incidents that nothing had been adjusted to:
+An incident that something was fixed for says little about the next one, so every number below was measured on 30 incidents that nothing had been adjusted to:
 
 | 30 unseen incidents | Fully right | Right outcome |
 |---|---|---|
 | first version | 24 | 24 |
 | after fixing what that showed | 22 | 25 |
 | with a search in the rulebook's words | 25 | 26 |
+| the same 30 by the rules of 2027 | 26 | 26 |
 
 The second row is the lesson. By then all 60 older incidents had the right outcome, and new ones did no better than before: the fixes had taught it those incidents, not the rulebook. What was missing was the rule itself, which the model never got to read for one in four. That needed another way to search, not another special case. It now reads the rule for 24 of the last 28 that have one.
 
-One incident is worth three points here, so the three rows don't differ by much. Of the 90 incidents it has been improved on, 82 are fully right, and 86 have the right outcome. When it is wrong, it mostly doesn't find the rule and says so, or says that it depends. In one of the 30 it said that something was legal which isn't: crossing the line twice after practice, which is allowed only for a practice start.
+One incident is worth three points here, so the rows don't differ by much. Of the 93 incidents it has been improved on, 84 are fully right by the rules of 2027, and 87 have the right outcome (85 and 89 by those of 2026).
+
+The right verdict is the same in both seasons: ten of the 102 articles that decide were changed or got another number, and none of that turns a verdict. Still, eight verdicts are right in one season only, four in each. That is how much the model's verdicts vary when it reads slightly different text.
+
+When it is wrong, it mostly doesn't find the rule and says so, or says that it depends. In one of the 30 it said that something was legal which isn't: crossing the line twice after practice, which is allowed only for a practice start.
 
 ```bash
 make eval-incidents      # all of them -> evals/incidents.md and the evals page (up to 240 calls, to two models)

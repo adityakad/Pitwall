@@ -264,7 +264,17 @@ def for_the_web(records: Sequence[IncidentRecord], incidents: Sequence[Incident]
         }
 
     models = sorted({r.model for r in records if r.model})
-    return {"model": ", ".join(models), "unseen": group(True), "seen": group(False)}
+    return {
+        "season": judged_by(records),
+        "model": ", ".join(models),
+        "unseen": group(True),
+        "seen": group(False),
+    }
+
+
+def judged_by(records: Sequence[IncidentRecord]) -> str:
+    """The season whose rules the verdicts go by."""
+    return " and ".join(str(y) for y in sorted({r.verdict.season for r in records if r.verdict}))
 
 
 def failures(found: IncidentScores, limits: dict) -> list[str]:
@@ -300,6 +310,8 @@ def report(records: Sequence[IncidentRecord], incidents: Sequence[Incident]) -> 
         "",
         "Written with AI from the 2026 rulebook, always before PitWall judged them. Not reviewed "
         "by a person. How each column is counted: `src/pitwall/evals/incidents.py`.",
+        "",
+        f"Judged by the rules of {judged_by(records)}.",
         "",
         "| Incidents | n | Rule was read | Outcome right | Right rule quoted | Penalty right | "
         "A wrong penalty shown | Someone named |",

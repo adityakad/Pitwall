@@ -242,7 +242,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 **Found on the way**
 
-- Fixing what the test showed made it perfect on the test and no better on anything else: 24 of 30 unseen incidents were right at first, and 22 of the next 30 after the fixes. The rule itself wasn't found for one in four, because people don't talk like a rulebook. Now a small model says what a rule about it would be about, and that is searched for too. On 30 more unseen incidents 25 are fully right and 26 have the right outcome, which is better, though not by much more than chance.
+- Fixing what the test showed made it perfect on the test and no better on anything else: 24 of 30 unseen incidents were right at first, and 22 of the next 30 after the fixes. The rule itself wasn't found for one in four, because people don't talk like a rulebook. Now a small model says what a rule about it would be about, and that is searched for too. On 30 more unseen incidents 25 are fully right and 26 have the right outcome, which is better, though not by much more than chance. By the rules of 2027 it is 26 and 26.
 
 **Left out**
 

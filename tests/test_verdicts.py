@@ -400,6 +400,7 @@ def test_the_website_gets_the_count_and_every_miss():
     ]
     found = evals.for_the_web(records, [seen, unseen])
     assert (found["seen"]["n"], found["seen"]["right"], found["seen"]["wrong"]) == (1, 1, [])
+    assert found["season"] == str(records[0].verdict.season)
     assert (found["unseen"]["n"], found["unseen"]["right"]) == (1, 0)
     [wrong] = found["unseen"]["wrong"]
     assert (wrong["outcome"], wrong["expected"], wrong["penalty"]) == (
