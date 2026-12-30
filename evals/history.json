@@ -443,7 +443,7 @@
  },
  {
   "date": "2026-12-30",
-  "commit": "a843a23",
+  "commit": "f04ed10",
   "name": "What happens if",
   "changed": "Four new questions about what follows when a driver breaks a rule, after a visitor's question got no good answer. Six older questions were asked again because the model now reads something else for them; the other answers are unchanged.",
   "rulebook": {

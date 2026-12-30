@@ -1,14 +1,14 @@
 # Eval results
 
-Generated 2026-12-30 08:41 UTC from commit `a843a23`.
+Generated 2026-12-30 08:53 UTC from commit `f04ed10`.
 Dataset: `evals/questions.jsonl` (all: 184 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `gemini-3.1-flash-lite`.
 Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).
 
 | Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Completeness | Refusal acc. | False changes | p50 latency | Avg tokens in / out | Est. cost / 1k questions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `hybrid` | 96.4% | 0.820 | 97.6% | 98.2% | 98.8% | 96.9% | 100.0% | 0 | 3.8 s | 4026 / 1719 | $5.50 |
+| `hybrid` | 96.4% | 0.820 | 97.6% | 98.2% | 98.8% | 96.9% | 100.0% | 0 | 3.8 s | 4026 / 1719 | $5.51 |
 
-**What this measured.** The run of 26 December (170 of 180 right), brought up to date on 30 December: four new questions (`e036` to `e039`, after a visitor's question got no good answer) and six older ones for which the model now reads something else were asked and judged. The fix was made with the four in view, so they show that this failure is gone, not how PitWall does on questions it hasn't seen. Now 174 of 184 are right.
+**What this measured.** The run of 26 December (170 of 180 right), brought up to date on 30 December: four new questions (`e036` to `e039`, after a visitor's question got no good answer) and six older ones for which the model now reads something else were asked and judged. The fix was made with the four in view, and judged several times on the way, so they show that this failure is gone, not how PitWall does on questions it hasn't seen. Now 174 of 184 are right.
 
 165 in-scope and 19 out-of-scope questions per setup.
 
