@@ -48,6 +48,11 @@ COPY data/checked_answers.json data/checked_answers.json
 # plenty here and save about 60 MB under load (Render's free plan stops the app at 512 MB).
 ENV MALLOC_ARENA_MAX=2
 
+# Blocks above 1 MB, such as the vectors, go straight back to the system when they are freed. glibc
+# raises that limit by itself after the first big one, and the app then peaked at 440 to 470 MB, not
+# 410. It costs a search about 3 ms.
+ENV MALLOC_MMAP_THRESHOLD_=1048576
+
 # One thread for the embedding model and for numpy, not one per core of the host: threads that wait
 # keep spinning, and use up a tenth of a processor.
 ENV MODEL_THREADS=1 \

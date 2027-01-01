@@ -19,6 +19,7 @@ on:
       - "!src/pitwall/evals/publish.py"
       - "!src/pitwall/evals/ratings.py"
       - "!src/pitwall/evals/rephrased.py"
+      - "!src/pitwall/evals/search.py"
       - "!src/pitwall/feedback.py"
       - "!src/pitwall/ingest/review.py"
       - "!src/pitwall/ingest/updates.py"
@@ -89,6 +90,10 @@ jobs:
         run: make ingest
       - name: Build the vector index
         run: make index
+
+      # Before the answers: it asks no model, and without the right rule no answer can be right.
+      - name: Does the search find the right rules?
+        run: make eval-search
 
       - name: Run eval subset and check thresholds
         env:

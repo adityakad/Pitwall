@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-judge eval-publish eval-ratings eval-rephrased eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-demo web-e2e atlas answers verdicts eval-incidents eval-incidents-ci test-documents update update-report log asked
+.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-judge eval-publish eval-ratings eval-rephrased eval-retrieval eval-search run up down logs docker-build clean web-install web-dev web-check web-demo web-e2e atlas answers verdicts eval-incidents eval-incidents-ci test-documents update update-report log asked
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -81,6 +81,9 @@ eval-ci: ## CI subset on the deployed setup; fails below evals/thresholds.json
 
 eval-retrieval: ## Retrieval metrics only (no LLM calls, no API key needed)
 	uv run python -m pitwall.evals run --retrieval-only
+
+eval-search: ## Does the first search find the right rule? (no LLM calls) -> evals/search.md
+	uv run python -m pitwall.evals search --check evals/search_thresholds.json
 
 eval-incidents: ## Are the verdicts of "Was that legal?" right? All test incidents (up to 240 calls) -> evals/incidents.md
 	uv run python -m pitwall.evals incidents --publish

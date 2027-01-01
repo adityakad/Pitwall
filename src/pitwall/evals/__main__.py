@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from pitwall.config import get_settings
-from pitwall.evals import agreement, incidents, planted, publish, ratings, rephrased
+from pitwall.evals import agreement, incidents, planted, publish, ratings, rephrased, search
 from pitwall.evals.dataset import load_questions
 from pitwall.evals.metrics import compute_metrics
 from pitwall.evals.records import EvalRecord
@@ -95,6 +95,8 @@ def main() -> None:
     rated = sub.add_parser("ratings", help="draft questions from answers visitors called wrong")
     rated.add_argument("--out", type=Path, default=ratings.CANDIDATES_PATH)
     sub.add_parser("rephrased", help="is a question told from one that only looks like it?")
+    first = sub.add_parser("search", help="does the first search find the right rule?")
+    first.add_argument("--check", type=Path, help="fail below the shares in this file")
     legal = sub.add_parser("incidents", help="are the verdicts on test incidents right?")
     legal.add_argument("--subset", choices=["all", "build", "ci"], default="all")
     legal.add_argument("--rules-only", action="store_true", help="no LLM calls")
@@ -124,6 +126,8 @@ def main() -> None:
         return incidents.main(args)
     if args.command == "rephrased":
         return rephrased.main()
+    if args.command == "search":
+        return search.main(args.check)
     if args.command == "publish":
         return _publish(args)
     if args.command == "ratings":

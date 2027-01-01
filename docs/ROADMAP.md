@@ -318,6 +318,28 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 - Three issues have no comparison: the first rulebooks about money number their articles in another way. The log says which.
 
+## Better search
+
+**Built** (2 January 2027)
+
+- Every rule now comes with the questions that fans would type to find it: 8,600 for 2,318 rules, written ahead of time by a free model and searched together with the rules. Nobody sees them, and answers still come from the rule itself.
+- Twelve more everyday words that stand for a word of the rulebook, such as "throttle", "spec parts" and "warm-up lap".
+- 118 new test questions for the search alone. Half were locked away while the work went on. On those the right rule reaches the model for 45 of 59, where it was 39. On the other half, in view all the time, it went from 44 to 55.
+- One command measures the search without asking any model, and CI runs it before every eval.
+- A new issue of a rulebook gets its questions in the same daily update.
+
+**Found on the way**
+
+- A question written for a definition does harm. "What is the budget cap?" found the meaning of the term first, and the article with the amount fell out of what the model reads. Definitions get none.
+- The most careful version isn't the best. One vector for each written question found no more than one for all of a rule's, and needs three times the memory.
+- Free models talk to themselves now and then: "// This is a comment. I will remove it." stood among the questions, and one endless word. A check keeps such lines out.
+- The app's peak memory varied between 410 and 470 MB from one start to the next, of the 512 there are. The C library keeps large blocks for later once it has freed one. A single setting stopped that, and it is now about 410 every time.
+
+**Left out**
+
+- The 14 of the 59 locked questions that are still missed. They are counted but not listed, so that nobody fixes them one by one.
+- Reading eight passages instead of six. It would have found a few more, with a quarter more text for every answer.
+
 ## Rules for every phase
 
 Free tiers only, no new paid service without asking. No secrets in the repository. Few dependencies. Tests are written with the code. Each phase ends with the evals run and the live app checked.

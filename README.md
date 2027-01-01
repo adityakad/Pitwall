@@ -67,6 +67,7 @@ flowchart TD
     pdf["FIA regulation PDFs<br/>pinned, sha256-checked"] --> chunker["Chunker<br/>one chunk per article,<br/>seasons compared"]
     chunker --> chunks[("chunks.jsonl<br/>3,138 chunks")]
     chunks --> embedder["bge-small<br/>embeddings"]
+    asked[("asked.json<br/>8,600 everyday questions,<br/>written ahead of time")] --> embedder
     embedder --> qdrant[("Qdrant<br/>embedded")]
   end
 
@@ -118,7 +119,7 @@ The PDFs are not committed. `make download` fetches the exact issues pinned in [
 
 The FIA publishes new issues without PitWall hearing of them: 21 of the 2026 Technical Regulations by October. Once a day [a workflow](.github/workflows/rulebooks.yml) compares the FIA's own list with the pinned files. When there is something newer, it prepares the whole update and opens a pull request. **Nothing on the site changes until a person merges it.**
 
-1. It reads the new issue and puts it in the place of the old one ([`update.py`](src/pitwall/update.py)), then builds the index and everything the web app shows of the rules again.
+1. It reads the new issue and puts it in the place of the old one ([`update.py`](src/pitwall/update.py)), has [everyday questions](#retrieval) written for the rules that changed, then builds the index and everything the web app shows of the rules again.
 2. Prepared answers stay if the model would be given the same words as before: only the issue's number and the pages may differ ([`labels.py`](src/pitwall/labels.py)). The others are written again, and the report shows the new answer beside the old one. A question of the day whose quote no longer stands is taken out, and the table above gets the new issue.
 3. It adds the issue to [the rulebook log](#the-rulebook-log).
 4. The pull request says [what changed, word by word](src/pitwall/ingest/review.py), and what that touches: numbers people know, test questions whose expected answer may be out of date, article numbers in the code that now stand for something else. It also lists the words that no rulebook had before, because that is where a misread letter shows. The FIA's files do that: some draw "ff" as one shape and don't say which letters it stands for ([`letters.py`](src/pitwall/ingest/letters.py)).
@@ -197,6 +198,23 @@ Four setups share one interface, `Retriever.search(query, k) -> list[RetrievedCh
 | both | 28 / 31 | 81 / 85 |
 
 The glossary found more, and costs no extra call, wait or quota. Its terms were chosen looking at only half of the everyday questions. The held-out half scored 15 / 16, though one of those 16, about MGU-Ks, had been reported from the live app and was fixed on purpose. Setups named `…_plain` (such as `hybrid_plain`) run without it.
+
+**Questions written ahead of time.** A hand-written list only knows the words somebody thought of. So a language model has read each of the 2,318 rules once and written down what fans would type to find it, 8,600 questions in all ([`asked.py`](src/pitwall/retrieval/asked.py), kept in [`data/asked.json`](data/asked.json)). A visitor's question is compared with these as well as with the rules. They are only searched: they are never shown, and the model that answers gets the rule itself. This is how often the right rule is among the passages that model reads, before and after, together with 12 more entries in the glossary:
+
+| Questions | Before | After |
+|---|---|---|
+| 85 in the rulebook's words | 85 | 85 |
+| 170 others, most in everyday words, in view while this was built | 150 | 167 |
+| 59 new ones in everyday words, in view | 44 | 55 |
+| **59 new ones, held out and measured once** | **39 (66%)** | **45 (76%)** |
+
+The last row is the one to believe. On those, the written questions found five more, and the 12 glossary entries one. On the questions in view the entries found twelve, which is why that isn't the number to go by. What was tried and left out:
+
+- *A vector for each written question*, and not one for all of a rule's. It found no more and needs three times the memory.
+- *Questions for definitions.* "What is the cost cap?" is what anyone would ask of that term, and its definition then came before the article with the amount.
+- *The written questions in the word search as well*, or as a third list to merge, or another weight for the vectors: no better. Another embedding model, `snowflake-arctic-embed-s`, was much worse.
+
+Writing them costs the live app nothing: a free model does it that PitWall doesn't use otherwise (`make asked`, Gemma 4), and they are kept by the text of the rule, so a new issue of the rulebook needs new ones only for what changed. `make eval-search` measures all this again in half a minute and without an LLM call ([`evals/search.md`](evals/search.md)), and CI runs it before every eval.
 
 **Abbreviations.** Someone asks about *demonstration events*, and the rule about them only says *DE*. Word search therefore also looks for the short form, taken from [the rulebook's own definitions](src/pitwall/abbreviations.py), where the rules use it more than the full name. For *Power Unit* they don't, and adding *PU* made search worse.
 
@@ -399,6 +417,8 @@ You can [move the line yourself](https://pitwall-web-one.vercel.app/evals#decisi
 
 36 of them (`"ci": true`, 30 in scope and 6 out) form the CI subset.
 
+Another 118 in everyday words, in [`evals/search_questions.jsonl`](evals/search_questions.jsonl), have only the article that answers them and test [the search alone](#retrieval). Claude wrote them and checked them against the rules, no person has. Half were drawn by lot and held out until the work on the search was done.
+
 | Metric | What it measures |
 |---|---|
 | Hit@5, MRR@5 | is an expected article in the top 5 retrieved chunks, and how high |
@@ -410,6 +430,7 @@ You can [move the line yourself](https://pitwall-web-one.vercel.app/evals#decisi
 | False changes | answers that bring up a later year which nothing they cite backs (checked in code) |
 
 ```bash
+make eval-search      # does the first search find the right rule? No LLM calls, half a minute
 make eval-retrieval   # retrieval metrics for all 4 setups, no LLM calls (~5 min, most of it the reranker)
 make eval             # everything: answers + judge for all setups (~1,200 Gemini calls)
 make eval-ci          # the 36-question subset on hybrid, checked against evals/thresholds.json
@@ -457,11 +478,13 @@ make eval-publish NAME="Shorter prompt" CHANGED="The instructions lost a third o
 
 | Setup | Rulebook's words | Everyday words | Naming a season | General, financial, operational | All 255 | MRR@5 |
 |---|---|---|---|---|---|---|
-| `bm25` | 80 / 85 | 76 / 119 | 20 / 22 | 25 / 29 | 78.8% | 0.624 |
-| `vector` | 80 / 85 | 82 / 119 | 19 / 22 | 25 / 29 | 80.8% | 0.675 |
-| `hybrid`, without the glossary | 82 / 85 | 80 / 119 | 18 / 22 | 23 / 29 | 79.6% | 0.679 |
-| `hybrid` (deployed) | 82 / 85 | **92 / 119** | **22 / 22** | **29 / 29** | **88.2%** | **0.729** |
-| `hybrid_rerank` | **83 / 85** | 88 / 119 | **22 / 22** | 27 / 29 | 86.3% | **0.729** |
+| `bm25` | 80 / 85 | 80 / 119 | 20 / 22 | 25 / 29 | 80.4% | 0.636 |
+| `vector` | **84 / 85** | 105 / 119 | 19 / 22 | 27 / 29 | 92.2% | 0.800 |
+| `hybrid`, without the glossary | **84 / 85** | 100 / 119 | 19 / 22 | 27 / 29 | 90.2% | 0.752 |
+| `hybrid` (deployed) | **84 / 85** | **113 / 119** | **22 / 22** | **29 / 29** | **97.3%** | **0.820** |
+| `hybrid_rerank` | 83 / 85 | 92 / 119 | **22 / 22** | 27 / 29 | 87.8% | 0.739 |
+
+Before [each rule had its everyday questions](#retrieval), `hybrid` found 88.2% (MRR 0.729). The reranker undoes much of that gain: it compares the question with the rule's own words again. Most of these questions were in view while the search was worked on; [the held-out ones](#retrieval) say what to expect of a new one.
 
 #### What an answer leaves out
 
@@ -576,7 +599,7 @@ make install            # creates .venv, installs deps
 make check              # lint + unit tests (no network, no key needed)
 make download           # fetch the pinned FIA PDFs into data/raw/
 make ingest             # parse them into data/processed/chunks.jsonl
-make index              # embed chunks into Qdrant (~1 min on CPU)
+make index              # embed chunks into Qdrant (~3 min on CPU)
 make run                # web page and API on http://localhost:8000 (docs at /docs)
 ```
 
@@ -752,7 +775,7 @@ At startup the app loads the index and model before taking traffic, so `/health`
 
 Every page of the web app also wakes the API when it opens, so much of that passes while the visitor reads.
 
-Measured locally in the built image with a 512 MB limit: ready 4 s after start with a whole processor, memory peaks at about 410 MB with real questions and searches at once (`hybrid_rerank` needs about 150 MB more and would be killed), shutdown takes less than a second and flushes buffered traces.
+Measured locally in the built image with a 512 MB limit: ready 4 s after start with a whole processor, memory peaks at about 410 MB with real questions and searches at once (`hybrid_rerank` needs about 150 MB more and would be killed). The everyday questions of the rules need some 20 MB of that, and one setting in the [`Dockerfile`](Dockerfile) (`MALLOC_MMAP_THRESHOLD_`) saves 50: large blocks go back to the system as soon as they are freed, shutdown takes less than a second and flushes buffered traces.
 
 A public demo shares one free Gemini quota, so `/ask` has guards (in memory, per instance):
 
@@ -789,6 +812,7 @@ All variables are read from the environment (or `.env`) and documented in [`.env
 | `GEMINI_API_KEY` | answer generation and the LLM judge (**required**) |
 | `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL`, `JUDGE_MODEL`, `CONDENSE_MODEL`, `GEMINI_MAX_OUTPUT_TOKENS`, `GEMINI_THINKING_LEVEL` | model choice (defaults `gemini-3.5-flash-lite`, then `gemini-3.1-flash-lite` for the fallback, the judge, follow-up rewrites and the searches for an incident), and how long the answering models think first (default `medium`) |
 | `RETRIEVAL_SETUP`, `RETRIEVAL_CANDIDATES`, `RERANK_CANDIDATES`, `ANSWER_K`, `REFUSAL_MIN_SCORE` | retrieval (defaults `hybrid`, 100, 30, 6, -8) |
+| `ASKED_PATH`, `ASKED_MODEL` | the everyday questions written for each rule, and the model that writes them (`make asked`; defaults `data/asked.json`, `gemma-4-31b-it`) |
 | `EMBEDDING_MODEL`, `RERANKER_MODEL`, `MODEL_CACHE_DIR`, `MODEL_THREADS` | local models |
 | `QDRANT_URL`, `QDRANT_API_KEY`, `QDRANT_PATH`, `QDRANT_COLLECTION` | Qdrant server / Cloud (unset = inside the app) |
 | `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`, `LANGFUSE_ENVIRONMENT` | tracing (unset = timings and logs only) |
@@ -808,7 +832,8 @@ All variables are read from the environment (or `.env`) and documented in [`.env
 src/pitwall/
   ingest/          download (sha256-pinned), page layout, article chunker, seasons matched and compared,
                    list of the FIA's newest issues, two issues compared word by word
-  retrieval/       season asked about, glossary, BM25, vector (Qdrant), hybrid fusion + rerank, factory
+  retrieval/       season asked about, glossary, everyday questions for each rule, BM25, vector (Qdrant),
+                   hybrid fusion + rerank, factory
   answer/          context, prompt, Gemini generator, follow-up rewrite, quote and change checks
   stewards/        "Was that legal?": usual incidents, searches in the rulebook's words, prompt, penalties read
                    from the rules, checks, links, examples judged ahead of time
@@ -849,8 +874,9 @@ web/               Next.js app: chat (/), regulations browser (/regulations), ev
   lib/preview/     preview images for links
   e2e/             Playwright tests, mock API, live smoke test, demo recorder
 tests/             unit tests (fakes for models and Gemini); integration tests marked
-evals/             questions.jsonl, thresholds.json, results.md, history.json
+evals/             questions.jsonl, search_questions.jsonl, thresholds.json, results.md, history.json
 data/sources.json  pinned regulation PDFs (URLs and sha256); PDFs and index not committed
+data/asked.json    everyday questions for each rule, to search with
 docs/              roadmap, recording and screenshot of the app; updates/: what each new issue changed
 Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 .github/workflows/ ci.yml, eval.yml, eval-incidents.yml, smoke.yml, rulebooks.yml
@@ -878,7 +904,7 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 
 **Retrieval and answers**
 
-- **The glossary is a hand-written list.** It covers the everyday words seen so far; a new one ("How long is the interval between sessions?") can still miss. Real questions from the live app are the best source of additions.
+- **The first search still misses about one new everyday question in four.** Before PitWall refuses one of these, [it looks again](#when-it-refuses) with the rulebook's words, which finds some of them. Real questions from the live app are the best source of what is missing.
 - Broad questions ("what changes in 2027?") see at most six articles and what belongs with them, so the answer can be right but incomplete. For that one there is a [page with all of them](https://pitwall-web-one.vercel.app/regulations/changes).
 - The false-change check reads years and articles, not meaning: a claim that names the right article and year but words the change wrongly is left to the prompt and the judge.
 - **Seven of 253 answers leave out something they should say**, mostly an exception. The eval [finds these](#what-an-answer-leaves-out), but only for facts on its lists.

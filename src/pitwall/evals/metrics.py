@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from pitwall.answer.models import Citation
 from pitwall.evals.completeness import needs_check
 from pitwall.evals.records import EvalRecord, RetrievedRef
+from pitwall.ingest.models import Chunk
 from pitwall.pricing import estimate_cost
 
 
@@ -24,7 +25,7 @@ def article_matches(article_id: str, expected: list[str]) -> bool:
     )
 
 
-def rule_of(ref: RetrievedRef | Citation) -> str:
+def rule_of(ref: RetrievedRef | Citation | Chunk) -> str:
     """The article a result or a citation stands for, with the season its text came in if that isn't
     the first there is. A text that has ended is given its season too: 'B2.5.2@2026'."""
     season = re.search(r"@\d{4}", ref.chunk_id)
