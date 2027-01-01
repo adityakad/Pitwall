@@ -4,6 +4,7 @@ import pytest
 
 from fakes import CORPUS, make_chunk
 from pitwall.answer import Answerer
+from pitwall.answer.context import Context
 from pitwall.answer.generator import GeminiGenerator, Generation
 from pitwall.answer.models import LLMAnswer, LLMCitation, Usage
 from pitwall.answer.prompt import build_prompt, prompt_sha
@@ -246,6 +247,128 @@ def test_refuses_when_model_says_unsupported():
     assert resp.usage is not None
 
 
+# --- a second look before refusing ------------------------------------------------
+
+LONG = "How long can the car be between its axles?"
+BY_RULEBOOK = ["maximum wheelbase", "distance between the axle planes"]
+WHEELBASE = "the planes XF = 0 and XR = 0 must be less than or equal to 3400mm"
+
+
+class FindsByWords:
+    """The visitor's words find the wrong rule, the rulebook's the right one."""
+
+    name = "stub"
+
+    def __init__(self):
+        self.queries = []
+
+    def search(self, query, k=5):
+        self.queries.append(query)
+        found = "technical:C2.3.3" if "axle planes" in query else "sporting:B1.7.1"
+        return [RetrievedChunk(chunk=BY_ID[found], score=1.0, ranks={"bm25": 2, "rrf": 1})]
+
+
+class Rewords:
+    model, system = "small-llm", "Say it as a rulebook would."
+
+    def __init__(self, *searches):
+        self.found = list(searches)
+
+    def searches(self, said):
+        if not self.found:
+            raise RuntimeError("503 UNAVAILABLE")
+        return self.found, Usage(model=self.model, input_tokens=100, output_tokens=20)
+
+
+class Scripted(ScriptedGenerator):
+    """Gives these answers one after the other; an exception is raised."""
+
+    def __init__(self, *answers):
+        super().__init__(answers[0])
+        self.answers = list(answers)
+
+    def generate(self, system, prompt):
+        self.answer = self.answers.pop(0)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return super().generate(system, prompt)
+
+
+NO = llm(supported=False, answer="The regulations don't cover it.")
+YES = llm(answer="At most 3400mm (Art. C2.3.3).", citations=[(2, WHEELBASE)])
+
+
+def look_twice(*answers, wording=None, question=LONG, **kw):
+    events = []
+    gen = Scripted(*answers)
+    wording = wording or Rewords(*BY_RULEBOOK)
+    answerer = Answerer(FindsByWords(), gen, context=Context(CORPUS), wording=wording, **kw)
+    return answerer, gen, answerer.ask(question, on_event=lambda *e: events.append(e)), events
+
+
+def test_before_a_refusal_it_is_searched_again_in_the_rulebooks_words():
+    answerer, gen, resp, events = look_twice(NO, YES)
+    assert not resp.refused and resp.cited_article_ids == ["C2.3.3"]
+    assert answerer.retriever.queries[-2:] == BY_RULEBOOK
+    assert "C2.3.3" not in gen.prompts[0] and "C2.3.3" in gen.prompts[1]
+    assert resp.second_look == BY_RULEBOOK
+    assert [p.article_id for p in resp.read] == ["B1.7.1", "C2.3.3"]
+    assert (resp.usage.input_tokens, resp.usage.output_tokens) == (1900, 140)  # of all three
+    stages = [data["stage"] for name, data in events if name == "stage"]
+    assert stages == ["retrieving", "generating", "searching_again", "generating", "verifying"]
+    shown = [data["passages"] for name, data in events if name == "sources"]
+    assert [p["article_id"] for p in shown[-1]] == ["B1.7.1", "C2.3.3"]
+
+
+def test_the_second_look_is_checked_as_strictly_as_the_first():
+    made_up = llm(answer="At most 3500mm.", citations=[(2, "must be less than or equal to 3500mm")])
+    _, _, resp, _ = look_twice(NO, made_up)
+    assert resp.refused and resp.refusal_reason == "unverified_citations"
+
+
+def test_what_isnt_there_the_second_time_either_is_refused():
+    _, gen, resp, _ = look_twice(NO, NO)
+    assert resp.refused and resp.refusal_reason == "not_supported"
+    assert resp.second_look == BY_RULEBOOK and len(gen.prompts) == 2
+    assert resp.read_entry_ids == ["sporting:B1.7.1", "technical:C2.3.3"]
+
+
+def test_quotes_that_arent_in_the_rules_get_a_second_look_too():
+    made_up = llm(citations=[(1, "each Competitor may use a maximum of five (5) drivers")])
+    _, _, resp, _ = look_twice(made_up, YES)
+    assert resp.cited_article_ids == ["C2.3.3"]
+
+
+def test_an_answer_found_at_once_takes_no_second_look():
+    found = llm(citations=[(1, DRIVERS_QUOTE)])
+    _, gen, resp, _ = look_twice(found, question="How many drivers?")
+    assert not resp.refused and resp.second_look is None and len(gen.prompts) == 1
+
+
+def test_without_the_rulebooks_words_it_still_reads_around_what_was_found():
+    _, gen, resp, _ = look_twice(NO, NO, wording=Rewords())
+    assert resp.second_look == [] and len(gen.prompts) == 2
+
+
+def test_if_the_second_look_fails_the_first_refusal_stands():
+    _, _, resp, _ = look_twice(NO, RuntimeError("429 RESOURCE_EXHAUSTED"))
+    assert resp.refused and resp.answer == NO.answer and resp.second_look is None
+    assert resp.read_entry_ids == ["sporting:B1.7.1"]
+
+
+def test_the_second_look_is_for_the_season_asked_about():
+    answerer = look_twice(NO, YES, question="How long could it be in 2027?")[0]
+    assert answerer.retriever.queries[-1] == "distance between the axle planes in 2027"
+
+
+def test_a_saved_second_look_is_out_of_date_when_the_searches_are_asked_for_differently():
+    first, second = look_twice(NO, NO)[0], look_twice(NO, NO)[0]
+    passages = first.look_again(LONG, first.search(LONG), BY_RULEBOOK)
+    assert first.second_fingerprint(LONG, passages) == second.second_fingerprint(LONG, passages)
+    second.wording.system = "Say it otherwise."
+    assert first.second_fingerprint(LONG, passages) != second.second_fingerprint(LONG, passages)
+
+
 RAIN = DeletedRule(
     article_id="B1.5.11",
     title="Rain Hazard",
@@ -285,6 +408,13 @@ def test_an_answer_the_rules_do_support_stands_beside_the_deleted_rule():
     resp = ask_about_rain(llm(citations=[(1, DRIVERS_QUOTE)]), "How many drivers in a rain hazard?")
     assert not resp.refused and resp.citations
     assert resp.answer == "Four drivers (Art. B1.7.1)." and resp.deleted == RAIN
+
+
+def test_a_rule_that_was_deleted_is_not_searched_for_again():
+    gen = Scripted(llm(supported=False))
+    answerer = Answerer(FindsByWords(), gen, deleted=[RAIN], wording=Rewords("rain"))
+    resp = answerer.ask("What is a Rain Hazard?")
+    assert resp.refusal_reason == "deleted_rule" and resp.second_look is None
 
 
 def test_other_refusals_are_unchanged():
@@ -441,6 +571,20 @@ def test_repair_accepts_one_word_slips(quote):
 )
 def test_repair_rejects(quote):
     assert repair_quote(quote, TYRES) is None
+
+
+def test_repair_puts_back_the_rulebooks_quotation_marks():
+    # Seen in the eval: every quote that was thrown out had hyphens for quotation marks.
+    rule = "Components shown as “INC” in the column “Supply Perimeter” do not fall under these."
+    said = (
+        "Components shown as \N{HYPHEN}INC\N{HYPHEN} in the column "
+        "\N{HYPHEN}Supply Perimeter\N{HYPHEN} do not fall under these."
+    )
+    assert repair_quote(said, rule) == rule
+    below = "The height of any part of the plank must be \N{MINUS SIGN}5mm or more at the front"
+    assert (
+        repair_quote(below.replace("\N{MINUS SIGN}", ""), below) is None
+    )  # that is no such hyphen
 
 
 def test_answerer_keeps_a_repaired_citation_with_the_exact_text():

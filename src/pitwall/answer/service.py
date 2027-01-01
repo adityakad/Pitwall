@@ -9,19 +9,29 @@ from pitwall.answer.context import (
     Context,
     check_references,
     drop_unbacked_changes,
+    finish_lists,
+    keep_the_limit,
     mend_unless,
     name_abbreviations,
     name_articles,
     name_versions,
     only_quoted,
+    quote_marks,
     read_out_rows,
     right_numbers,
     say_once,
+    tell_everyone,
     tell_extra_first,
 )
 from pitwall.answer.generator import Generation, Generator
-from pitwall.answer.models import AskResponse, Citation, ReadPassage, Turn, Usage
-from pitwall.answer.prompt import SYSTEM, build_prompt, prompt_sha, system_prompt
+from pitwall.answer.models import AskResponse, Citation, ReadPassage, Turn, Usage, together
+from pitwall.answer.prompt import (
+    SYSTEM,
+    build_prompt,
+    conditions_met,
+    prompt_sha,
+    system_prompt,
+)
 from pitwall.answer.verify import (
     as_abbreviated,
     list_quote,
@@ -30,13 +40,15 @@ from pitwall.answer.verify import (
     repair_quote,
     table_row,
 )
+from pitwall.answer.wording import Wording, in_rulebook_words
 from pitwall.ingest.changes import family_of
 from pitwall.ingest.deleted import asked_about, load_deleted
 from pitwall.ingest.models import Chunk, DeletedRule
 from pitwall.library import entry_id
 from pitwall.pricing import estimate_cost
 from pitwall.retrieval.base import RetrievedChunk, Retriever, summarize
-from pitwall.retrieval.seasons import asks_about_the_past
+from pitwall.retrieval.hybrid import merge_searches
+from pitwall.retrieval.seasons import asks_about_the_past, years_asked
 from pitwall.tracing import Tracer, span
 
 logger = logging.getLogger("pitwall.answer")
@@ -45,6 +57,7 @@ REFUSAL_NO_TEXT = "I couldn't find anything in the F1 regulations about this."
 REFUSAL_UNSUPPORTED = "The regulation passages I found don't answer this, so I won't guess."
 
 REACH = 2  # results looked at, for each one that the model reads
+WIDE_REACH = 50  # results of each search, for a second look
 
 # Progress callback: (event, data). Used by the streaming endpoint; a no-op otherwise.
 Events = Callable[[str, dict], None]
@@ -66,13 +79,16 @@ class Answerer:
         condenser: Condenser | None = None,
         context: Context | None = None,
         deleted: Sequence[DeletedRule] = (),
+        wording: Wording | None = None,
     ) -> None:
         """`min_score`: refuse without calling the LLM if the best retrieval score is lower.
         Only meaningful for setups whose scores are comparable across queries (rerank).
         `prices`: per-1M-token overrides for the cost estimate (see pitwall.pricing).
         `condenser`: rewrites follow-ups into standalone questions (else a simple fallback).
         `context`: adds neighbouring articles and other years' versions to what was found.
-        `deleted`: rules the FIA has crossed out, to say so when someone asks about one."""
+        `deleted`: rules the FIA has crossed out, to say so when someone asks about one.
+        `wording`: says what to search for before a question is refused (else it is refused at
+        once)."""
         self.retriever = retriever
         self.generator = generator
         self.k = k
@@ -84,18 +100,39 @@ class Answerer:
         now, before = self.context.now, self.context.before
         self.system = system_prompt(now, before) if now else SYSTEM
         self.deleted = deleted
+        self.wording = wording
 
     def search(self, question: str) -> list[RetrievedChunk]:
-        """The results for a question, best first: more than the model reads, because some of
-        the best can be parts of one article, and one further down can build on the best."""
-        return self.retriever.search(question, k=REACH * self.k)
+        """The results for a question, best first: many more than the model reads at first."""
+        return self.retriever.search(question, k=WIDE_REACH)
 
     def passages(self, question: str, hits: list[RetrievedChunk]) -> list[RetrievedChunk]:
         """What the model reads: the best k articles, those that build on them, what their terms
         mean and other years' versions. And, if it asks what follows from something a driver did,
-        the rule on that and the penalties for it."""
+        the rule on that and the penalties for it. More than k results are looked at, because some
+        of the best can be parts of one article, and one further down can build on the best."""
         past = asks_about_the_past(question, self.context.now)
-        return self.context.with_the_rule(question, self.context.complete(hits, self.k, past))
+        found = self.context.complete(hits[: REACH * self.k], self.k, past)
+        return self.context.with_the_rule(question, found)
+
+    def look_again(
+        self, question: str, hits: list[RetrievedChunk], searches: Sequence[str]
+    ) -> list[RetrievedChunk]:
+        """What the model reads when its first passages held no answer: the best of the first
+        search and of `searches`, which are in the rulebook's words, and the sections these are
+        from. People ask whether teams can "fix" a car under a "red flag"; the rule is about
+        "work" during a "suspension"."""
+        now = self.context.now
+        year = max(years_asked(question, now), default=now)
+        said = [f"{words} in {year}" if year != now else words for words in searches]
+        found = merge_searches([hits, *(self.retriever.search(s, k=WIDE_REACH) for s in said)])
+        read = self.passages(question, found)
+        return read + self.context.around(found, read, year)
+
+    def second_fingerprint(self, question: str, passages: list[RetrievedChunk]) -> str:
+        """As `fingerprint`, for a second look: it also changes with how the searches are made."""
+        how = f"{self.wording.model}\n{self.wording.system}\n{self.system}"
+        return prompt_sha(question, passages, self.generator.thinking, how)
 
     def fingerprint(self, question: str, passages: list[RetrievedChunk]) -> str:
         """Changes with anything that could change the answer to these passages."""
@@ -137,6 +174,7 @@ class Answerer:
                     "refusal_reason": response.refusal_reason,
                     "cited_article_ids": response.cited_article_ids,
                     "standalone_question": response.standalone_question,
+                    "second_look": response.second_look,
                 },
                 metadata={"cost_usd": total_cost(response)},
             )
@@ -151,8 +189,14 @@ class Answerer:
     def explain(self, response: AskResponse, query: str, hits: list[RetrievedChunk]) -> None:
         """Adds what the model read and how each article was found: its place in the word search,
         the meaning search and both together."""
+        if response.second_look is None:  # else that is there already
+            self._say_what_was_read(response, self.passages(query, hits))
+        added_terms = getattr(self.retriever, "added_terms", None)  # with the glossary only
+        response.search_terms = added_terms(query) if added_terms else []
+
+    def _say_what_was_read(self, response: AskResponse, passages: list[RetrievedChunk]) -> None:
         read: dict[str, ReadPassage] = {}
-        for hit in self.passages(query, hits):
+        for hit in passages:
             c = hit.chunk
             read.setdefault(  # the best part of an article that is stored in several
                 entry_id(c),
@@ -169,8 +213,6 @@ class Answerer:
             )
         response.read = list(read.values())
         response.read_entry_ids = list(read)
-        added_terms = getattr(self.retriever, "added_terms", None)  # with the glossary only
-        response.search_terms = added_terms(query) if added_terms else []
 
     def _condense(self, history: list[Turn], question: str) -> tuple[str, Usage | None]:
         if self.condenser is None:
@@ -211,13 +253,47 @@ class Answerer:
         return response
 
     def _answer(self, question: str, hits: list[RetrievedChunk], emit: Events) -> AskResponse:
-        hits = self.passages(question, hits)
-        base = {"question": question, "retrieval_setup": self.retriever.name}
-        if not hits or (self.min_score is not None and hits[0].score < self.min_score):
+        passages = self.passages(question, hits)
+        if not passages or (self.min_score is not None and passages[0].score < self.min_score):
             return AskResponse(
-                **base, answer=REFUSAL_NO_TEXT, refused=True, refusal_reason="no_relevant_text"
+                question=question,
+                retrieval_setup=self.retriever.name,
+                answer=REFUSAL_NO_TEXT,
+                refused=True,
+                refusal_reason="no_relevant_text",
             )
+        response = self._read(question, passages, emit)
+        if not response.refused or self.wording is None or asked_about(question, self.deleted):
+            return response
+        return self._second_look(question, hits, response, emit)
 
+    def _second_look(
+        self, question: str, hits: list[RetrievedChunk], first: AskResponse, emit: Events
+    ) -> AskResponse:
+        """Most questions that were refused although the rules do answer them had the wrong
+        articles in front of the model, not a wrong model. So before a refusal the search is made
+        again, in the rulebook's words. What is found is read and checked as strictly as before."""
+        emit("stage", {"stage": "searching_again"})
+        searches, usage = in_rulebook_words(self.wording, question, self.prices)
+        with span("second_look", as_type="retriever", input={"queries": searches}) as obs:
+            passages = self.look_again(question, hits, searches)
+            obs.update(output=summarize(passages, len(passages)))
+        emit("sources", {"passages": [passage_summary(h) for h in passages]})
+        try:
+            second = self._read(question, passages, emit)
+        except Exception as exc:  # out of quota, say: then the first reading stands
+            logger.warning("no second look: %s", type(exc).__name__)
+            return first
+        for used in (usage, first.usage):
+            if used and second.usage:
+                second.usage = together(used, second.usage)
+        second.second_look = searches
+        self._say_what_was_read(second, passages)
+        return second
+
+    def _read(self, question: str, hits: list[RetrievedChunk], emit: Events) -> AskResponse:
+        """One reading of these passages, with its quotes checked."""
+        base = {"question": question, "retrieval_setup": self.retriever.name}
         emit("stage", {"stage": "generating"})
         generation = self._generate(build_prompt(question, hits))
         llm = generation.answer
@@ -239,7 +315,7 @@ class Answerer:
             text, dropped = drop_unbacked_changes(
                 llm.answer, [by_id[c.chunk_id] for c in citations]
             )
-            text = name_abbreviations(read_out_rows(text), hits)
+            text = name_abbreviations(quote_marks(read_out_rows(text)), hits)
             text = check_references(text, list(by_id.values()))
             quotes = [(by_id[c.chunk_id], c.quote) for c in citations]
             text = mend_unless(text, list(by_id.values()))
@@ -248,6 +324,10 @@ class Answerer:
             cited = [by_id[c.chunk_id] for c in citations]
             text = say_once(name_versions(name_articles(text, cited), cited))
             text = tell_extra_first(text, cited)
+            text = tell_everyone(
+                text, [year for rule, _, year in conditions_met(question, hits) if rule in cited]
+            )
+            text = finish_lists(keep_the_limit(text, [c.quote for c in citations]), cited)
             obs.update(
                 output={
                     "verified": len(citations),
@@ -315,6 +395,7 @@ def log_request(response: AskResponse) -> None:
                 "output_tokens": usage.output_tokens if usage else 0,
                 "cost_usd": total_cost(response),
                 "follow_up": response.standalone_question is not None,
+                "second_look": response.second_look is not None,
                 "trace_id": response.trace_id,
             }
         )
@@ -433,6 +514,7 @@ def make_answerer(
     tracer: Tracer | None = None,
     condenser: Condenser | None = None,
     context: Context | None = None,
+    wording: Wording | None = None,
 ) -> Answerer:
     """The score gate only makes sense for cross-encoder scores, which are comparable across
     queries; BM25 and RRF scores are not."""
@@ -447,4 +529,5 @@ def make_answerer(
         condenser=condenser,
         context=context,
         deleted=load_deleted(settings.deleted_path),
+        wording=wording,
     )

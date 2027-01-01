@@ -42,6 +42,7 @@ const STAGES: Record<Stage, string> = {
   condensing: "Reading it",
   retrieving: "Searching the rules",
   generating: "Judging it by these rules",
+  searching_again: "Searching again", // only when a question is answered
   verifying: "Checking every quote",
 };
 

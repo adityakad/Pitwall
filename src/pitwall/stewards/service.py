@@ -26,7 +26,7 @@ from pitwall.answer.context import (
 )
 from pitwall.answer.generator import GeminiJSON
 from pitwall.answer.incidents import phrases_for, usual_rules
-from pitwall.answer.models import Citation, ReadPassage, Usage
+from pitwall.answer.models import Citation, ReadPassage, Usage, together
 from pitwall.answer.penalties import (
     Powers,
     Session,
@@ -34,6 +34,7 @@ from pitwall.answer.penalties import (
     penalties_in,
 )
 from pitwall.answer.service import passage_summary, verified_citations
+from pitwall.answer.wording import Wording, in_rulebook_words
 from pitwall.ingest.changes import family_of
 from pitwall.ingest.models import Chunk
 from pitwall.library import entry_id
@@ -50,7 +51,6 @@ from pitwall.stewards.models import (
     When,
 )
 from pitwall.stewards.prompt import ask_again, build_prompt, prompt_sha, system_prompt
-from pitwall.stewards.wording import SYSTEM, Wording
 from pitwall.tracing import Tracer, span
 
 logger = logging.getLogger("pitwall.stewards")
@@ -219,7 +219,7 @@ class Stewards:
     def fingerprint(self, incident: str, passages: Sequence[RetrievedChunk]) -> str:
         """Changes with anything that could change the verdict, given the passages that are found
         without a model."""
-        words = f"{self.wording.model}\n{SYSTEM}" if self.wording else ""
+        words = f"{self.wording.model}\n{self.wording.system}" if self.wording else ""
         year = self.season(incident)
         return prompt_sha(incident, passages, f"{self.drafter.thinking}\n{words}", year)
 
@@ -239,7 +239,7 @@ class Stewards:
             with span("retrieval", as_type="retriever", input={"query": incident}) as obs:
                 hits = self.search(incident)
                 obs.update(output=summarize(hits), metadata={"setup": setup})
-            searches, usage = self._searches(incident)
+            searches, usage = in_rulebook_words(self.wording, incident, self.prices)
             worded = [self.search(words, self.season(incident), REACH) for words in searches]
             passages = self.passages(incident, hits, worded)
             emit("sources", {"passages": [passage_summary(h) for h in passages]})
@@ -248,7 +248,7 @@ class Stewards:
             prompt = build_prompt(incident, passages)
             draft = self._generate(system, prompt)
             if usage:
-                draft.usage = _both(usage, draft.usage)
+                draft.usage = together(usage, draft.usage)
             emit("stage", {"stage": "verifying"})
             verdict = self._checked(incident, draft, passages)
             if missing := _quotes_missed(draft.answer, verdict, passages):
@@ -259,7 +259,7 @@ class Stewards:
                 better = self._checked(incident, second, passages)
                 if not _quotes_missed(second.answer, better, passages):
                     verdict = better
-                draft.usage = _both(draft.usage, second.usage)
+                draft.usage = together(draft.usage, second.usage)
             verdict.usage = draft.usage
             verdict.read, verdict.searches = _read(passages), searches
             req.update(
@@ -277,20 +277,6 @@ class Stewards:
         verdict.trace_id = req.trace_id
         _log(verdict, setup)
         return verdict
-
-    def _searches(self, incident: str) -> tuple[list[str], Usage | None]:
-        """What to search for in the rulebook's words. A help, so its failure is no failure."""
-        if self.wording is None:
-            return [], None
-        try:
-            model = self.wording.model
-            with span("wording", as_type="generation", model=model, input=incident) as obs:
-                searches, usage = self.wording.searches(incident)
-                self._account(obs, usage, searches)
-        except Exception as exc:  # the visitor's own words have to do
-            logger.warning("no searches in the rulebook's words: %s", type(exc).__name__)
-            return [], None
-        return searches, usage
 
     def _checked(self, incident: str, draft: Draft, passages: list[RetrievedChunk]) -> Verdict:
         with span("verify", input={"proposed": len(draft.answer.rules)}) as obs:
@@ -410,17 +396,6 @@ def _quotes_missed(llm: LLMVerdict, verdict: Verdict, hits: list[RetrievedChunk]
     rules = [] if verdict.rules else llm.rules
     penalties = [] if verdict.penalties else [p for p in llm.penalties if penalties_in(p.quote)]
     return verified_citations([*rules, *penalties], hits)[1]
-
-
-def _both(first: Usage, second: Usage) -> Usage:
-    costs = [u.cost_usd for u in (first, second) if u.cost_usd is not None]
-    return second.model_copy(
-        update={
-            "input_tokens": first.input_tokens + second.input_tokens,
-            "output_tokens": first.output_tokens + second.output_tokens,
-            "cost_usd": sum(costs) if costs else None,
-        }
-    )
 
 
 _ON_TRACK = ("sporting", "technical")

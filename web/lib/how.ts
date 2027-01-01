@@ -29,7 +29,7 @@ export function formatTime(ms: number): string {
 }
 
 export interface Step {
-  key: "condense" | "retrieval" | "generation" | "verify";
+  key: "condense" | "retrieval" | "again" | "generation" | "verify";
   name: string;
   ms: number | null; // null when the answer was written ahead of time: nobody waited for it
 }
@@ -42,6 +42,7 @@ export function steps(response: AskResponse): Step[] {
   const names: [Step["key"], string][] = [
     ["condense", "Follow-up reworded"],
     ["retrieval", "Rules searched"],
+    ["again", "Searched again"],
     ["generation", "Answer written"],
     ["verify", "Quotes checked"],
   ];
@@ -50,11 +51,18 @@ export function steps(response: AskResponse): Step[] {
       ([key]) =>
         key === "retrieval" ||
         (key === "condense" && !!response.standalone_question) ||
+        (key === "again" && lookedTwice(response)) ||
         (key === "generation" && !!response.usage) ||
         (key === "verify" && !!response.usage && !unchecked),
     )
-    .map(([key, name]) => ({ key, name, ms: times[key] ?? null }));
+    .map(([key, name]) => ({ key, name, ms: key === "again" ? again(times) : (times[key] ?? null) }));
 }
+
+/** The first articles held no answer, so it was searched again before answering or refusing. */
+export const lookedTwice = (response: AskResponse): boolean => response.second_look != null;
+
+const again = ({ wording, second_look }: Record<string, number>): number | null =>
+  second_look == null ? null : second_look + (wording ?? 0);
 
 const plural = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 

@@ -36,6 +36,26 @@ def reciprocal_rank_fusion(
     return _ranked(list(fused.values()), "rrf")
 
 
+def merge_searches(rankings: Sequence[list[RetrievedChunk]]) -> list[RetrievedChunk]:
+    """The results of several searches for one question, worded differently. Each result keeps its
+    best place and its best score of any of them."""
+    merged: dict[str, RetrievedChunk] = {}
+    for ranking in rankings:
+        for rank, hit in enumerate(ranking, start=1):
+            share = 1 / (RRF_K + rank)
+            if (seen := merged.get(hit.chunk.chunk_id)) is None:
+                merged[hit.chunk.chunk_id] = hit.model_copy(
+                    update={"score": share, "scores": dict(hit.scores), "ranks": dict(hit.ranks)}
+                )
+                continue
+            seen.score += share
+            for stage, score in hit.scores.items():
+                seen.scores[stage] = max(score, seen.scores.get(stage, score))
+            for stage, place in hit.ranks.items():
+                seen.ranks[stage] = min(place, seen.ranks.get(stage, place))
+    return sorted(merged.values(), key=lambda h: h.score, reverse=True)
+
+
 def _ranked(hits: list[RetrievedChunk], stage: str) -> list[RetrievedChunk]:
     """Best first, each with its place."""
     hits = sorted(hits, key=lambda h: h.score, reverse=True)

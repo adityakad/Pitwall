@@ -107,6 +107,24 @@ it("opens up how an answer was made, and lights what it read on the map", async 
   expect(scene.hovered).toBe("sporting:B5.2.1");
 });
 
+it("says that it searched again, and what it read the second time", async () => {
+  const [first, , other] = answer().read!;
+  const beside = (article_id: string) => ({
+    ...first, article_id, entry_id: `sporting:${article_id}`, title: null, ranks: {}, scores: {}, added: "section",
+  });
+  const data = answer({ second_look: ["opening of the pit exit", "start procedure"], read: [first, other, beside("B5.2.3"), beside("B5.2.4")] });
+  mockApi(() => streamResponse(sseBody([{ event: "stage", data: { stage: "searching_again" } }, { event: "answer", data }])));
+  render(<Chat />);
+  ask("When can they leave the pits?");
+  const how = (await screen.findByText("How this was answered")).closest("details")!;
+  const steps = within(how).getAllByRole("listitem", { hidden: true }).map((li) => li.querySelector("h3")!.textContent);
+  expect(steps.map((s) => s!.replace(/[\d.]+ m?s$|under.*/, ""))).toEqual(["Rules searched", "Searched again", "Answer written", "Quotes checked"]);
+  expect(how.textContent).toContain("PitWall searched for “opening of the pit exit” and “start procedure”.");
+  expect(how.textContent).toContain("read the first articles, then these");
+  expect(how.querySelectorAll("tbody tr")).toHaveLength(2); // the neighbours only by their numbers
+  expect(how.querySelector(".how-beside")!.textContent).toBe("Next to them: B5.2.3, B5.2.4");
+});
+
 it("answers a suggested question at once, with the API asleep", async () => {
   const calls = mockApi(() => Promise.reject(new Error("asleep")));
   const { container } = render(<Chat />);

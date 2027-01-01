@@ -63,7 +63,8 @@ class Settings(BaseSettings):
     langfuse_environment: str = "development"  # e.g. production on Render
 
     # Public demo limits (milestone 8), in memory per process. The daily cap keeps the
-    # deployed app under the free Gemini quota; cached answers don't count.
+    # deployed app under the free Gemini quota of 500 calls: one for a question, and another for
+    # those that would otherwise be refused. Cached answers don't count.
     rate_limit_per_minute: int = 5  # per client
     rate_limit_per_day: int = 50  # per client
     daily_request_cap: int = 300  # all clients together

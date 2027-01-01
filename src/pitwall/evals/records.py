@@ -39,6 +39,8 @@ class EvalRecord(BaseModel):
     latency_ms: float | None = None
     model: str | None = None
     prompt_sha: str | None = None  # of everything the answer model was sent
+    second_look: list[str] | None = None  # searched for before refusing, as in AskResponse
+    second_sha: str | None = None  # of everything the model was sent the second time
     dropped_claims: list[str] = []  # change claims the app took out of the answer
     dropped_quotes: list[str] = []  # quotes the app rejected
     false_changes: list[str] = []  # later years the answer names and nothing it cites backs

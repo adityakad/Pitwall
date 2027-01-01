@@ -116,8 +116,11 @@ test("follow-ups are rewritten, and conversations survive a reload", async ({ pa
 test("a question the rules don't cover is refused, without citations", async ({ page }) => {
   await page.goto("/");
   await ask(page, "Who won in Monaco in 2022?");
+  await expect(page.getByText("Searching again in the rulebook's words")).toBeVisible();
   await expect(page.locator(".refusal-label")).toHaveText("The regulations found don't answer this");
   await expect(page.locator(".citation")).toHaveCount(0);
+  await page.getByText("How this was answered").click();
+  await expect(page.getByText("PitWall searched for “final classification of a race”")).toBeVisible();
 });
 
 test("a rule the FIA has deleted is named, and shown crossed out", async ({ page }) => {

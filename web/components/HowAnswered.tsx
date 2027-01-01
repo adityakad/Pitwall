@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { formatCost } from "@/lib/answerText";
-import { checkResult, formatTime, ordinal, searchesIn, steps, tellsHow } from "@/lib/how";
+import { checkResult, formatTime, lookedTwice, ordinal, searchesIn, steps, tellsHow } from "@/lib/how";
 import { entryHref } from "@/lib/regulations";
 import type { AskResponse, ReadPassage, Usage } from "@/lib/types";
 
@@ -42,14 +42,15 @@ export function HowAnswered({
               </p>
             )}
             {step.key === "retrieval" && <Search response={response} verdict={verdict} onHover={onHover} />}
+            {step.key === "again" && <SecondLook response={response} onHover={onHover} />}
             {step.key === "generation" && response.usage && (
               <p>
-                {response.usage.model} read these articles, {tokens(response.usage)}.
+                {response.usage.model} read {lookedTwice(response) ? "the first articles, then these" : "these articles"}, {tokens(response.usage)}.
                 {response.usage.cost_usd != null && (
                   <> That would cost {formatCost(response.usage.cost_usd)} at list price; PitWall runs on the free tier.</>
                 )}
                 {response.refusal_reason === "not_supported" &&
-                  (verdict ? " It said that none of them is about this." : " It said they don't answer the question, so there is no answer.")}
+                  (verdict ? " It said that none of them is about this." : ` It said they don't answer the question${lookedTwice(response) ? " either" : ""}, so there is no answer.`)}
                 {response.refusal_reason === "deleted_rule" && " They don't answer the question. It names a rule the FIA has crossed out, which is never searched or shown to the model, so PitWall says that it was deleted."}
               </p>
             )}
@@ -70,10 +71,38 @@ export function HowAnswered({
 const tokens = (usage: Usage) =>
   `${usage.input_tokens.toLocaleString("en-GB")} tokens in and ${usage.output_tokens.toLocaleString("en-GB")} out`;
 
-function Search({ response, verdict, onHover }: { response: AskResponse; verdict?: boolean; onHover: (entryId: string | null) => void }) {
-  const read = response.read!;
-  const searches = searchesIn(read);
+function SecondLook({ response, onHover }: { response: AskResponse; onHover: (entryId: string | null) => void }) {
+  const said = response.second_look!;
   const cited = new Set(response.citations.map((c) => c.entry_id));
+  const beside = response.read!.filter((p) => p.added === "section" && !cited.has(p.entry_id));
+  return (
+    <>
+      <p>
+        The best articles held no answer. Before giving up,{" "}
+        {said.length > 0 ? (
+          <>a small model said what a rule about this would be about, and PitWall searched for “{said.join("” and “")}”.</>
+        ) : (
+          <>PitWall looked wider.</>
+        )}{" "}
+        It also read the rules next to the ones it found.
+      </p>
+      <Found response={response} read={response.read!.filter((p) => !beside.includes(p))} onHover={onHover} />
+      {beside.length > 0 && (
+        <p className="how-beside">
+          Next to them:{" "}
+          {beside.map((p, i) => (
+            <span key={p.entry_id}>
+              {i > 0 && ", "}
+              <Link href={entryHref(p.entry_id)}>{p.article_id}</Link>
+            </span>
+          ))}
+        </p>
+      )}
+    </>
+  );
+}
+
+function Search({ response, verdict, onHover }: { response: AskResponse; verdict?: boolean; onHover: (entryId: string | null) => void }) {
   return (
     <>
       <p>
@@ -90,45 +119,53 @@ function Search({ response, verdict, onHover }: { response: AskResponse; verdict
           <> The question was searched with the rulebook&apos;s own words too: {response.search_terms.join(", ")}.</>
         )}
       </p>
-      <table className="how-found">
-        <caption className="visually-hidden">Articles read, and their place in each search</caption>
-        <thead>
-          <tr>
-            <th scope="col">Article</th>
-            {searches.map((s) => (
-              <th key={s.stage} scope="col" title={s.about}>
-                {s.name}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {read.map((p) => (
-            <tr
-              key={p.entry_id}
-              className={cited.has(p.entry_id) ? "cited" : undefined}
-              onPointerEnter={() => onHover(p.entry_id)}
-              onPointerLeave={() => onHover(null)}
-            >
-              <th scope="row">
-                <Link href={entryHref(p.entry_id)}>
-                  <span className="article-id">{p.article_id}</span> {p.title}
-                </Link>
-                {p.applies_from && <span className="star-year"> {p.applies_from}</span>}
-                {cited.has(p.entry_id) && <span className="how-cited">cited</span>}
-              </th>
-              {p.added ? (
-                <td colSpan={searches.length} className="how-added">
-                  {ADDED[p.added] ?? "read with it"}
-                </td>
-              ) : (
-                searches.map((s) => <Place key={s.stage} passage={p} stage={s.stage} />)
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {!lookedTwice(response) && <Found response={response} read={response.read!} onHover={onHover} />}
     </>
+  );
+}
+
+function Found({ response, read, onHover }: { response: AskResponse; read: ReadPassage[]; onHover: (entryId: string | null) => void }) {
+  const searches = searchesIn(read);
+  const cited = new Set(response.citations.map((c) => c.entry_id));
+  return (
+    <table className="how-found">
+      <caption className="visually-hidden">Articles read, and their place in each search</caption>
+      <thead>
+        <tr>
+          <th scope="col">Article</th>
+          {searches.map((s) => (
+            <th key={s.stage} scope="col" title={s.about}>
+              {s.name}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {read.map((p) => (
+          <tr
+            key={p.entry_id}
+            className={cited.has(p.entry_id) ? "cited" : undefined}
+            onPointerEnter={() => onHover(p.entry_id)}
+            onPointerLeave={() => onHover(null)}
+          >
+            <th scope="row">
+              <Link href={entryHref(p.entry_id)}>
+                <span className="article-id">{p.article_id}</span> {p.title}
+              </Link>
+              {p.applies_from && <span className="star-year"> {p.applies_from}</span>}
+              {cited.has(p.entry_id) && <span className="how-cited">cited</span>}
+            </th>
+            {p.added ? (
+              <td colSpan={searches.length} className="how-added">
+                {ADDED[p.added] ?? "read with it"}
+              </td>
+            ) : (
+              searches.map((s) => <Place key={s.stage} passage={p} stage={s.stage} />)
+            )}
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -137,6 +174,7 @@ const ADDED: Record<string, string> = {
   meaning: "what a term above means",
   other_year: "same rule, other season",
   named: "named in the question",
+  section: "next to one above",
 };
 
 function Place({ passage, stage }: { passage: ReadPassage; stage: string }) {

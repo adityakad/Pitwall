@@ -316,7 +316,11 @@ def main(records_path: Path, each: int, rpm: float) -> None:
     def cited(r: EvalRecord) -> list[RetrievedChunk]:
         """What the judge is shown in the eval as well: the passages the answer quotes."""
         if r.id not in passages:
-            hits = answerer.passages(r.question, answerer.search(r.question))
+            found = answerer.search(r.question)
+            if r.second_look is None:
+                hits = answerer.passages(r.question, found)
+            else:
+                hits = answerer.look_again(r.question, found, r.second_look)
             by_id = {h.chunk.chunk_id: h for h in hits}
             ids = dict.fromkeys(c.chunk_id for c in r.citations)
             passages[r.id] = [by_id[i] for i in ids if i in by_id]

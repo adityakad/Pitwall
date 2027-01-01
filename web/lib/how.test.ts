@@ -20,6 +20,13 @@ it("lists only the steps an answer went through", () => {
   expect(steps(answer()).at(-1)!.ms).toBe(0.5);
 });
 
+it("counts the second look as a step of its own", () => {
+  const twice = answer({ second_look: ["work during a suspension"], timings_ms: { retrieval: 40, generation: 7000, wording: 900, second_look: 120 } });
+  expect(steps(twice).map((s) => [s.key, s.ms])).toEqual([["retrieval", 40], ["again", 1020], ["generation", 7000], ["verify", null]]);
+  expect(steps({ ...twice, timings_ms: {} })[1].ms).toBeNull();
+  expect(steps(answer({ second_look: null })).map((s) => s.key)).not.toContain("again");
+});
+
 it("says what the quote check found", () => {
   const one = answer().citations.slice(0, 1);
   expect(checkResult(answer())).toBe("All 2 quotes are in the regulations, word for word.");

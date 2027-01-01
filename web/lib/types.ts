@@ -41,7 +41,7 @@ export interface ReadPassage {
   applies_from: number | null;
   ranks: Record<string, number>;
   scores: Record<string, number>;
-  added: string | null; // "related", "meaning" or "other_year": not among the best results itself
+  added: string | null; // "related", "meaning", "other_year" or "section": not among the best results itself
 }
 
 export type RefusalReason = "no_relevant_text" | "not_supported" | "unverified_citations" | "deleted_rule";
@@ -69,6 +69,7 @@ export interface AskResponse {
   read_entry_ids?: string[]; // what the model was given; absent in answers saved before Dec 2026
   read?: ReadPassage[]; // the same, with how each was found; absent before Phase 5
   search_terms?: string[]; // the rulebook's words searched for besides the question's own
+  second_look?: string[] | null; // searched for because the first articles held no answer
   dropped_claims?: string[];
   dropped_quotes?: string[];
   retrieval_setup: string;
@@ -93,7 +94,7 @@ export interface Passage {
   applies_from: number | null;
 }
 
-export type Stage = "condensing" | "retrieving" | "generating" | "verifying";
+export type Stage = "condensing" | "retrieving" | "generating" | "searching_again" | "verifying";
 
 // Events of POST /ask/stream and POST /verdicts/stream.
 export type StreamEvent =

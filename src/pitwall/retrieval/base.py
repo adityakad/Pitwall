@@ -22,7 +22,7 @@ class RetrievedChunk(BaseModel):
         default_factory=dict,
         description="Place in each stage's list, best first: {'bm25': 4, 'vector': 1, 'rrf': 1}.",
     )
-    added: Literal["named", "related", "meaning", "other_year"] | None = Field(
+    added: Literal["named", "related", "meaning", "other_year", "section"] | None = Field(
         default=None,
         description="Not here for its place in the results: the question names the article, or it "
         "is read with one that was found (see NamedArticles and Context).",

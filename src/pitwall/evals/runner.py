@@ -71,6 +71,17 @@ def _answer_reusable(rec: EvalRecord, model: str, prompt: str) -> bool:
     return rec.refused is not None and rec.model == model and rec.prompt_sha == prompt
 
 
+def _second_look_reusable(rec: EvalRecord, answerer: Answerer, hits: list[RetrievedChunk]) -> bool:
+    """The app would still make this second look, or none. With the searches it made then, it
+    would read the same passages now."""
+    if answerer.wording is None:
+        return rec.second_look is None
+    if rec.second_look is None:  # a refusal without one is from before there were any
+        return not rec.refused or rec.refusal_reason in ("deleted_rule", "no_relevant_text")
+    passages = answerer.look_again(rec.question, hits, rec.second_look)
+    return rec.second_sha == answerer.second_fingerprint(rec.question, passages)
+
+
 def _judge_stale(rec: EvalRecord, q: EvalQuestion, judge: Judge | None) -> bool:
     if judge is None or not q.in_scope or rec.refused is not False:
         return False
@@ -176,7 +187,11 @@ def run_setup(
                 passages = answerer.passages(q.question, hits)
                 prompt = answerer.fingerprint(q.question, passages)
                 old = cached.get(q.id)
-                if old is not None and _answer_reusable(old, model, prompt):
+                if (
+                    old is not None
+                    and _answer_reusable(old, model, prompt)
+                    and _second_look_reusable(old, answerer, hits)
+                ):
                     rec, reused = old, True
                 else:
                     throttle.wait()
@@ -189,6 +204,14 @@ def run_setup(
                     rec.citations, rec.cited_article_ids = resp.citations, resp.cited_article_ids
                     rec.dropped_claims = resp.dropped_claims
                     rec.dropped_quotes = resp.dropped_quotes
+                    if resp.second_look is not None:  # which took a call of each model
+                        throttle.wait()
+                        judge_throttle.wait()
+                        rec.second_look = resp.second_look
+                        again = answerer.look_again(q.question, hits, resp.second_look)
+                        rec.second_sha = answerer.second_fingerprint(q.question, again)
+                if rec.second_look is not None:  # it can quote these only
+                    passages = answerer.look_again(q.question, hits, rec.second_look)
                 if _judge_stale(rec, q, judge):
                     reused = False
                     _run_judge(rec, passages, judge, judge_throttle)

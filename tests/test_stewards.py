@@ -15,6 +15,7 @@ from pitwall.answer.penalties import (
     penalties_in,
     place_in,
 )
+from pitwall.answer.wording import GeminiWording, Searches
 from pitwall.ingest.models import Chunk
 from pitwall.retrieval.base import RetrievedChunk
 from pitwall.stewards import Stewards
@@ -26,7 +27,6 @@ from pitwall.stewards.service import (
     everyday,
     tidy_references,
 )
-from pitwall.stewards.wording import GeminiWording, Searches
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -308,7 +308,7 @@ class Finds(Found):
 class Worded:
     """Says it in these words."""
 
-    model = "small-llm"
+    model, system = "small-llm", "Say it as a rulebook would."
 
     def __init__(self, *searches: str) -> None:
         self.found = list(searches)

@@ -73,6 +73,18 @@ class Usage(BaseModel):
     )
 
 
+def together(first: Usage, second: Usage) -> Usage:
+    """What two calls used, under the second one's model."""
+    costs = [u.cost_usd for u in (first, second) if u.cost_usd is not None]
+    return second.model_copy(
+        update={
+            "input_tokens": first.input_tokens + second.input_tokens,
+            "output_tokens": first.output_tokens + second.output_tokens,
+            "cost_usd": sum(costs) if costs else None,
+        }
+    )
+
+
 class ReadPassage(BaseModel):
     """An article the model was given to answer from, and how it got there."""
 
@@ -91,7 +103,8 @@ class ReadPassage(BaseModel):
         default=None,
         description="Set when it isn't here for its place in the results: 'named' (the question "
         "names it), 'related' (it adds to or limits one that was found), 'meaning' (it says what "
-        "a term in one of them means) or 'other_year' (that article's text for another season).",
+        "a term in one of them means), 'other_year' (that article's text for another season) or "
+        "'section' (it stands next to one that was found, and was read in a second look).",
     )
 
 
@@ -119,6 +132,11 @@ class AskResponse(BaseModel):
     search_terms: list[str] = Field(
         default_factory=list,
         description="The rulebook's words searched for besides the question's own.",
+    )
+    second_look: list[str] | None = Field(
+        default=None,
+        description="Set when the first articles held no answer and others were read before "
+        "answering or refusing: what was searched for the second time, in the rulebook's words.",
     )
     dropped_claims: list[str] = Field(
         default_factory=list,

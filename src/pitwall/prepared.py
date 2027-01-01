@@ -180,6 +180,8 @@ def checked(
     for r in records:
         if not (r.in_scope and r.judge and outcome(r) == "right") or r.dropped_claims:
             continue
+        if r.second_look is not None:  # the searches for it are worded anew each time
+            continue
         hits = answerer.search(r.question)
         read = answerer.passages(r.question, hits)
         old = saved.get(r.id)

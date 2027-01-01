@@ -76,8 +76,11 @@ flowchart TD
   gemini --> verify{"Is each quote<br/>in its passage?"}
   verify -- "yes" --> changes["Take out changes<br/>nothing backs"]
   changes --> answer(["Answer + cited articles"])
-  verify -- "no quote verified" --> refuse(["Refusal"])
-  gemini -- "model: not in<br/>these passages" --> refuse
+  verify -- "no quote verified" --> first{"First try?"}
+  gemini -- "model: not in<br/>these passages" --> first
+  first -- "yes" --> again["Second look<br/>search in the rulebook's words,<br/>and the rules next to<br/>what is found"]
+  again --> gemini
+  first -- "no" --> refuse(["Refusal"])
   guard -- "cached" --> answer
   gemini -. "spans, tokens,<br/>cost, latency" .-> langfuse["Langfuse"]
 ```
@@ -240,7 +243,9 @@ An answer also says what the rule becomes in a later season, today 2028. Both te
 - **Checked afterwards.** A sentence that says a rule changes in a later year is removed unless that year's version is among the cited passages or the computed changes. Removals are listed in the response (`dropped_claims`), and the eval counts any that get through as *false changes*. The rule's own words don't count as such a claim ("this limit may be amended by the Race Director").
 - **A deleted sentence can be quoted.** Its only trace in the next rulebook is the note about the change. When the model quotes that note, the words of the rule in it are checked against the version that has them, and that one is cited.
 
-An article that others add to or limit is given to the model together with them. "How many power units may a driver use?" needs Art. B8.2.2 for the limits *and* Art. B8.2.3 for the extra ones: "In the 2026, 2027 and 2028 Championship" is a condition every driver meets, and code works that out for the season asked about, because the model kept missing it. A long article that is stored in two or three parts is given whole.
+An article that others add to or limit is given to the model together with them. "How many power units may a driver use?" needs Art. B8.2.2 for the limits *and* Art. B8.2.3 for the extra ones: "In the 2026, 2027 and 2028 Championship" is a condition every driver meets, and code works that out for the season asked about, because the model kept missing it. A long article that is stored in two or three parts is given whole. Of an even longer one only the part that was found is given, with two things put back. Its first and last sentence are whole: Art. E3.1.1 lets an engine maker leave out bonuses up to "the lower of:", and both amounts were in the next part. And it says what it is a list of: that these costs "must be excluded" stands above the first of them only. Without that the model read the right rule on bonuses, and refused, because the text didn't say what to do with them.
+
+"One more in the 2027 Championship, or if the manufacturer is new" leaves it to the visitor to see that the first half is met by everyone this year. The model was told, and still forgot to say so in two of seven answers. Code knows the season, so code adds it: "so for every driver".
 
 ### When it refuses
 
@@ -254,9 +259,17 @@ PitWall refuses rather than guesses, at three points:
 
 When one of these happens and the question names a rule the FIA has deleted, that is the reason given (`deleted_rule`): "The FIA has deleted the 'Rain Hazard' rule, so it no longer applies", with the page of the PDF where it is crossed out. The web app shows the rule the way the PDF does, with a line through it. The sentence is written by code from what ingestion found. Deleted text is never searched, given to the model or cited. If the rules do answer a question that also names a deleted one, the answer stands and the deleted rule is shown beside it.
 
+**A second look first.** On questions it had never seen, most of PitWall's mistakes were refusals although the rules do have the answer, and in all of them the search hadn't found the rule. Whoever asks "Can teams fix their cars while the race is red-flagged?" shares no word with "work during a suspension". So before it refuses, it looks again ([`look_again`](src/pitwall/answer/service.py)):
+
+1. A small model says what a rule about this would be about, in two short searches in the rulebook's words ([`wording.py`](src/pitwall/answer/wording.py), as for "Was that legal?"). It never answers, and its words are only searched with.
+2. The results are put together with the first ones. The rules next to them, in the same sections, are read as well: that is where the answer stood in five of the first seven cases it solved (the search found D8.10.1 and D8.10.3, the answer is in D8.10.5).
+3. The model answers from these, and every quote is checked as always. If the answer isn't there either, PitWall refuses.
+
+This takes two more calls and nearly twice the time (7.9 seconds instead of 4.4, half of them less), but only for questions that would otherwise get no answer. If it fails, for example because a quota is used up, the first refusal stands. "How this was answered" under each answer shows the second search and what it found.
+
 Citations whose quote isn't in the cited passage are dropped even when others survive, so every returned snippet exists in the regulations.
 
-**Quote repair.** Models sometimes miscopy a long quote by a single word (seen live: "must use at / at least" where the PDF wraps "must use at / least"). That refused a correctly grounded answer in 4 of the 12 attempts observed on that question. If a quote of 8+ words differs from a window of its passage by at most one word per 20, and no changed word contains a digit, the citation is kept with the **passage's own text** swapped in. A changed number is never repaired, because in regulations the number is the rule. Repairs are counted in the `verify` span.
+**Quote repair.** Models sometimes miscopy a long quote by a single word (seen live: "must use at / at least" where the PDF wraps "must use at / least"). That refused a correctly grounded answer in 4 of the 12 attempts observed on that question. If a quote of 8+ words differs from a window of its passage by at most one word per 20, and no changed word contains a digit, the citation is kept with the **passage's own text** swapped in. A changed number is never repaired, because in regulations the number is the rule. Repairs are counted in the `verify` span. The rulebook's quotation marks come back the same way: the model writes hyphens around a term like “INC”, and that was behind every quote thrown out in the last full test.
 
 **Lists.** A long list is often quoted by the start of each item: "no more than: a. 3 engines (ICE) b. 3 turbochargers (TC)". That is accepted when every part is word for word and in order, and is shown with "…" wherever text was left out. Quotes that fail are returned as `dropped_quotes`, so the evals show what was thrown away.
 
@@ -266,7 +279,7 @@ Citations whose quote isn't in the cited passage are dropped even when others su
 
 Someone describes what they saw ("The driver ahead got a wheel loose and the team sent the car out anyway"). [`stewards/`](src/pitwall/stewards/) finds the rule, says whether it was allowed, and shows the penalty. The model only proposes; what is shown is checked by code:
 
-- **Finding the rule.** Nobody who saw a dog in the pit lane writes "the presence of animals is forbidden". For the usual incidents, such as a jumped start or a cut chicane, the rule is found by a phrase of its own text ([`incidents.py`](src/pitwall/answer/incidents.py)). For all others a small model first says what a rule about it would be about ([`wording.py`](src/pitwall/stewards/wording.py)), and that is searched for next to the visitor's own words. On the 28 incidents that showed the gap, the model then read the deciding rule 27 times instead of 21.
+- **Finding the rule.** Nobody who saw a dog in the pit lane writes "the presence of animals is forbidden". For the usual incidents, such as a jumped start or a cut chicane, the rule is found by a phrase of its own text ([`incidents.py`](src/pitwall/answer/incidents.py)). For all others a small model first says what a rule about it would be about ([`wording.py`](src/pitwall/answer/wording.py)), and that is searched for next to the visitor's own words. On the 28 incidents that showed the gap, the model then read the deciding rule 27 times instead of 21.
 - **The penalty comes from the rule.** [`penalties.py`](src/pitwall/answer/penalties.py) reads what a sentence of the regulations imposes, a 10-second penalty, a grid drop or a fine. A penalty is only shown with the sentence that names it, and one that stands under another letter of the article is left out. Many rules name none: then the page shows the list the stewards can choose from in that session, and says so.
 - **Four outcomes:** not legal, legal, it depends, and not in these rules. If a fact is missing that would change the verdict, the page asks for it, and one click judges again with it.
 - **What it doesn't have.** How drivers may race each other and how people behave towards officials is mostly in the FIA's International Sporting Code, which isn't among PitWall's documents. It says that instead of guessing.

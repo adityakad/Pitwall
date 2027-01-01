@@ -20,6 +20,7 @@ _TRANSLATE = str.maketrans(
         "\N{RIGHT DOUBLE QUOTATION MARK}": '"',
         "\N{LEFT SINGLE QUOTATION MARK}": "'",
         "\N{RIGHT SINGLE QUOTATION MARK}": "'",
+        "\N{HYPHEN}": "-",
         "\N{EN DASH}": "-",
         "\N{EM DASH}": "-",
         "\N{MINUS SIGN}": "-",
@@ -131,6 +132,7 @@ MIN_REPAIR_WORDS = 8
 WORDS_PER_ALLOWED_EDIT = 20
 _HAS_DIGIT = re.compile(r"\d")
 _EDGE_PUNCT = ".,;:!?\"'"
+_AROUND_A_TERM = "()-"  # where the rulebook has (“Restricted Area”), the models put hyphens
 
 
 def _words(text: str) -> list[tuple[str, int, int]]:
@@ -139,6 +141,8 @@ def _words(text: str) -> list[tuple[str, int, int]]:
     out = []
     for m in re.finditer(r"\S+", text):
         key = normalise(m.group()).strip(_EDGE_PUNCT)
+        if not _HAS_DIGIT.search(key):  # the hyphen of "-5mm" is a minus sign
+            key = key.strip(_EDGE_PUNCT + _AROUND_A_TERM)
         if key:
             out.append((key, m.start(), m.end()))
     return out

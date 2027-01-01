@@ -142,6 +142,7 @@ def main() -> None:
         from pitwall.answer.context import Context
         from pitwall.answer.generator import GeminiGenerator
         from pitwall.answer.service import make_answerer
+        from pitwall.answer.wording import QUESTIONS, GeminiWording
         from pitwall.evals.completeness import GeminiExaminer
         from pitwall.evals.judge import GeminiJudge
 
@@ -154,9 +155,10 @@ def main() -> None:
         )
 
         context = Context(components.chunks)
+        wording = GeminiWording(key, settings.condense_model, QUESTIONS, attempts=4, patience=None)
 
         def answerer_for(retriever):
-            return make_answerer(retriever, generator, settings, context=context)
+            return make_answerer(retriever, generator, settings, context=context, wording=wording)
 
         if not args.no_judge:
             judge = GeminiJudge(key, settings.judge_model)

@@ -344,9 +344,9 @@ def load_limits(path: Path = THRESHOLDS) -> dict:
 
 
 def make_stewards(settings: Settings) -> Stewards:
+    from pitwall.answer.wording import GeminiWording
     from pitwall.retrieval import RetrievalComponents
     from pitwall.stewards.service import GeminiDrafter
-    from pitwall.stewards.wording import GeminiWording
 
     components = RetrievalComponents(settings)
     secret = settings.gemini_api_key

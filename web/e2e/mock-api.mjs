@@ -427,7 +427,11 @@ async function askStream(req, res) {
   if (/fail/i.test(question)) {
     await send("error", { status: 502, detail: "Answer generation failed" }, 0);
   } else if (/monaco/i.test(question)) {
-    await send("answer", refusal(question), 0);
+    // nothing found: it looks again before it refuses
+    await send("stage", { stage: "searching_again" }, 1200);
+    await send("stage", { stage: "generating" });
+    const second_look = ["final classification of a race", "winner of a competition"];
+    await send("answer", { ...refusal(question), second_look }, 0);
   } else if (/rain hazard/i.test(question)) {
     await send("answer", deletedRule(question), 0);
   } else if (/softs/i.test(question)) {

@@ -4,6 +4,7 @@ import json
 import re
 from collections.abc import Collection
 from hashlib import sha256
+from itertools import pairwise
 
 from pitwall.answer.context import mentions
 from pitwall.answer.incidents import (
@@ -16,7 +17,7 @@ from pitwall.answer.models import LLMAnswer
 from pitwall.answer.penalties import general_list, penalties_in
 from pitwall.answer.verify import normalise
 from pitwall.ingest.changes import current_season, family_of, season
-from pitwall.ingest.chunker import spell_out_tables
+from pitwall.ingest.chunker import cells, is_table_rule, spell_out_tables
 from pitwall.ingest.models import Change, Chunk
 from pitwall.retrieval.base import RetrievedChunk
 from pitwall.retrieval.glossary import translations
@@ -472,23 +473,29 @@ def _with_version(chunk: Chunk) -> str:
     return chunk.article_id + (f" ({chunk.applies_from} version)" if chunk.applies_from else "")
 
 
-def seasons_met(question: str, hits: list[RetrievedChunk]) -> list[str]:
-    """Conditions that only name the season ("a. In the 2026 Championship") are met by everyone."""
+def conditions_met(question: str, hits: list[RetrievedChunk]) -> list[tuple[Chunk, str, int]]:
+    """Conditions that only name the season ("a. In the 2026 Championship") are met by everyone.
+    With the rule they are in, and the season asked about."""
     now = current_season([h.chunk for h in hits])
     first = now - any(h.chunk.past for h in hits)
-    lines = []
-    for year in [y for y in years_asked(question, now) if y >= first] or [now]:
-        when = "today" if year == now else f"in {year}"
-        applies = "applied" if year < now else "applies"
-        lines += [
-            f"The conditions listed in Article {_with_version(hit.chunk)} are alternatives: one is "
-            f'enough. It {applies} to every driver {when}, because "{condition}" is met by itself.'
-            for hit in hits
-            if in_force(hit.chunk, year)
-            for condition in _IN_SEASONS.findall(hit.chunk.text)
-            if str(year) in condition
-        ]
-    return lines
+    return [
+        (hit.chunk, condition, year)
+        for year in [y for y in years_asked(question, now) if y >= first] or [now]
+        for hit in hits
+        if in_force(hit.chunk, year)
+        for condition in _IN_SEASONS.findall(hit.chunk.text)
+        if str(year) in condition
+    ]
+
+
+def seasons_met(question: str, hits: list[RetrievedChunk]) -> list[str]:
+    now = current_season([h.chunk for h in hits])
+    return [
+        f"The conditions listed in Article {_with_version(chunk)} are alternatives: one is "
+        f"enough. It {'applied' if year < now else 'applies'} to every driver "
+        f'{"today" if year == now else f"in {year}"}, because "{condition}" is met by itself.'
+        for chunk, condition, year in conditions_met(question, hits)
+    ]
 
 
 def met_by_season(question: str, hits: list[RetrievedChunk]) -> str:
@@ -538,6 +545,27 @@ def abbreviations(hits: list[RetrievedChunk]) -> str:
     )
 
 
+def about_cases_of_a_column(hits: list[RetrievedChunk]) -> str:
+    """A table can have a column for "Standard Format Competition" and one for the "Standard
+    Format Competition with ICTT": who asks about a standard weekend has to hear both."""
+    notes = []
+    for n, hit in enumerate(hits, start=1):
+        lines = hit.chunk.text.split("\n")
+        for heading, rule in pairwise(lines):
+            if not is_table_rule(rule):
+                continue
+            names = [name for name in cells(heading) if name]
+            notes += [
+                f'In the table of PASSAGE {n}, "{case}" is a case of "{name}" with a column of its '
+                f'own. If the question is about "{name}", also give the value for "{case}" '
+                "if it is another one."
+                for name in names
+                for case in names
+                if case.startswith(f"{name} ")
+            ]
+    return "\n".join(notes)
+
+
 def build_prompt(question: str, hits: list[RetrievedChunk]) -> str:
     parts = [
         f"Passages:\n\n{format_passages(hits)}",
@@ -548,6 +576,7 @@ def build_prompt(question: str, hits: list[RetrievedChunk]) -> str:
         rulebook_words(question),
         about_the_incident(question, hits),
         read_together(hits),
+        about_cases_of_a_column(hits),
         met_by_season(question, hits),
     ]
     return "\n\n".join([*filter(None, parts), f"Question: {question}"])

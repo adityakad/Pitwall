@@ -4,6 +4,7 @@ import re
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Sequence
 from functools import lru_cache
+from itertools import pairwise
 
 from pitwall.answer.incidents import phrases_asked_about, session_asked_about, usual_rules
 from pitwall.answer.meanings import Meanings
@@ -22,14 +23,56 @@ MAX_USUAL = 2  # rules on what a driver did that are read although search didn't
 EXPLAINED = 2  # results whose terms are explained
 MAX_MEANINGS = 2
 MAX_PARTS = 3  # longer articles (big tables) are only read by the part that was found
+MAX_OVERLAP = 1_000  # characters of the next part, or the one before, that finish its sentences
+AROUND = 12_000  # characters of the sections around the results, for a second look
+MAX_SECTIONS = 6
 
 _HEADING = re.compile(r"(?m)^(?:ARTICLE )?([A-F]\d+(?:\.\d+)?):?\s+(\S.*)$")
+_ENDED = re.compile(r"(?:[.;]|[.;] ?(?:and|or)|\|)$")
+_LIST_ITEM = re.compile(r"(?:\(?(?:[a-z]|[ivx]+)[.)]|\|)\s")
 _NAMED = re.compile(r"\b([A-F]\d+(?:\.\d+)?)(?!\.?\d)")  # "B8" and "B8.2", which have a heading
 
 
 def mentions(text: str, article_id: str) -> bool:
     # most texts don't have it at all, and looking for that is far quicker
     return article_id in text and bool(re.search(rf"\b{re.escape(article_id)}(?!\.?\d)", text))
+
+
+def _section(chunk: Chunk) -> tuple[str, str] | None:
+    """Art. B8.2.2 is in section B8.2 of the Sporting Regulations."""
+    section = chunk.article_id.rpartition(".")[0]
+    return (chunk.document, section) if "." in section else None
+
+
+def _last_item(lines: list[str]) -> list[str]:
+    """The end of a part from the start of its last item, or its last line if that is far."""
+    for n in range(len(lines) - 1, -1, -1):
+        if sum(map(len, lines[n:])) > MAX_OVERLAP:
+            break
+        if _LIST_ITEM.match(lines[n]):
+            return lines[n:]
+    return lines[-1:]
+
+
+def _to_its_end(lines: list[str], whole_list: bool) -> list[str]:
+    """The start of a part, to the end of the sentence or the list that it goes on with."""
+    length = item = 0
+    for n, line in enumerate(lines, start=1):
+        length += len(line)
+        if length > MAX_OVERLAP:
+            return lines[: item or n - 1]
+        if line.endswith("." if whole_list else (".", ";")):
+            return lines[:n]
+        item = n if line.endswith(";") else item
+    return lines
+
+
+def _opening(lines: list[str]) -> list[str]:
+    """What an article that is one long list says before its first item."""
+    for n, (line, following) in enumerate(pairwise(lines), start=1):
+        if line.endswith(":") and _LIST_ITEM.match(following):
+            return lines[:n] if sum(map(len, lines[:n])) <= MAX_OVERLAP else []
+    return []
 
 
 class Context:
@@ -48,6 +91,8 @@ class Context:
         self._powers = lru_cache(maxsize=4)(lambda year: Powers(chunks, year))
         self._versions: dict[str, list[Chunk]] = defaultdict(list)
         self._parts: dict[str, list[Chunk]] = defaultdict(list)
+        self._long: dict[str, list[Chunk]] = defaultdict(list)
+        self._sections: dict[tuple[str, str], list[Chunk]] = defaultdict(list)
         self._headings: dict[int | None, dict[str, str]] = defaultdict(dict)
         sections: dict[tuple[str, str], list[Chunk]] = defaultdict(list)
         for chunk in chunks:
@@ -55,6 +100,10 @@ class Context:
                 self._headings[chunk.applies_from][number] = heading
             if 1 < chunk.total_parts <= MAX_PARTS:
                 self._parts[entry_id(chunk)].append(chunk)
+            elif chunk.total_parts > MAX_PARTS:
+                self._long[entry_id(chunk)].append(chunk)
+            if section := _section(chunk):
+                self._sections[section].append(chunk)
             if chunk.changes and chunk.same_as is None:
                 self._versions[family_of(chunk)].append(chunk)
             if chunk.applies_from is None and chunk.article_id.count(".") >= 2:
@@ -116,6 +165,43 @@ class Context:
         lists = [c for where, c in powers.lists.items() if session in (None, where)]
         return first + hits + read([powers.discretion, *lists])
 
+    def around(
+        self,
+        ranked: Sequence[RetrievedChunk],
+        read: Sequence[RetrievedChunk],
+        year: int,
+        most: int = AROUND,
+    ) -> list[RetrievedChunk]:
+        """The rest of the sections that the best results are from, for a question they don't
+        answer: whether a settlement over the cost cap is made public stands in Art. D8.10.5, and
+        the search for it found D8.10.1 and D8.10.3. Sections that fit in `most` characters, and
+        of a rule only the text for `year`. Of a very long article that is read in part, such as
+        the costs that don't count towards the cost cap, the other parts that were found."""
+        sections = dict.fromkeys(filter(None, (_section(hit.chunk) for hit in ranked)))
+        have = {family_of(h.chunk) for h in read}
+        parts = {h.chunk.chunk_id for h in ranked if entry_id(h.chunk) in self._long}
+        parts -= {h.chunk.chunk_id for h in read}
+        out: list[RetrievedChunk] = []
+        for section in list(sections)[:MAX_SECTIONS]:
+            new = [
+                self._unbroken(c)
+                for c in self._sections[section]
+                if in_force(c, year) and (family_of(c) not in have or c.chunk_id in parts)
+            ]
+            length = sum(len(c.text) for c in new)
+            if length <= most:
+                most -= length
+                out += [RetrievedChunk(chunk=c, score=0.0, added="section") for c in new]
+        return [
+            h.model_copy(
+                update={
+                    "abbreviations": self._meanings.abbreviations(h.chunk),
+                    "refers_to": self._refers_to(h.chunk),
+                }
+            )
+            for h in out
+        ]
+
     def _refers_to(self, chunk: Chunk) -> dict[str, str]:
         """What the articles it names are about: "imposed under Article B8.2" says nothing to who
         doesn't know that this is "Power Unit Limitations & Usage". Not for those it belongs to."""
@@ -142,6 +228,28 @@ class Context:
             }
         )
 
+    def _unbroken(self, chunk: Chunk) -> Chunk:
+        """A part of a very long article, without the cuts in its first and last sentence, and
+        with what the article is a list of. Art. E3.1.1 lets an engine maker leave out bonuses
+        "subject to a maximum amount of the lower of:", and both amounts are in the next part. That
+        its items "must be excluded" is said in the first part only."""
+        parts = {p.part: p.text.split("\n") for p in self._long.get(entry_id(chunk), ())}
+        before, lines = parts.get(chunk.part - 1, []), chunk.text.split("\n")
+        after = parts.get(chunk.part + 1, [])
+        head: list[str] = []
+        if before and not _ENDED.search(before[-1]) and not _LIST_ITEM.match(lines[0]):
+            head = _last_item(before)
+        tail: list[str] = []
+        if after and not _ENDED.search(lines[-1]):
+            tail = _to_its_end(after, whole_list=lines[-1].endswith(":"))
+        opening: list[str] = []
+        if before and not chunk.article_id.startswith("Appendix"):  # these are many lists
+            opening = _opening(parts[1])
+            opening += ["…"] if opening else []
+        if not (opening or head or tail):
+            return chunk
+        return chunk.model_copy(update={"text": "\n".join([*opening, *head, *lines, *tail])})
+
     def _whole_articles(self, hits: Sequence[RetrievedChunk], places: int) -> list[RetrievedChunk]:
         """The best hits in full: Art. B8.2.2 is a list of seven limits, stored in two parts, and
         an answer from the first part alone leaves out the last one. A whole article takes one
@@ -157,6 +265,8 @@ class Context:
             if len(out) < TOP and eid in self._parts:
                 complete.add(eid)
                 hit = hit.model_copy(update={"chunk": self._whole(hit.chunk)})
+            elif eid in self._long:
+                hit = hit.model_copy(update={"chunk": self._unbroken(hit.chunk)})
             out.append(hit)
         return out
 
@@ -449,6 +559,91 @@ def tell_extra_first(answer: str, passages: list[Chunk]) -> str:
             source = extra[0].rstrip(".")
             told = f"{first.rstrip('.')}, and one more{each} in {more[1]} {source}."
             return told + answer.strip()[len(first) :]
+    return answer
+
+
+_SEASONS = re.compile(
+    r"\bin (?:the )?(20\d\d(?:(?:, | and )20\d\d)*)(?: (?:Championship|season)s?)?\b", re.I
+)
+_EXTRA = re.compile(r"\b(?:one more|additional|extra|another)\b", re.I)
+
+
+def tell_everyone(answer: str, years: Collection[int]) -> str:
+    """ "One more in the 2027 Championship, or if the manufacturer is new": who asks in 2027 has
+    to work out that this is so for every driver. `years` are those in which that is known."""
+    if re.search(r"\b(?:every|all) (?:the )?drivers?\b", answer):
+        return answer
+    for found in _SEASONS.finditer(answer):
+        sentence = _FULL_STOP.split(answer[: found.end()])[-1]
+        if _EXTRA.search(sentence) and any(str(year) in found[1] for year in years):
+            rest = answer[found.end() :]
+            comma = "," if re.match(r" (?:and|if|or)\b", rest) else ""
+            return f"{answer[: found.end()]}, so for every driver{comma}{rest}"
+    return answer
+
+
+SHORT_LIST = 500  # characters
+
+
+def finish_lists(answer: str, cited: Sequence[Chunk]) -> str:
+    """ "Penalties will be applied according to the following table." And then nothing: the model
+    copied the sentence and left out what it announces. A short list is added from the rule."""
+    for sentence in _FULL_STOP.split(answer):
+        said = _REFERENCES.sub("", sentence).strip(" .")
+        if ":" in said or not re.search(r"\bfollowing\b", said):
+            continue
+        words = r"\s+".join(map(re.escape, said.split()))
+        for chunk in cited:
+            if not (found := re.search(rf"{words}:\n", chunk.text)):
+                continue
+            items = _items(chunk.text[found.end() :].split("\n"))
+            listed = "; ".join(items)
+            if items and len(listed) <= SHORT_LIST and not any(i in answer for i in items):
+                return answer.replace(said, f"{said}: {listed}", 1)
+    return answer
+
+
+def _items(lines: list[str]) -> list[str]:
+    """The items of the list that `lines` start with, without their letters."""
+    items: list[str] = []
+    for line in lines:
+        if _LIST_ITEM.match(line):
+            items.append(_LIST_ITEM.sub("", line, count=1))
+        elif not items or _ENDED.search(items[-1]):
+            break
+        else:
+            items[-1] += f" {line}"
+    return [re.sub(r"[.;,]?(?: (?:and|or))?$", "", item) for item in items]
+
+
+_ODD_QUOTES = re.compile(r"(?<!\w)\N{HYPHEN}(\w(?:[^\N{HYPHEN}]*\w)?)\N{HYPHEN}(?!\w)")
+
+
+def quote_marks(answer: str) -> str:
+    """Where the rulebook has “INC”, the models put a hyphen on either side of the word."""
+    return _ODD_QUOTES.sub(r"“\1”", answer)
+
+
+_MOST = re.compile(r"\b(?:maximum|at most|no more than|not more than|not exceed|up to)\b", re.I)
+_LEAST = re.compile(r"\b(?:minimum|at least|no less than|not less than)\b", re.I)
+_LIMIT = re.compile(rf"{_MOST.pattern}|{_LEAST.pattern}|\b(?:limit|only|cap|between)", re.I)
+_AMOUNT = re.compile(r"(?:(?:US Dollars|USD|EUR|€|\$) ?)?(\d[\d.,]*)(?=\D)")
+CLOSE = 60  # characters between the word for a limit and its amount
+
+
+def keep_the_limit(answer: str, quotes: Collection[str]) -> str:
+    """ "A maximum price of 22 million euros" is no price of 22 million euros. An answer that
+    starts with the amount and never says that it is a limit gets told so by its own quote."""
+    amount = _AMOUNT.match(answer)
+    if not amount or _LIMIT.search(_REFERENCES.sub("", answer)):
+        return answer
+    number = re.escape(amount[1].rstrip(".,"))
+    for quote in quotes:
+        for found in re.finditer(rf"(?<![\d.,]){number}(?![\d.,]*\d)", quote):
+            before = re.split(r"[.;]\s", quote[: found.start()])[-1][-CLOSE:]
+            for words, said in ((_MOST, "At most"), (_LEAST, "At least")):
+                if words.search(before):
+                    return f"{said} {answer}"
     return answer
 
 

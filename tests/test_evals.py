@@ -6,6 +6,7 @@ import pytest
 
 from fakes import CORPUS, make_chunk
 from pitwall.answer import Answerer
+from pitwall.answer.context import Context
 from pitwall.answer.models import Usage
 from pitwall.evals.dataset import EvalQuestion, load_questions
 from pitwall.evals.judge import build_judge_prompt
@@ -14,7 +15,19 @@ from pitwall.evals.records import EvalRecord, JudgeVerdict, RetrievedRef
 from pitwall.evals.report import render
 from pitwall.evals.runner import Throttle, load_cached, run_setup
 from pitwall.ingest.models import Chunk
-from test_answer import DRIVERS_QUOTE, ScriptedGenerator, StubRetriever, llm
+from test_answer import (
+    BY_RULEBOOK,
+    DRIVERS_QUOTE,
+    LONG,
+    NO,
+    YES,
+    FindsByWords,
+    Rewords,
+    Scripted,
+    ScriptedGenerator,
+    StubRetriever,
+    llm,
+)
 
 QUESTIONS = Path(__file__).resolve().parents[1] / "evals" / "questions.jsonl"
 CHUNK_IDS = [c.chunk_id for c in CORPUS]
@@ -189,6 +202,9 @@ def questions():
     ]
 
 
+LONG_QUESTION = EvalQuestion(id="t1", question=LONG, in_scope=True, expected_article_ids=["C2.3.3"])
+
+
 def test_run_setup_scores_retrieval_answer_and_judge(tmp_path):
     gen = ScriptedGenerator(llm(citations=[(1, DRIVERS_QUOTE)]))
     retriever = StubRetriever(["sporting:B1.7.1", "sporting:B1.6.4"])
@@ -327,6 +343,55 @@ def test_answer_is_redone_when_the_model_would_be_sent_something_else(tmp_path):
     after = StubRetriever(["sporting:B1.7.1", "sporting:B1.6.4"])  # search finds more now
     run_setup(after, questions(), out, Answerer(after, gen))
     assert len(gen.prompts) == 4
+
+
+def test_a_refusal_from_before_there_were_second_looks_is_asked_again(tmp_path):
+    out, asked, judge = tmp_path / "stub.jsonl", [LONG_QUESTION], FakeJudge()
+    once = Answerer(FindsByWords(), Scripted(NO), context=Context(CORPUS))
+    [old] = run_setup(once.retriever, asked, out, once)
+    assert old.refused and old.second_look is None
+
+    def twice(*answers):
+        said = Rewords(*BY_RULEBOOK)
+        gen = Scripted(*answers)
+        return Answerer(FindsByWords(), gen, context=Context(CORPUS), wording=said), gen
+
+    answerer, gen = twice(NO, YES)
+    [new] = run_setup(answerer.retriever, asked, out, answerer, judge)
+    assert new.citation_correct and new.second_look == BY_RULEBOOK and len(gen.prompts) == 2
+    # the judge is shown what the second look found, which the first search had not
+    assert [[h.chunk.article_id for h in c] for c in judge.calls] == [["C2.3.3"]]
+
+    answerer, gen = twice(NO)  # the same searches would find the same: nothing is asked again
+    [same] = run_setup(answerer.retriever, asked, out, answerer, judge)
+    assert same.answer == new.answer and gen.prompts == [] and len(judge.calls) == 1
+
+    answerer, gen = twice(NO, NO)
+    answerer.wording.system = "Say it otherwise."
+    [redone] = run_setup(answerer.retriever, asked, out, answerer, judge)
+    assert redone.refused and len(gen.prompts) == 2
+
+
+def test_a_second_look_counts_as_a_call_of_each_model(tmp_path):
+    class Counted(Throttle):
+        calls = 0
+
+        def wait(self):
+            self.calls += 1
+
+    said, answers, judged = Rewords(*BY_RULEBOOK), Counted(None), Counted(None)
+    answerer = Answerer(FindsByWords(), Scripted(NO, YES), context=Context(CORPUS), wording=said)
+    out = tmp_path / "stub.jsonl"
+    run_setup(
+        answerer.retriever,
+        [LONG_QUESTION],
+        out,
+        answerer,
+        FakeJudge(),
+        throttle=answers,
+        judge_throttle=judged,
+    )
+    assert (answers.calls, judged.calls) == (2, 2)
 
 
 def test_false_changes_are_counted(tmp_path):

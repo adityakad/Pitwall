@@ -1,5 +1,6 @@
 """What the model reads besides the search results, and the checks on what it says about them."""
 
+import pytest
 from qdrant_client import QdrantClient
 
 from fakes import HashEmbedder, make_chunk
@@ -8,18 +9,24 @@ from pitwall.answer.context import (
     Context,
     check_references,
     drop_unbacked_changes,
+    finish_lists,
+    keep_the_limit,
     mend_unless,
     name_abbreviations,
     name_articles,
     name_versions,
     only_quoted,
+    quote_marks,
     read_out_rows,
     right_numbers,
     say_once,
+    tell_everyone,
     tell_extra_first,
     unbacked_years,
 )
+from pitwall.answer.models import LLMCitation
 from pitwall.answer.prompt import build_prompt
+from pitwall.answer.service import verified_citations
 from pitwall.config import Settings
 from pitwall.ingest.changes import mark_changes
 from pitwall.retrieval import RetrievalComponents
@@ -222,7 +229,7 @@ def test_the_other_years_text_of_a_long_article_is_whole_too():
 
 
 def test_a_very_long_article_is_only_read_by_the_part_found():
-    parts = split("C4", *(f"row {n}" for n in range(1, 6)))
+    parts = split("C4", *(f"Row {n}." for n in range(1, 6)))
     [found] = Context(parts).complete([RetrievedChunk(chunk=parts[2], score=1.0)])
     assert found.chunk == parts[2]
 
@@ -616,6 +623,29 @@ def test_one_more_for_the_season_is_told_in_the_first_sentence():
         assert tell_extra_first(kept, rules) == kept
 
 
+@pytest.mark.parametrize(
+    ("answer", "told"),
+    [
+        (
+            "3 engines, and one more in the 2027 Championship or if the supplier is new.",
+            "3 engines, and one more in the 2027 Championship, so for every driver, or if the "
+            "supplier is new.",
+        ),
+        (
+            "In 2027, 3 engines are allowed. An extra unit in 2026, 2027 and 2028 (Art. B8.2.3).",
+            "In 2027, 3 engines are allowed. An extra unit in 2026, 2027 and 2028, so for every "
+            "driver (Art. B8.2.3).",
+        ),
+        ("3 engines in the 2027 Championship.", None),  # no condition: that is the limit itself
+        ("One more in the 2026 Championship.", None),  # another year than the one asked about
+        ("One more for every driver in the 2027 Championship.", None),  # says so already
+    ],
+)
+def test_a_condition_that_is_the_season_is_met_by_every_driver(answer, told):
+    assert tell_everyone(answer, [2027]) == (told or answer)
+    assert tell_everyone(answer, []) == answer
+
+
 def test_an_answer_names_an_article_it_cites():
     rule, term = make_chunk("C2.3.3", "3400mm"), make_chunk("Appendix C1", "")
     assert name_articles("At most 3400mm.", [rule]) == "At most 3400mm (Art. C2.3.3)."
@@ -669,3 +699,197 @@ def test_a_copied_table_row_is_read_out():
 def test_brackets_left_empty_by_an_unknown_article_go_with_their_year():
     said = "The price becomes 20.75 million (Art. B9.9.9, 2029 version)."
     assert check_references(said, [BY_ID["B8.2.1"]]) == "The price becomes 20.75 million."
+
+
+# --- where PitWall cut a very long article -----------------------------------------
+
+
+LEFT_OUT = "E3.1.1 May be left out:\n…\n"
+
+
+def _bonuses():
+    """As Art. E3.1.1 is stored: cut in the middle of item h, and again in item m."""
+    return split(
+        "E3.1.1",
+        "E3.1.1 May be left out:\na. Marketing costs;",
+        "g. All Property Costs;\nh. All bonuses, subject to a maximum of the lower of:",
+        "i. 20% of the pay; and\nii. US Dollars 9,000,000;\nplus social security;\ni. Fees;\n"
+        "j. All",
+        "fines for any breach;\nk. Travel.",
+        "l. Losses.",
+    )
+
+
+def read_part(parts, n: int) -> str:
+    [found] = Context(parts).complete([hit(parts[n - 1])])
+    return found.chunk.text
+
+
+def test_a_list_cut_off_after_its_colon_is_read_to_the_end():
+    # Seen in the eval: "the maximum isn't stated", and the next part began with both amounts.
+    text = read_part(_bonuses(), 2)
+    assert text.endswith("ii. US Dollars 9,000,000;\nplus social security;\ni. Fees;\nj. All")
+
+
+def test_a_sentence_cut_in_two_is_read_whole_from_either_side():
+    parts = _bonuses()
+    assert read_part(parts, 4) == f"{LEFT_OUT}j. All\nfines for any breach;\nk. Travel."
+    assert read_part(parts, 3).endswith("i. Fees;\nj. All\nfines for any breach;")
+
+
+def test_a_part_that_ends_with_its_sentence_stays_as_it_is():
+    parts = _bonuses()
+    assert read_part(parts, 1) == parts[0].text
+    assert read_part(parts, 5) == LEFT_OUT + parts[4].text
+
+
+def test_a_sentence_of_several_lines_is_read_from_the_start_of_its_item():
+    parts = split(
+        "E3.1.1", "a. One.", "b. Two;\nc. All fines\nand fees", "for any breach.", "d. x."
+    )
+    assert read_part(parts, 3) == "c. All fines\nand fees\nfor any breach."
+
+
+def test_every_part_of_a_long_list_says_what_the_list_is():
+    # Seen in the eval: the rule on bonuses was read, without "must be excluded" from part 1.
+    assert read_part(_bonuses(), 2).startswith(LEFT_OUT + "g. All Property Costs;")
+    appendix = split("Appendix C5", "1.2 The file must:\na. Be new.", "2.1 Changes.", "x.", "y.")
+    assert read_part(appendix, 2) == "2.1 Changes."  # that is another list
+
+
+def test_a_quote_may_join_what_the_list_is_with_one_of_its_items():
+    [found] = Context(_bonuses()).complete([hit(_bonuses()[1])])
+    quote = "E3.1.1 May be left out: … g. All Property Costs;"
+    answer = LLMCitation(source=1, quote=quote)
+    kept, dropped = verified_citations([answer], [found])
+    assert len(kept) == 1 and not dropped
+
+
+def test_no_more_than_the_start_of_the_next_part_is_added():
+    item = "word " * 30
+    parts = split("E3.1.1", "a. One.", "b. The following:", f"i. {item};\n" * 20, "c. x.", "d. y.")
+    text = read_part(parts, 2)
+    assert 500 < len(text) < 1_100 and text.endswith(";")
+
+
+# --- a second look -------------------------------------------------------------------
+
+
+def test_the_rest_of_the_best_sections_is_read_in_a_second_look():
+    # Seen on new questions: D8.10.1 and D8.10.3 were found, and D8.10.5 answers the question.
+    rules = [version(f"D8.10.{n}", f"D8.10.{n} On settlements, part {n}.") for n in range(1, 6)]
+    elsewhere = [version("D9.1.1", "D9.1.1 Judges."), version("A1.2", "A1.2 General.")]
+    context = Context([*rules, *elsewhere])
+    ranked = [hit(rules[0]), hit(rules[2]), hit(elsewhere[1])]
+    more = context.around(ranked, ranked, 2026)
+    assert ids(more) == ["D8.10.2", "D8.10.4", "D8.10.5"]
+    assert {h.added for h in more} == {"section"}
+
+
+def test_the_section_of_the_best_result_is_read_first():
+    # Seen on new questions: E7.3.1 was the best result, the answer is in E7.3.2, and a section
+    # with more results further down took its place.
+    best = [version(f"E7.3.{n}", f"E7.3.{n} On decisions.") for n in (1, 2)]
+    more = [version(f"E6.7.{n}", f"E6.7.{n} On settlements.") for n in range(1, 5)]
+    context = Context([*best, *more])
+    ranked = [hit(best[0]), *(hit(m) for m in more[:3])]
+    assert ids(context.around(ranked, ranked, 2026, most=30)) == ["E7.3.2"]
+
+
+def test_a_section_that_doesnt_fit_is_left_out_and_a_later_one_isnt():
+    long = [version(f"B1.1.{n}", "word " * 100) for n in (1, 2)]
+    short = [version(f"B1.2.{n}", f"Rule {n}.") for n in (1, 2)]
+    context = Context([*long, *short])
+    ranked = [hit(long[0]), hit(long[0]), hit(short[0])]
+    assert ids(context.around(ranked, ranked, 2026, most=100)) == ["B1.2.2"]
+
+
+def test_the_other_found_parts_of_a_long_rule_are_read_in_a_second_look():
+    # Seen in the eval: all parts of Art. E3.1.1 were found, and only one of them was read.
+    parts = _bonuses()
+    context = Context(parts)
+    more = context.around([hit(p) for p in parts[:3]], [hit(parts[2])], 2026)
+    assert [(h.chunk.part, h.added) for h in more] == [(1, "section"), (2, "section")]
+    assert more[1].chunk.text == read_part(parts, 2)  # its cuts are mended too
+
+
+def test_around_the_results_only_the_season_asked_about_is_read():
+    now = [version(f"B2.5.{n}", f"Rule {n}.") for n in (1, 2)]
+    now[1] = now[1].model_copy(update={"applies_until": 2026})
+    later = version("B2.5.2", "Rule 2, longer.", 2027)
+    context = Context([*now, later])
+    assert ids(context.around([hit(now[0])], [hit(now[0])], 2026)) == ["B2.5.2"]
+    assert ids(context.around([hit(now[0])], [hit(now[0])], 2027)) == ["B2.5.2@2027"]
+
+
+# --- small words that change the sense ---------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("answer", "quote", "told"),
+    [
+        (
+            "22 million euros (Appendix A6).",
+            "subject to the maximum price of 22 million euros",
+            "At most 22 million euros (Appendix A6).",
+        ),
+        ("768kg (Art. C4.1).", "must not be less than 768kg", "768kg (Art. C4.1)."),
+        ("3 days.", "for no less than 3 days", "At least 3 days."),
+        ("At most 3 days.", "no more than 3 days", "At most 3 days."),
+        ("Only 3 days.", "no more than 3 days", "Only 3 days."),
+        ("18 inches.", "a maximum of 4 wheels. They measure 18 inches", "18 inches."),
+        ("18 inches.", "a maximum of 180 wheels", "18 inches."),
+        ("The price is 22 million.", "the maximum price of 22 million", "The price is 22 million."),
+    ],
+)
+def test_an_amount_that_is_a_limit_is_called_one(answer, quote, told):
+    assert keep_the_limit(answer, [quote]) == told
+
+
+def test_terms_get_the_rulebooks_quotation_marks():
+    said = "Shown as \N{HYPHEN}INC\N{HYPHEN} in \N{HYPHEN}Supply Perimeter\N{HYPHEN}."
+    assert quote_marks(said) == "Shown as “INC” in “Supply Perimeter”."
+    kept = "A Stop\N{HYPHEN}and\N{HYPHEN}Go Penalty, a Wet\N{HYPHEN}Weather Tyre."
+    assert quote_marks(kept) == kept
+
+
+def test_a_column_for_a_special_case_is_pointed_out():
+    # "How many soft sets at a standard weekend?" had the 8 and not the 7 in the next column.
+    table = (
+        "B6.2.4 Sets:\n| | Standard | Sprint | Standard with ICTT |\n|---|---|---|---|\n"
+        "| Soft | 8 | 6 | 7 |"
+    )
+    prompt = build_prompt("How many?", [hit(version("B6.2.4", table))])
+    assert '"Standard with ICTT" is a case of "Standard"' in prompt and '"Sprint"' not in prompt
+    assert "is a case of" not in build_prompt("How many?", hits("B8.2.2"))
+
+
+def test_an_answer_that_announces_a_list_gives_it():
+    # Seen in the eval: the answer on too many engine parts ended at "the following table".
+    rule = make_chunk(
+        "B8.2.6",
+        "Penalties will be applied according to the following\ntable and will be cumulative:\n"
+        "a. The first time an element is used: Ten (10) grid places for the\nrace.\n"
+        "b. The next times: Five (5) grid places.\nAny element counts once used.",
+    )
+    said = "Penalties will be applied according to the following table and will be cumulative"
+    listed = (
+        "The first time an element is used: Ten (10) grid places for the race; The next times: "
+    )
+    assert finish_lists(f"Grid places. {said} (Art. B8.2.6). So be it.", [rule]) == (
+        f"Grid places. {said}: {listed}Five (5) grid places (Art. B8.2.6). So be it."
+    )
+    for kept in (
+        f"{said}: ten grid places (Art. B8.2.6).",  # it does say what follows
+        f"{said} (Art. B8.2.6). The next times: Five (5) grid places (Art. B8.2.6).",
+        "The following is allowed.",  # not the rule's sentence
+        "Ten grid places.",
+    ):
+        assert finish_lists(kept, [rule]) == kept
+
+
+def test_a_long_list_is_not_added_to_an_answer():
+    rule = make_chunk("D5.1.1", "The following must be excluded:\n" + "a. Costs of it all;\n" * 40)
+    assert finish_lists("The following must be excluded.", [rule]) == (
+        "The following must be excluded."
+    )

@@ -177,6 +177,7 @@ def build_answerer(settings: Settings, tracer: Tracer | None = None) -> Answerer
     from pitwall.answer.context import Context
     from pitwall.answer.generator import FallbackGenerator, GeminiGenerator
     from pitwall.answer.service import make_answerer
+    from pitwall.answer.wording import QUESTIONS, GeminiWording
     from pitwall.retrieval import RetrievalComponents
 
     if settings.gemini_api_key is None:
@@ -199,7 +200,8 @@ def build_answerer(settings: Settings, tracer: Tracer | None = None) -> Answerer
     else:
         generator = GeminiGenerator(key, settings.gemini_model, *options)
     condenser = GeminiCondenser(key, settings.condense_model)
-    return make_answerer(retriever, generator, settings, tracer, condenser, context)
+    wording = GeminiWording(key, settings.condense_model, QUESTIONS)
+    return make_answerer(retriever, generator, settings, tracer, condenser, context, wording)
 
 
 @lru_cache
@@ -219,8 +221,8 @@ def build_stewards(
 ) -> Stewards:
     """They search with the answerer's index and models, so they take hardly any more memory."""
     from pitwall.answer.generator import FallbackGenerator
+    from pitwall.answer.wording import GeminiWording
     from pitwall.stewards import GeminiDrafter
-    from pitwall.stewards.wording import GeminiWording
 
     key = settings.gemini_api_key.get_secret_value()
     options = (settings.gemini_thinking_level, settings.gemini_max_output_tokens)
@@ -461,7 +463,8 @@ async def ask_stream(
 ) -> StreamingResponse:
     """Server-sent events as each stage starts, then the answer:
 
-    - `stage` `{"stage": "condensing" | "retrieving" | "generating" | "verifying"}`
+    - `stage` `{"stage": "condensing" | "retrieving" | "generating" | "searching_again" |
+      "verifying"}`, where `searching_again` comes before a refusal, and then `generating` again
     - `rewritten` `{"question": ...}`: the follow-up as a standalone question
     - `sources` `{"passages": [...]}`: the articles retrieved, before the answer is written
     - `answer`: the same body as `POST /ask`; or `error` `{"status": ..., "detail": ...}`

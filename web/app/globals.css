@@ -1248,6 +1248,10 @@ kbd {
   text-wrap: pretty;
 }
 
+.how-beside {
+  margin-top: 10px !important;
+}
+
 .how-found {
   width: 100%;
   margin-top: 12px;
