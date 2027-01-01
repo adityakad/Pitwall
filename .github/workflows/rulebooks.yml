@@ -107,6 +107,13 @@ jobs:
         run: make update
       - name: Add it to the rulebook log
         run: make log AGAIN="$REHEARSE"
+      - name: Write everyday questions for the rules that changed
+        # Without them a rule is still found by its own words, so a busy model stops nothing.
+        if: inputs.rehearse == ''
+        continue-on-error: true
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: make asked
       - name: Build the vector index
         run: make index
       - name: Build what the web app shows of the rules

@@ -1,0 +1,118 @@
+{"id": "q001", "question": "Can the track be rented out for something else during a Grand Prix weekend?", "expected_article_ids": ["B1.1.3"], "document": "sporting", "held_out": false}
+{"id": "q002", "question": "Can the doctors force a driver to have a check-up after a big shunt?", "expected_article_ids": ["B1.1.5"], "document": "sporting", "held_out": false}
+{"id": "q003", "question": "What can the stewards give a driver who causes a crash in the race?", "expected_article_ids": ["B1.9.5"], "document": "sporting", "held_out": false}
+{"id": "q004", "question": "Do drivers have to meet fans on Saturday?", "expected_article_ids": ["B10.1.3"], "document": "sporting", "held_out": false}
+{"id": "q005", "question": "Can the winner pull down the top half of his overalls on the podium?", "expected_article_ids": ["B10.2.2"], "document": "sporting", "held_out": true}
+{"id": "q006", "question": "How many kilometres can a race driver do in an old car between races?", "expected_article_ids": ["B11.3.7"], "document": "sporting", "held_out": true}
+{"id": "q007", "question": "When can a team start running a mule car in the morning?", "expected_article_ids": ["B11.4.2"], "document": "sporting", "held_out": true}
+{"id": "q008", "question": "Can teams try out new parts while they test tyres for Pirelli?", "expected_article_ids": ["B11.8.3"], "document": "sporting", "held_out": true}
+{"id": "q009", "question": "How many practice sessions are there on a sprint weekend?", "expected_article_ids": ["B2.1.2"], "document": "sporting", "held_out": true}
+{"id": "q010", "question": "What happens if the race takes longer than two hours?", "expected_article_ids": ["B2.5.3"], "document": "sporting", "held_out": true}
+{"id": "q011", "question": "What happens to a driver who drives past the scales in qualifying?", "expected_article_ids": ["B3.2.1"], "document": "sporting", "held_out": false}
+{"id": "q012", "question": "Can a team hide the engine under a sheet while they swap it?", "expected_article_ids": ["B3.3.2"], "document": "sporting", "held_out": true}
+{"id": "q013", "question": "Can a team top up the petrol on the grid?", "expected_article_ids": ["B5.1.4"], "document": "sporting", "held_out": true}
+{"id": "q014", "question": "Are tyre warmers allowed in the pits during the race?", "expected_article_ids": ["B5.1.5"], "document": "sporting", "held_out": true}
+{"id": "q015", "question": "How slowly do they have to go under the VSC?", "expected_article_ids": ["B5.12.2"], "document": "sporting", "held_out": false}
+{"id": "q016", "question": "How does a rolling restart work?", "expected_article_ids": ["B5.15.5"], "document": "sporting", "held_out": true}
+{"id": "q017", "question": "How do the people on the grid know how much time is left before the start?", "expected_article_ids": ["B5.5.1"], "document": "sporting", "held_out": false}
+{"id": "q018", "question": "What should a driver do if the engine dies on the grid right before the lights?", "expected_article_ids": ["B5.7.1"], "document": "sporting", "held_out": true}
+{"id": "q019", "question": "When can the cars waiting at the end of the pits join the race after the start?", "expected_article_ids": ["B5.7.3"], "document": "sporting", "held_out": true}
+{"id": "q020", "question": "If a car has to be pushed off the grid, can it still take part once it's fixed?", "expected_article_ids": ["B5.9.2"], "document": "sporting", "held_out": true}
+{"id": "q021", "question": "How do they tell one driver's tyres from another's?", "expected_article_ids": ["B6.2.5"], "document": "sporting", "held_out": false}
+{"id": "q022", "question": "Can a car run softs at the front and hards at the back?", "expected_article_ids": ["B6.3.3"], "document": "sporting", "held_out": false}
+{"id": "q023", "question": "Who can drive when new tyres are tested on a race weekend?", "expected_article_ids": ["B6.6.4"], "document": "sporting", "held_out": false}
+{"id": "q024", "question": "Do lorry drivers and press people count towards the staff limit at the track?", "expected_article_ids": ["B9.2.2"], "document": "sporting", "held_out": true}
+{"id": "q025", "question": "How hard is the side of the cockpit pushed in the safety test?", "expected_article_ids": ["C13.4.6"], "document": "technical", "held_out": true}
+{"id": "q026", "question": "Can the FIA make a team move its mirrors?", "expected_article_ids": ["C14.2.3"], "document": "technical", "held_out": false}
+{"id": "q027", "question": "Which metals can a team use in a 3D printer?", "expected_article_ids": ["C15.2.2"], "document": "technical", "held_out": true}
+{"id": "q028", "question": "Is F1 fuel green?", "expected_article_ids": ["C16.1.2"], "document": "technical", "held_out": true}
+{"id": "q029", "question": "Where can the aerials go on the car?", "expected_article_ids": ["C3.13.2", "C8.5.4"], "document": "technical", "held_out": true}
+{"id": "q030", "question": "How fast does the engine have to react when the driver hits the throttle?", "expected_article_ids": ["C5.13.1"], "document": "technical", "held_out": false}
+{"id": "q031", "question": "Which way round does the engine spin?", "expected_article_ids": ["C5.4.5"], "document": "technical", "held_out": true}
+{"id": "q032", "question": "How cold can the petrol be?", "expected_article_ids": ["C6.4.2"], "document": "technical", "held_out": true}
+{"id": "q033", "question": "If a team sells gearboxes to another one, does the buyer get the new version too?", "expected_article_ids": ["C9.4.6"], "document": "technical", "held_out": false}
+{"id": "q034", "question": "How long can a gear change take?", "expected_article_ids": ["C9.8.4"], "document": "technical", "held_out": false}
+{"id": "q035", "question": "Whose fault is it if a part copied from another team's shared design breaks?", "expected_article_ids": ["C17.5.8"], "document": "technical", "held_out": true}
+{"id": "q036", "question": "Who gets to race with the number 1?", "expected_article_ids": ["A2.4.2"], "document": "general", "held_out": false}
+{"id": "q037", "question": "Does the champion have to turn up at the awards night?", "expected_article_ids": ["A2.6.1"], "document": "general", "held_out": false}
+{"id": "q038", "question": "What licence do you need to drive in F1?", "expected_article_ids": ["A3.3.1"], "document": "general", "held_out": true}
+{"id": "q039", "question": "Which rules apply to a brand-new team before its first season?", "expected_article_ids": ["A3.5.1", "D14.1.1"], "document": "general", "held_out": false}
+{"id": "q040", "question": "How sure must the FIA be before it finds a team guilty?", "expected_article_ids": ["A7.10.1"], "document": "general", "held_out": true}
+{"id": "q041", "question": "What happens when a team is late paying a fine?", "expected_article_ids": ["A7.12.8"], "document": "general", "held_out": false}
+{"id": "q042", "question": "Can a whistleblower be let off?", "expected_article_ids": ["A7.14"], "document": "general", "held_out": true}
+{"id": "q043", "question": "Can a driver sue the FIA over a verdict it put online?", "expected_article_ids": ["A8.2.7"], "document": "general", "held_out": false}
+{"id": "q044", "question": "What does the red and green writing in the rulebook mean?", "expected_article_ids": ["A9.4.8"], "document": "general", "held_out": true}
+{"id": "q045", "question": "Can an engineer be punished personally when the team breaks the rules?", "expected_article_ids": ["A1.4.2"], "document": "general", "held_out": false}
+{"id": "q046", "question": "Are budget cap hearings open to the press?", "expected_article_ids": ["D9.8.1"], "document": "financial", "held_out": false}
+{"id": "q047", "question": "What does a team give up when it makes a deal with the FIA over its spending?", "expected_article_ids": ["D8.10.4"], "document": "financial", "held_out": true}
+{"id": "q048", "question": "Which papers about its spending does a team hand in during the year, before the final ones?", "expected_article_ids": ["D7.2.1"], "document": "financial", "held_out": true}
+{"id": "q049", "question": "When must an engine maker tell the FIA when its factory is closed?", "expected_article_ids": ["F3.2.4"], "document": "operational", "held_out": false}
+{"id": "q050", "question": "Do teams have to take pictures of their wind tunnel runs?", "expected_article_ids": ["F4.6.5"], "document": "operational", "held_out": false}
+{"id": "q051", "question": "Can the F1 people have lunch in the same canteen as the rest of the company?", "expected_article_ids": ["F6.2.9"], "document": "operational", "held_out": true}
+{"id": "q052", "question": "How does the FIA know how long an engine has run on a test rig?", "expected_article_ids": ["F5.2.2"], "document": "operational", "held_out": false}
+{"id": "q053", "question": "How many tellings-off does it take before a driver gets a grid penalty?", "expected_article_ids": ["B1.9.5"], "document": "sporting", "held_out": false}
+{"id": "q054", "question": "Can a driver serve his five seconds while the crew changes the tyres?", "expected_article_ids": ["B1.9.6"], "document": "sporting", "held_out": true}
+{"id": "q055", "question": "What happens to a time penalty if the driver doesn't stop again?", "expected_article_ids": ["B1.9.6"], "document": "sporting", "held_out": true}
+{"id": "q056", "question": "How soon does a drive-through have to be served?", "expected_article_ids": ["B1.9.6"], "document": "sporting", "held_out": true}
+{"id": "q057", "question": "Can a driver back up in the pits after missing his spot?", "expected_article_ids": ["B1.6.3"], "document": "sporting", "held_out": false}
+{"id": "q058", "question": "Do the people changing the wheels need crash helmets?", "expected_article_ids": ["B1.6.2"], "document": "sporting", "held_out": false}
+{"id": "q059", "question": "Can children go into the pits?", "expected_article_ids": ["B1.6.2"], "document": "sporting", "held_out": false}
+{"id": "q060", "question": "How many cars can be in F1 at most?", "expected_article_ids": ["A2.1.3"], "document": "general", "held_out": false}
+{"id": "q061", "question": "How few cars does it take for a race to be called off?", "expected_article_ids": ["A2.5.2"], "document": "general", "held_out": false}
+{"id": "q062", "question": "Can a team bring a spare car?", "expected_article_ids": ["B8.1.1"], "document": "sporting", "held_out": false}
+{"id": "q063", "question": "What decides the grid if qualifying is rained off?", "expected_article_ids": ["B2.5.4"], "document": "sporting", "held_out": false}
+{"id": "q064", "question": "What can tyres be filled with?", "expected_article_ids": ["C10.8.3"], "document": "technical", "held_out": false}
+{"id": "q065", "question": "How quickly must a driver be able to climb out of the car?", "expected_article_ids": ["C12.5.1"], "document": "technical", "held_out": true}
+{"id": "q066", "question": "Can a wing bend at speed?", "expected_article_ids": ["C3.18", "C3.2.2"], "document": "technical", "held_out": false}
+{"id": "q067", "question": "How do they check that the front wing doesn't flex too much?", "expected_article_ids": ["C3.18.2", "C3.18.3"], "document": "technical", "held_out": false}
+{"id": "q068", "question": "How fast can the turbo spin?", "expected_article_ids": ["C5.3.6"], "document": "technical", "held_out": false}
+{"id": "q069", "question": "How high can the engine idle?", "expected_article_ids": ["C5.13.4"], "document": "technical", "held_out": true}
+{"id": "q070", "question": "Can the pit wall change settings on the car while it's out on track?", "expected_article_ids": ["C8.5.3"], "document": "technical", "held_out": true}
+{"id": "q071", "question": "Do they have to run rain tyres when the race starts behind the safety car?", "expected_article_ids": ["B5.10.1", "B6.3.7"], "document": "sporting", "held_out": true}
+{"id": "q072", "question": "When may a driver use inters in practice?", "expected_article_ids": ["B6.3.5"], "document": "sporting", "held_out": true}
+{"id": "q073", "question": "Can you pass another car under the VSC?", "expected_article_ids": ["B5.12.2"], "document": "sporting", "held_out": true}
+{"id": "q074", "question": "Can drivers try out a start on the warm-up lap?", "expected_article_ids": ["B5.6.3"], "document": "sporting", "held_out": true}
+{"id": "q075", "question": "How fast can they pull away from the grid for the warm-up lap?", "expected_article_ids": ["B5.6.2"], "document": "sporting", "held_out": true}
+{"id": "q076", "question": "What do the cars do when the race is stopped with a red flag?", "expected_article_ids": ["B5.14.2"], "document": "sporting", "held_out": false}
+{"id": "q077", "question": "Who is ahead if two drivers set exactly the same time in qualifying?", "expected_article_ids": ["B2.4.3"], "document": "sporting", "held_out": false}
+{"id": "q078", "question": "Do you have to finish the race to be counted in the results?", "expected_article_ids": ["B2.5.5"], "document": "sporting", "held_out": false}
+{"id": "q079", "question": "Does maternity pay count towards the budget cap?", "expected_article_ids": ["D5.1.1"], "document": "financial", "held_out": false}
+{"id": "q080", "question": "Do hotel bills count towards the budget cap?", "expected_article_ids": ["D5.1.1"], "document": "financial", "held_out": false}
+{"id": "q081", "question": "Can a team save unspent budget cap money for next year?", "expected_article_ids": ["D6.1.1"], "document": "financial", "held_out": true}
+{"id": "q082", "question": "What if a team does its books in pounds and not in dollars?", "expected_article_ids": ["D4.1.3"], "document": "financial", "held_out": false}
+{"id": "q083", "question": "How many wind tunnels can a team use?", "expected_article_ids": ["F4.2.1"], "document": "operational", "held_out": false}
+{"id": "q084", "question": "Does the wind tunnel clock run while the fan is off?", "expected_article_ids": ["F4.2.3", "F4.2.4"], "document": "operational", "held_out": true}
+{"id": "q085", "question": "Can a team run airflow simulations on its computers in the summer break?", "expected_article_ids": ["F3.1.2", "F3.1.4"], "document": "operational", "held_out": false}
+{"id": "q086", "question": "Can a team fix a wrecked car during the summer break?", "expected_article_ids": ["F3.1.4"], "document": "operational", "held_out": false}
+{"id": "q087", "question": "Can an engineer go straight from one team to another?", "expected_article_ids": ["A5.7.3"], "document": "general", "held_out": true}
+{"id": "q088", "question": "What does it cost to report another team to the FIA?", "expected_article_ids": ["A6.1.2"], "document": "general", "held_out": true}
+{"id": "q089", "question": "When does a team have to pay its entry fee?", "expected_article_ids": ["A3.1.2"], "document": "general", "held_out": true}
+{"id": "q090", "question": "Can a team skip a race?", "expected_article_ids": ["A3.1.3"], "document": "general", "held_out": true}
+{"id": "q091", "question": "Where on the car do the TV cameras sit?", "expected_article_ids": ["C8.16"], "document": "technical", "held_out": true}
+{"id": "q092", "question": "Does every car have a black box?", "expected_article_ids": ["C8.9"], "document": "technical", "held_out": true}
+{"id": "q093", "question": "What has to be on board in case the car catches fire?", "expected_article_ids": ["C14.1"], "document": "technical", "held_out": true}
+{"id": "q094", "question": "What kind of seat belts does a driver wear?", "expected_article_ids": ["C14.5"], "document": "technical", "held_out": false}
+{"id": "q095", "question": "Can the driver's seat be lifted out of the car?", "expected_article_ids": ["C12.8"], "document": "technical", "held_out": true}
+{"id": "q096", "question": "What are the wheels made of?", "expected_article_ids": ["C10.7.1", "C15.3.8"], "document": "technical", "held_out": false}
+{"id": "q097", "question": "How wide are the rims?", "expected_article_ids": ["C10.7.2"], "document": "technical", "held_out": false}
+{"id": "q098", "question": "What keeps a wheel from flying off in a crash?", "expected_article_ids": ["C14.4.1", "C10.3.8"], "document": "technical", "held_out": false}
+{"id": "q099", "question": "What can a wheel gun run on?", "expected_article_ids": ["C10.9.2"], "document": "technical", "held_out": false}
+{"id": "q100", "question": "Does each car carry something for the lap timing?", "expected_article_ids": ["C8.15"], "document": "technical", "held_out": true}
+{"id": "q101", "question": "What happens to an engine maker that spends far too much?", "expected_article_ids": ["E8.4.2", "E9.1.1"], "document": "pu-financial", "held_out": true}
+{"id": "q102", "question": "How many people can look after the car once it is locked away after the race?", "expected_article_ids": ["B3.6.3"], "document": "sporting", "held_out": false}
+{"id": "q103", "question": "Can a driver take his helmet off before he has been weighed?", "expected_article_ids": ["B3.6.4"], "document": "sporting", "held_out": true}
+{"id": "q104", "question": "When must the red light at the back be on?", "expected_article_ids": ["B1.5.5"], "document": "sporting", "held_out": false}
+{"id": "q105", "question": "What do the cups on the podium look like?", "expected_article_ids": ["Appendix B4"], "document": "sporting", "held_out": true}
+{"id": "q106", "question": "When do the drivers line up for the national anthem?", "expected_article_ids": ["B10.1.4"], "document": "sporting", "held_out": true}
+{"id": "q107", "question": "Can a team be thrown out of the championship for overspending?", "expected_article_ids": ["D10.3.4", "D12.1.1"], "document": "financial", "held_out": true}
+{"id": "q108", "question": "How many years back can the FIA look into a team's books?", "expected_article_ids": ["D2.1.1"], "document": "financial", "held_out": true}
+{"id": "q109", "question": "Can the suspension be changed while the car is driving?", "expected_article_ids": ["C10.2.5"], "document": "technical", "held_out": false}
+{"id": "q110", "question": "How many cylinders does an F1 engine have?", "expected_article_ids": ["C5.1.3"], "document": "technical", "held_out": true}
+{"id": "q111", "question": "How many valves does each cylinder have?", "expected_article_ids": ["C5.1.4"], "document": "technical", "held_out": false}
+{"id": "q112", "question": "How many clutch paddles can there be?", "expected_article_ids": ["C9.2.1"], "document": "technical", "held_out": false}
+{"id": "q113", "question": "How much water can the driver take along to drink?", "expected_article_ids": ["Appendix B2"], "document": "sporting", "held_out": false}
+{"id": "q114", "question": "Can the driver kill the engine from the seat?", "expected_article_ids": ["C8.7.1"], "document": "technical", "held_out": true}
+{"id": "q115", "question": "Can someone with a practice-only licence drive on Friday?", "expected_article_ids": ["A3.3.1", "B1.7.4"], "document": "general", "held_out": false}
+{"id": "q116", "question": "What does the flashing blue light at the end of the pits mean?", "expected_article_ids": ["B1.6.3"], "document": "sporting", "held_out": true}
+{"id": "q117", "question": "How early must a team say who will drive?", "expected_article_ids": ["B1.7.4"], "document": "sporting", "held_out": false}
+{"id": "q118", "question": "Does the boss of a team have to sign for the spending figures?", "expected_article_ids": ["D3.1.1"], "document": "financial", "held_out": false}

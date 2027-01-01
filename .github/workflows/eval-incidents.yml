@@ -21,6 +21,7 @@ on:
       - "evals/incidents.jsonl"
       - "evals/incident_thresholds.json"
       - "data/sources.json"
+      - "data/asked.json"
       - ".github/workflows/eval-incidents.yml"
   workflow_dispatch:
 

@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-judge eval-publish eval-ratings eval-rephrased eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-demo web-e2e atlas answers verdicts eval-incidents eval-incidents-ci test-documents update update-report log
+.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-judge eval-publish eval-ratings eval-rephrased eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-demo web-e2e atlas answers verdicts eval-incidents eval-incidents-ci test-documents update update-report log asked
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -32,7 +32,10 @@ test-documents: ## Fetch the issues that tests/test_ingest_pdf.py knows by heart
 ingest: ## Parse the pinned PDFs into data/processed/chunks.jsonl
 	uv run python -m pitwall.ingest build
 
-index: ## Embed the chunks and save the vectors in data/qdrant (or in Qdrant, if QDRANT_URL is set)
+asked: ## Write everyday questions for the rules that have none yet, to search with (Gemini, a few calls)
+	uv run python -m pitwall.retrieval asked
+
+index: ## Embed the chunks and their everyday questions and save the vectors in data/qdrant (or in Qdrant, if QDRANT_URL is set)
 	uv run python -m pitwall.retrieval index
 
 atlas: ## Rebuild what the web app shows of the rulebook without asking the API: map, wall, closest rules, examples

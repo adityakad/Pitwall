@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     retrieval_setup: str = "hybrid"
     retrieval_candidates: int = 100  # taken from each search before they are merged
     rerank_candidates: int = 30  # merged results the cross-encoder re-scores
+    # Everyday questions for each rule (`make asked`), which search compares a question with too.
+    # Written by a free model that the app doesn't use, so that visitors keep their quota.
+    asked_path: Path = Path("data/asked.json")
+    asked_model: str = "gemma-4-31b-it"
 
     # Generation (milestone 4)
     gemini_api_key: SecretStr | None = None

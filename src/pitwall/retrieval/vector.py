@@ -1,7 +1,7 @@
 """Dense retrieval: chunk embeddings stored in Qdrant (a server, or inside this process)."""
 
 import uuid
-from collections.abc import Container
+from collections.abc import Container, Mapping, Sequence
 from pathlib import Path
 from threading import Lock
 
@@ -18,7 +18,13 @@ from pitwall.retrieval.seasons import Seasons, without_years
 # A list item is short, so it scores a little higher than a whole article that fits as well.
 # Taking this off keeps the two comparable (measured on the eval questions: 0.01-0.04 all work).
 ITEM_HANDICAP = 0.02
+# The same for the everyday questions written for a rule (see asked.py): a question is more like
+# other questions than like a rule.
+ASKED_HANDICAP = 0.03
 WHOLE = -1  # the "item" of a vector that stands for the whole chunk
+ASKED = -2  # and of the one for its questions
+# Vectors looked at for each result: a chunk can have many, and some are of another season.
+REACH = 5
 
 _NAMESPACE = uuid.UUID("6f1d3c52-6a6e-4a59-9d55-3b6f0f7c1a10")
 
@@ -38,9 +44,14 @@ def open_index(settings: Settings) -> "QdrantIndex":
     return QdrantIndex(QdrantClient(":memory:"), settings.qdrant_collection, file)
 
 
+_HANDICAPS = {WHOLE: 0.0, ASKED: ASKED_HANDICAP}
+
+
 class QdrantIndex:
-    """One vector per chunk, and one per item of a list. Next to each is only the chunk's id: Qdrant
-    in this process keeps everything in memory, and the app has the texts there already.
+    """One vector per chunk, one per item of a list, and one for all the everyday questions written
+    for the chunk: one for each of them found no more, and needs three times the memory. Next to
+    each is only the chunk's id: Qdrant in this process keeps everything in memory, and the app has
+    the texts there already.
 
     `file` keeps the vectors when there is no server. Qdrant can keep them on disk itself, but
     opening that left some 90 MB of memory behind that Python can't give back, too much for a
@@ -54,10 +65,17 @@ class QdrantIndex:
             with np.load(file) as saved:
                 self._fill(saved["chunk_ids"], saved["items"], saved["vectors"])
 
-    def build(self, chunks: list[Chunk], embedder: Embedder, batch_size: int = 128) -> int:
-        """Embed the chunks and (re)create the collection."""
+    def build(
+        self,
+        chunks: list[Chunk],
+        embedder: Embedder,
+        asked: Mapping[str, Sequence[str]] | None = None,
+        batch_size: int = 128,
+    ) -> int:
+        """Embed the chunks and (re)create the collection. `asked`: questions by chunk id."""
         entries = [(c.chunk_id, WHOLE, index_text(c)) for c in chunks]
         entries += [(c.chunk_id, n, text) for c in chunks for n, text in enumerate(list_items(c))]
+        entries += [(chunk_id, ASKED, "\n".join(asked[chunk_id])) for chunk_id in asked or ()]
         entries.sort(key=lambda e: len(e[2]))  # similar lengths together: far less padding
         vectors = np.empty((len(entries), embedder.dim), dtype=np.float32)
         for start in range(0, len(entries), batch_size):
@@ -104,14 +122,14 @@ class QdrantIndex:
         return {p.payload["chunk_id"]: p.vector for p in points if p.payload["item"] == WHOLE}
 
     def search(self, vector: list[float], k: int, among: Container[str]) -> list[tuple[str, float]]:
-        """Ids of the k best chunks, each scored by its best match: the whole text or one item.
-        `among`: only these chunk ids count."""
+        """Ids of the k best chunks, each scored by its best match: the whole text, one item or
+        its questions. `among`: only these chunk ids count."""
         points = self.client.query_points(
-            self.collection, query=vector, limit=4 * k, with_payload=True
+            self.collection, query=vector, limit=REACH * k, with_payload=True
         ).points
         best: dict[str, float] = {}
         for p in points:
-            score = p.score - (ITEM_HANDICAP if p.payload["item"] != WHOLE else 0.0)
+            score = p.score - _HANDICAPS.get(p.payload["item"], ITEM_HANDICAP)
             chunk_id = p.payload["chunk_id"]
             if chunk_id not in among:
                 continue

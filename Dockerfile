@@ -32,7 +32,7 @@ ENV PATH="/app/.venv/bin:$PATH"
 # Build the regulation index into the image: Render's free plan has no persistent disk.
 # Downloads the pinned PDFs (sha256-checked), chunks them, embeds them into embedded Qdrant
 # and keeps the embedding model; the PDFs themselves are not kept.
-COPY --chown=pitwall data/sources.json data/sources.json
+COPY --chown=pitwall data/sources.json data/asked.json data/
 ARG HF_HUB_DISABLE_XET=
 RUN python -m pitwall.ingest download \
  && python -m pitwall.ingest build \

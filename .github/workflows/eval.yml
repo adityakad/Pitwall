@@ -36,6 +36,7 @@ on:
       - "evals/questions.jsonl"
       - "evals/thresholds.json"
       - "data/sources.json"
+      - "data/asked.json"
       - "pyproject.toml"
       - "uv.lock"
       - "Makefile"

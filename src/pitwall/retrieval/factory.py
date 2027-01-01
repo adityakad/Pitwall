@@ -4,6 +4,7 @@ from functools import cached_property
 
 from pitwall.config import Settings
 from pitwall.ingest.models import Chunk
+from pitwall.retrieval.asked import load_asked, questions_for
 from pitwall.retrieval.base import RetrievedChunk, Retriever, load_chunks
 from pitwall.retrieval.bm25 import BM25Retriever
 from pitwall.retrieval.glossary import GlossaryRetriever
@@ -69,6 +70,11 @@ class RetrievalComponents:
         if self._index is not None:
             return self._index
         return open_index(self.settings)
+
+    def build_index(self) -> int:
+        """Embeds the rules, and the everyday questions that were written for them."""
+        asked = questions_for(load_asked(self.settings.asked_path), self.searchable)
+        return self.index.build(self.searchable, self.embedder, asked)
 
     @cached_property
     def bm25(self) -> BM25Retriever:
