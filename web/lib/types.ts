@@ -20,6 +20,7 @@ export interface Citation {
   applies_from: number | null;
   applies_until?: number | null; // optional fields: absent in answers saved before Phase 2
   same_in?: number | null; // the later season whose rulebook repeats this rule word for word
+  again_from?: number | null; // the season from which this text, now over, is the rule again
   quote: string;
   table_heading?: string[] | null; // set when the quote is a table row, "| cell | cell |"
 }

@@ -38,7 +38,8 @@ logger = logging.getLogger("pitwall.mcp")
 INSTRUCTIONS = """\
 The official FIA Formula 1 Regulations, word for word: all six sections (A General Provisions, \
 B Sporting, C Technical, D Financial for F1 teams, E Financial for power unit manufacturers, \
-F Operational), for the 2026 and 2027 seasons, with the changes already approved for later years.
+F Operational), for 2027, the season in force, and 2026, with the changes already approved for \
+later years.
 
 Look a rule up before you state it: many changed for 2026 and again for 2027, and what you \
 remember may be an older season's. Start with search_rules, or read_rule if you know the article \

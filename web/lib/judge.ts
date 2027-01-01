@@ -7,7 +7,7 @@ import { reflow } from "./regulationText";
 interface Rule {
   article: string;
   title: string; // empty if the article has no heading of its own
-  from: number | null; // the season it starts, if that is a later one
+  from: number | null; // the season it starts, or the one it was in force in; null: in force now
   paragraphs: string[];
 }
 

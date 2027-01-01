@@ -25,7 +25,7 @@ test("the whole rulebook is one block per rule, and each block opens its rule", 
   await block.hover();
   await expect(page.locator(".wall-tip")).toHaveText(/B5\.2\.2.*Reworded in 2027/);
   await block.click();
-  await expect(page).toHaveURL(/\/regulations\/sporting\/B5\.2\.2$/);
+  await expect(page).toHaveURL(/\/regulations\/sporting\/B5\.2\.2@2027$/);
 });
 
 test("a chapter on the wall opens on the contents page", async ({ page }) => {
@@ -38,7 +38,7 @@ test("a chapter on the wall opens on the contents page", async ({ page }) => {
 test("browse from the sections to an article and between its versions", async ({ page }) => {
   await page.goto("/regulations");
   await expect(page.getByRole("heading", { name: "The whole rulebook" })).toBeVisible();
-  await page.getByRole("link", { name: /2026\s*Issue 09/ }).click();
+  await page.getByRole("region", { name: "Sporting Regulations" }).getByRole("link", { name: /2027\s*Issue 02/ }).click();
 
   await expect(page).toHaveURL(/\/regulations\/sporting$/);
   await page.getByText("ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS (TTCS)").click();
@@ -46,21 +46,20 @@ test("browse from the sections to an article and between its versions", async ({
   await page.getByRole("link", { name: /B5\.2\.2\s+Prior to the scheduled start/ }).click();
 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Art\. B5\.2\.2\s*Reconnaissance Lap\(s\)/);
-  await expect(page.locator(".badge.current")).toHaveText("Current rule, until the end of 2026");
+  await expect(page.locator(".badge.current")).toHaveText("Current rule, until the end of 2027");
   // the PDF's line wrapping is undone, list items stay separate
-  await expect(page.locator(".entry-text p")).toHaveCount(3);
+  await expect(page.locator(".entry-text p")).toHaveCount(2);
   await expect(page.getByRole("link", { name: /Open in the official PDF/ })).toHaveAttribute(
     "href",
-    /sporting\.pdf#page=35$/,
+    /sporting\.pdf#page=96$/,
   );
 
-  // the tabs go through the seasons; the text that returns in 2028 is this one
+  // the tabs go through the seasons; the text of 2026 returns in 2028
   const seasons = page.getByRole("navigation", { name: "Seasons" });
-  await expect(seasons.getByRole("link")).toHaveText([/2026\s*in force/, /2027\s*2 edits/, /2028 on\s*2026 text returns/]);
-  await seasons.getByRole("link", { name: /2027/ }).click();
-  await expect(page).toHaveURL(/\/regulations\/sporting\/B5\.2\.2@2027$/);
-  await expect(page.locator(".badge.future")).toHaveText("Approved change: 2027 only");
+  await expect(seasons.getByRole("link")).toHaveText([/2026\s*no longer in force/, /2027\s*in force, 2 edits/, /2028 on\s*2026 text returns/]);
   await seasons.getByRole("link", { name: /2026/ }).first().click();
+  await expect(page).toHaveURL(/\/regulations\/sporting\/B5\.2\.2$/);
+  await expect(page.locator(".badge.gone")).toHaveText("No longer in force: 2026 only");
 
   await page.getByRole("link", { name: /Art\. B5\.2\.3/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Art. B5.2.3");
@@ -69,7 +68,7 @@ test("browse from the sections to an article and between its versions", async ({
 test("either season's rulebook can be browsed", async ({ page }) => {
   await page.goto("/regulations");
   await page.getByRole("region", { name: "Sporting Regulations" }).getByRole("link", { name: /2027\s*Issue 02/ }).click();
-  await expect(page).toHaveURL(/\/regulations\/sporting\?season=2027$/);
+  await expect(page).toHaveURL(/\/regulations\/sporting$/);
   await expect(page.locator(".lede")).toContainText("2027 F1 Regulations - Section B [Sporting], Issue 02");
   await page.getByText("ARTICLE B8: CAR & COMPONENT LIMITATIONS").click();
   await expect(page.getByRole("link", { name: /B8\.2\.7/ })).toContainText("Renumbered");
@@ -78,18 +77,21 @@ test("either season's rulebook can be browsed", async ({ page }) => {
   await expect(page.getByRole("link", { name: /B5\.2\.1/ })).not.toContainText("Reworded");
 
   await page.getByRole("navigation", { name: "Season" }).getByRole("link", { name: /2026/ }).click();
-  await expect(page).toHaveURL(/\/regulations\/sporting$/);
+  await expect(page).toHaveURL(/\/regulations\/sporting\?season=2026$/);
   await expect(page.locator(".lede")).toContainText("Issue 09");
+  await page.getByText("ARTICLE B5: TOTAL TIME CLASSIFIED SESSIONS (TTCS)").click();
+  await expect(page.getByRole("link", { name: /B5\.2\.2/ })).toContainText("Until 2026");
+  await expect(page.getByRole("link", { name: /B5\.2\.1/ })).not.toContainText("Until");
 });
 
-test("an article says what the next rulebook does with it", async ({ page }) => {
+test("an article says what the other rulebook has of it", async ({ page }) => {
   await page.goto("/regulations/technical/C2.3.3");
-  await expect(page.getByRole("link", { name: "the same in 2027 (Issue 05, page 13) ↗" })).toHaveAttribute("href", /#page=13$/);
+  await expect(page.getByRole("link", { name: "the same in 2026 (Issue 21, page 13) ↗" })).toHaveAttribute("href", /#page=13$/);
   await expect(page.getByRole("navigation", { name: "Seasons" })).toHaveCount(0);
 
   await page.goto("/regulations/sporting/B8.2.4");
   const seasons = page.getByRole("navigation", { name: "Seasons" });
-  await expect(seasons.getByRole("listitem")).toHaveText([/2026\s*in force/, /2027 on\s*part of another article/]);
+  await expect(seasons.getByRole("listitem")).toHaveText([/2026\s*no longer in force/, /2027 on\s*part of another article/]);
   await expect(seasons.getByRole("link", { name: "Read it" })).toHaveAttribute("href", "/regulations/sporting/B8.2.7@2027");
 });
 
@@ -125,8 +127,12 @@ test("search jumps to article numbers and finds topics", async ({ page }) => {
 });
 
 test("an article page hands its question to the chat without sending it", async ({ page }) => {
+  // about the text it shows, also when that is over
+  const ask = page.getByRole("link", { name: "Ask PitWall about this article" });
   await page.goto("/regulations/sporting/B5.2.2");
-  await page.getByRole("link", { name: "Ask PitWall about this article" }).click();
+  await expect(ask).toHaveAttribute("href", /Sporting(%20|\+)Regulations(%20|\+)as(%20|\+)it(%20|\+)was(%20|\+)in(%20|\+)2026\.$/);
+  await page.goto("/regulations/sporting/B5.2.2@2027");
+  await ask.click();
   await expect(page).toHaveURL(/\/$/); // ?ask= is cleared once read
   await expect(page.getByLabel("Question")).toHaveValue("Explain Art. B5.2.2 of the Sporting Regulations.");
   await expect(page.getByLabel("Question")).toBeFocused();

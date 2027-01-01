@@ -56,7 +56,7 @@ test("an assistant can read a rule from the live API", async ({ page }) => {
 
 test("the live site lists what changes, word by word", async ({ page }) => {
   await page.goto("/regulations/changes");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What changes next");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("What changed in 2027");
   const chapter = page.locator("details", { has: page.locator(".change ins") }).first();
   await chapter.locator("summary").click();
   await expect(chapter.locator(".change ins").first()).toBeVisible();

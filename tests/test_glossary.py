@@ -22,6 +22,8 @@ from pitwall.retrieval.glossary import GlossaryRetriever, expand, official_terms
         ("what's the engine's displacement", "cubic capacity"),
         ("how much money can a team spend", "Cost Cap"),
         ("can the f1 staff share a building with the road car company", "segregation"),
+        ("what can a manufacturer charge customer teams", "Power unit maximum supply price"),
+        ("what is the price of an engine", "Power unit maximum supply price"),
     ],
 )
 def test_everyday_words_bring_in_the_rulebooks(question, term):

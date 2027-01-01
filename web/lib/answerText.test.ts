@@ -65,6 +65,8 @@ it("finds the card a reference points at", () => {
   expect(from(2026)).toBeNull(); // "2026 version": the current rule
   expect(referencedCard([cards[1]], "B5.2.2", null)?.applies_from).toBe(2027); // the only one cited
   expect(referencedCard(cards, "B9.9.9", null)).toBeUndefined();
+  const over = { ...cards[0], entry_id: "sporting:B5.2.2@2025", applies_from: 2025, again_from: 2028 };
+  expect(referencedCard([...cards, over], "B5.2.2", 2028)?.entry_id).toBe(over.entry_id); // it returns then
 });
 
 it("groups quotes by article version", () => {

@@ -190,6 +190,9 @@ def checked(
         sha = next(filter(None, shas), None)
         if not sha:
             continue
+        again = {h.chunk.chunk_id: h.chunk.again_from for h in read}
+        for c in r.citations:  # the eval's records can be older than this field
+            c.again_from = again.get(c.chunk_id)
         response = AskResponse(
             question=r.question,
             answer=r.answer,

@@ -129,7 +129,7 @@ const REVALIDATE_SECONDS = 3600;
 // That cache outlives a deploy. Part of every address, so that a new edition of the rulebooks, or
 // a new season, is asked for at once: change it with data/sources.json. Until the API has that edition too (its
 // deploy takes minutes longer), it answers 409, and what it has instead is kept for a minute only.
-const EDITION = "2026-08-03-11-07-09-21-2027-01-01-02-01-02-05";
+const EDITION = "2026-08-03-11-07-09-21-2027-01-01-02-01-02-05-in-2027";
 
 async function get<T>(path: string): Promise<T | null> {
   const url = `${API_URL}${path}`;

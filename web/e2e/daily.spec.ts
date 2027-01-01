@@ -50,7 +50,7 @@ test("the week keeps the score, and leads to the days before", async ({ page }) 
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("How far must a race go in 2027, at least, anywhere but in Monaco?");
   await choice(page, "More than 290 km").click();
   await expect(result(page)).toContainText("Right.");
-  await expect(result(page)).toContainText("Art. B2.5.2, Race Session Distance, from 2027 on.");
+  await expect(result(page)).toContainText("Art. B2.5.2, Race Session Distance.");
   await expect(result(page).getByRole("link", { name: "Art. B2.5.2" })).toHaveAttribute("href", /^\/regulations\/sporting\/B2\.5\.2@2027\?/);
   await expect(week(page)).toContainText("1 of 1 right");
   await expect(week(page)).toContainText(/The next question comes in (\d+ h )?\d+ min\./);

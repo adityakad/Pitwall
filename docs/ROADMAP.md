@@ -11,9 +11,10 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 | 5. Show the work | Public eval results and a look inside each answer | Done |
 | 6. Two seasons | The 2027 rulebooks beside the 2026 ones, and a check for new issues | Done |
 | 7. Lights out | The last forty minutes before a race in 3D, then a start of your own | Done |
-| 8. The whole rulebook | The financial, operational and general rules, for both seasons | Being measured |
-| 9. PitWall in other hands | The rules inside other AI assistants, and feedback from visitors | In progress |
-| 10. The car in numbers | Sizes and masses drawn on the car, season against season | In progress |
+| 8. The whole rulebook | The financial, operational and general rules, for both seasons | Done |
+| 9. PitWall in other hands | The rules inside other AI assistants, and feedback from visitors | Done |
+| 10. The car in numbers | Sizes and masses drawn on the car, season against season | Done |
+| 11. A new season | 2027 becomes the season PitWall assumes, and 2026 stays to look up | Done |
 
 ## Phase 1: the living rulebook
 
@@ -141,7 +142,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 **Added after:** the eval now checks what an answer [leaves out](../README.md#what-an-answer-leaves-out). The incomplete 2027 answer above had cited the right article, so no score had shown it. Seven answers that counted as right turned out to miss an exception: 140 of 152 questions are right by the stricter count.
 
-**Next:** get those exceptions into the answers. The prompt can ask for them, but that changes every answer, so it needs a full eval run before and after. And the 2026 season is over. When 2027 becomes the season in force, the 2026 files come out of `data/sources.json`, the prompt's "now" moves on, and the eval questions are revised.
+**Next:** get those exceptions into the answers. The prompt can ask for them, but that changes every answer, so it needs a full eval run before and after. And the 2026 season is over: see [phase 11](#phase-11-a-new-season).
 
 **Done when:** the scores for 2026 questions hold, and questions about 2027 are answered from the 2027 rulebook.
 
@@ -216,7 +217,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - A page (`/car`) with lengths, widths, heights and masses drawn on the car, each with its article, and a switch that turns the 2026 car into the 2027 one.
 - The boxes the car has to fit in. Appendix C2 describes 41 of them in words: draw this shape, pull it into a block, cut it with that plane. PitWall reads those steps and carries them out, for both seasons, and shows each box being built. A step it doesn't know is an error, not a guess. Comparing the finished solids gives what 2027 moves, such as a floor that starts 300 mm further back.
 - The car of the front page is redrawn to fit those boxes, and a test holds it to them. It was up to 158 mm outside before, at the rear wing.
-- A daily question (`/daily`) with three choices. The 25,538 lines of the rules stand as a question mark, pass the map of the rulebook, where the article that settles it lights up, and spell the answer. Sixty questions are ready, each with a quote that a test finds in the PDFs. The last seven days can be played, and a day can be sent to a friend without giving the answer away.
+- A daily question (`/daily`) with three choices. The 25,528 lines of the rules stand as a question mark, pass the map of the rulebook, where the article that settles it lights up, and spell the answer. Sixty questions are ready, each with a quote that a test finds in the PDFs. The last seven days can be played, and a day can be sent to a friend without giving the answer away.
 - One movement from page to page: the car, the map, the wall of rules, the question mark and the grid turn into each other instead of loading anew. Every line of the rules flies from its place in one picture to its place in the next, and on pages without a picture it waits in the wordmark.
 
 ## Site polish: found, and usable by everyone
@@ -241,11 +242,24 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 **Found on the way**
 
-- Fixing what the test showed made it perfect on the test and no better on anything else: 24 of 30 unseen incidents were right at first, and 22 of the next 30 after the fixes. The rule itself wasn't found for one in four, because people don't talk like a rulebook. Now a small model says what a rule about it would be about, and that is searched for too. On 30 more unseen incidents 25 are fully right and 26 have the right outcome, which is better, though not by much more than chance.
+- Fixing what the test showed made it perfect on the test and no better on anything else: 24 of 30 unseen incidents were right at first, and 22 of the next 30 after the fixes. The rule itself wasn't found for one in four, because people don't talk like a rulebook. Now a small model says what a rule about it would be about, and that is searched for too. On 30 more unseen incidents 25 are fully right and 26 have the right outcome, which is better, though not by much more than chance. By the rules of 2027 it is 26 and 26.
 
 **Left out**
 
 - The International Sporting Code, which has the rules on racing each other and on behaviour. It isn't among PitWall's documents, so the page says that such a case is not in these rules.
+
+## Phase 11: a new season
+
+**Found:** PitWall assumed 2026 everywhere: in the ids of its data, the instructions for the model, the test questions, and the wording of every page. The plan had been to take the 2026 files out on 1 January 2027. But people go on asking about the season they watched, and saved links point to its rules.
+
+**Built**
+
+- One line in `data/sources.json` says which season is in force. What is "now", what is over and what is still to come follows from it, and the ids of the rules don't change, so old links open what they always did.
+- 298 texts of 2026 stay, marked as over. They are searched when a question is about 2026, and never given as today's rule.
+- "Is this new this year?" and "Did it get more expensive?" are answered by comparing both seasons in code. The first trial refused three questions of this kind although the rule was there to read: the model wasn't told that a rule had ended, or that one was new.
+- What 29 test questions expect was brought up to date. Six new ones ask what a season brought and how a rule was before it.
+- A price in the middle of a long appendix wasn't found any more, because the text before it had grown and pushed it to the end of a passage about something else. A new topic in a long text now starts a passage of its own.
+- The judge marked right answers down: it read the two ways to get an extra engine as both needed, and didn't know what year it is. It is told both now. A changed judge marks every answer again, and is tested again with mistakes planted on purpose: it saw 74 of 75, and let a wrong number pass.
 
 ## Automatic rule updates
 

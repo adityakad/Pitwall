@@ -141,6 +141,15 @@ def test_link_outlives_a_new_way_of_splitting_the_article():
     assert not shared.outdated
 
 
+def test_a_quote_may_run_from_one_part_of_a_long_article_into_the_next():
+    first, second = "each Competitor may use a", "maximum of four (4) drivers in Races"
+    assert f"{first} {second}" == QUOTE
+    parts = [make_chunk("B1.7.1", first, part=1), make_chunk("B1.7.1", second, part=2)]
+    shared = read_token(make_token(answer(), SECRET), SECRET, lambda eid: parts)
+    assert not shared.outdated
+    assert read_token(make_token(answer(), SECRET), SECRET, lambda eid: parts[:1]).outdated
+
+
 def test_quoted_table_row_keeps_its_column_names():
     row = "| Soft | 8 | 6 |"
     table = make_chunk("B6.2.4", f"| Tyre | Standard | Sprint |\n|---|---|---|\n{row}")

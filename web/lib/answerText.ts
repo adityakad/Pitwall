@@ -91,6 +91,7 @@ export function referencedCard(
   const versions = articles.filter((a) => a.article_id === articleId);
   return (
     versions.find((a) => a.applies_from === year) ??
+    versions.find((a) => year && a.again_from === year) ??
     versions.find((a) => a.applies_from === null) ??
     versions[0]
   );

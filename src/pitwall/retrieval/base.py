@@ -5,6 +5,7 @@ from typing import Literal, Protocol
 
 from pydantic import BaseModel, Field
 
+from pitwall.ingest.changes import EARLIEST, season
 from pitwall.ingest.models import Chunk
 
 
@@ -69,10 +70,11 @@ def index_text(chunk: Chunk) -> str:
 
 
 def _seasons(chunk: Chunk) -> str:
-    """Later years this text applies in, so a question about 2028 can find it."""
-    if chunk.applies_from and not chunk.past:
-        only = " only" if chunk.applies_until == chunk.applies_from else ""
-        return f"(Approved change applying from {chunk.applies_from}{only})"
+    """The year this text came in, or is to: "What changes in 2028?" can find it by that, and
+    "What changed in 2027?" too, once that is the season in force."""
+    if (start := season(chunk)) > EARLIEST and not chunk.past:
+        only = " only" if chunk.applies_until == start else ""
+        return f"(Approved change applying from {start}{only})"
     again = [c.year for c in chunk.changes if c.kind == "restored"]
     return f"(Applies again from {again[0]})" if again else ""
 

@@ -59,6 +59,7 @@ _LATER_YEARS = re.compile(r"(?:SUBSEQUENT|FUTURE) YEARS", re.IGNORECASE)
 _PART_LINE = re.compile(r"^PART [A-Z]+:\s*.+$")
 # Not “PU-CE” in Table 1 ...": a wrapped line of the definition above it.
 _DEFINITION_LINE = re.compile(r"^[“\"](?P<term>[^”\"]{1,80})[”\"](?! in )")
+_TOPIC_LINE = re.compile(r"^\d+\.\d+ (?P<title>[A-Z].{3,80})$")
 _NOT_A_TITLE = re.compile(r"\b(?:must|shall|may|will|if|is)\b|^The following\b|[.:;,-]$")
 _TOC_TAIL = re.compile(r"\s\d{1,3}$")  # contents entries end with a page number
 _TABLE_CELLS = {"Yes", "No", "N/A", "-", "X"}
@@ -445,11 +446,21 @@ def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:60]
 
 
+def _starts_a_topic(line: str) -> bool:
+    """A heading inside an appendix: "1.4 Power unit maximum supply price"."""
+    found = _TOPIC_LINE.match(line)
+    return bool(found) and _looks_like_title(found["title"])
+
+
 def _split(lines: list[str], pages: list[int], max_chars: int) -> list[tuple[list[str], list[int]]]:
+    """Text too long to search as one, in parts. A new topic gets a part of its own, unless there
+    is little before it: at the end of twenty lines about something else it isn't found."""
     parts: list[tuple[list[str], list[int]]] = [([], [])]
     size = 0
+    long = sum(len(line) + 1 for line in lines) > max_chars
     for line, page in zip(lines, pages, strict=True):
-        if parts[-1][0] and size + len(line) + 1 > max_chars:
+        new_topic = long and size > max_chars // 10 and _starts_a_topic(line)
+        if parts[-1][0] and (new_topic or size + len(line) + 1 > max_chars):
             heading = table_heading(parts[-1][0]) if is_table_row(line) else []
             parts.append((list(heading), [page] * len(heading)))
             size = sum(len(h) + 1 for h in heading)

@@ -34,9 +34,9 @@ export function VerdictScores() {
       <p className="intro">
         An incident that something was fixed for says little about the next one, so only new ones count. The first 30 gave 24. Fixing what
         they showed made those right, but the next 30 gave 22: for one in four, the rule itself was never found, because people don&apos;t
-        talk like a rulebook. Now a small model first says what a rule about it would be about, and the number above is for another{" "}
-        {unseen.n}, judged once on {formatDay(scores.date)}. One incident is worth three points, so these differences are small. Of the{" "}
-        {seen.n} older ones, {seen.right} are right.
+        talk like a rulebook. Now a small model first says what a rule about it would be about, and the last 30 gave 25. The
+        number above is for those again, by the rules of {scores.season}, on {formatDay(scores.date)}; nothing has been adjusted to them. One
+        incident is worth three points, so these differences are small. Of the {seen.n} older ones, {seen.right} are right.
       </p>
       {unseen.wrong.length > 0 && (
         <>

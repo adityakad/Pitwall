@@ -10,7 +10,7 @@ const ids = (query: string, limit?: number) => find(all, query, limit).map((d) =
 describe("the palette", () => {
   it("goes straight to an article by its number, however it is typed", () => {
     for (const query of ["B5.2.2", "b5.2.2", " Art. B5.2.2 ", "article b5.2.2", "5.2.2"]) {
-      expect(find(all, query)[0]).toMatchObject({ id: "B5.2.2", href: "/regulations/sporting/B5.2.2" });
+      expect(find(all, query)[0]).toMatchObject({ id: "B5.2.2", href: "/regulations/sporting/B5.2.2@2027" });
     }
   });
 
@@ -20,9 +20,9 @@ describe("the palette", () => {
     expect(c5.indexOf("C5.2.1")).toBeLessThan(c5.indexOf("C5.23"));
   });
 
-  it("puts today's rule before next year's", () => {
-    const [now, later] = find(all, "B5.2.2");
-    expect([now.year, later.year]).toEqual([undefined, 2027]);
+  it("puts today's rule before last year's", () => {
+    const [now, before] = find(all, "B5.2.2");
+    expect([now.year, before.year]).toEqual([undefined, 2026]);
   });
 
   it("finds parts of the car, chapters and definitions by name", () => {

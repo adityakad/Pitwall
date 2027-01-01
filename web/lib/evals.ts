@@ -30,7 +30,7 @@ export interface Run {
   changed: string;
   rulebook: Scores | null;
   everyday: Scores | null;
-  next_season?: Scores | null; // about the 2027 rulebook: not in the runs before it
+  next_season?: Scores | null; // not in the runs before the 2027 rulebooks
   other_sections?: Scores | null; // about sections A, D, E and F: read since phase 8
 }
 
@@ -84,13 +84,13 @@ export interface Group {
   questions: EvalQuestion[];
 }
 
-/** The questions in groups: by how they are worded, about 2027, and those the rules don't answer. */
+/** The questions in groups: by how they are worded, those that name a season, and those the rules don't answer. */
 export function groups(questions: EvalQuestion[]): Group[] {
   const inside = questions.filter((q) => q.in_scope);
   const all: Group[] = [
     { key: "rulebook", name: "Asked in the rulebook's words", questions: inside.filter((q) => q.group === "rulebook") },
     { key: "everyday", name: "Asked in everyday words", questions: inside.filter((q) => q.group === "everyday") },
-    { key: "next_season", name: "About the 2027 rulebook", questions: inside.filter((q) => q.group === "next_season") },
+    { key: "next_season", name: "Naming a season", questions: inside.filter((q) => q.group === "next_season") },
     {
       key: "other_sections",
       name: "About points, money and the factory",

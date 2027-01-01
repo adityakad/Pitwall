@@ -442,10 +442,10 @@
   }
  },
  {
-  "date": "2026-12-30",
-  "commit": "f04ed10",
-  "name": "What happens if",
-  "changed": "Four new questions about what follows when a driver breaks a rule, after a visitor's question got no good answer. Six older questions were asked again because the model now reads something else for them; the other answers are unchanged.",
+  "date": "2026-12-28",
+  "commit": "2c6e390",
+  "name": "The 2027 season",
+  "changed": "The 2027 rules are the ones in force, and 2026 can still be asked about. What 29 questions expect was brought up to date, and six new ones ask how a rule was before. The judge is told what year it is.",
   "rulebook": {
    "found": [
     82,
@@ -456,7 +456,105 @@
     85
    ],
    "faithful": [
+    84,
+    85
+   ],
+   "complete": [
+    83,
+    85
+   ],
+   "refused": [
+    12,
+    12
+   ],
+   "false_changes": 0
+  },
+  "everyday": {
+   "found": [
+    30,
+    31
+   ],
+   "cited": [
+    30,
+    31
+   ],
+   "faithful": [
+    29,
+    30
+   ],
+   "complete": [
+    29,
+    30
+   ],
+   "refused": [
+    4,
+    4
+   ],
+   "false_changes": 0
+  },
+  "next_season": {
+   "found": [
+    22,
+    22
+   ],
+   "cited": [
+    22,
+    22
+   ],
+   "faithful": [
+    21,
+    22
+   ],
+   "complete": [
+    22,
+    22
+   ],
+   "refused": [
+    1,
+    1
+   ],
+   "false_changes": 0
+  },
+  "other_sections": {
+   "found": [
+    29,
+    29
+   ],
+   "cited": [
+    27,
+    29
+   ],
+   "faithful": [
+    27,
+    27
+   ],
+   "complete": [
+    24,
+    27
+   ],
+   "refused": [
+    2,
+    2
+   ],
+   "false_changes": 0
+  }
+ },
+ {
+  "date": "2026-12-30",
+  "commit": "0200625",
+  "name": "What happens if",
+  "changed": "Four new questions about what follows when a driver breaks a rule, after a visitor's question got no good answer. Two older questions were asked again because the model now reads something else for them; the other answers are unchanged.",
+  "rulebook": {
+   "found": [
+    82,
+    85
+   ],
+   "cited": [
     85,
+    85
+   ],
+   "faithful": [
+    84,
     85
    ],
    "complete": [
@@ -475,15 +573,15 @@
     35
    ],
    "cited": [
-    33,
+    34,
     35
    ],
    "faithful": [
-    34,
+    33,
     34
    ],
    "complete": [
-    32,
+    33,
     34
    ],
    "refused": [
@@ -494,20 +592,20 @@
   },
   "next_season": {
    "found": [
-    16,
-    16
+    22,
+    22
    ],
    "cited": [
-    16,
-    16
+    22,
+    22
    ],
    "faithful": [
-    15,
-    16
+    21,
+    22
    ],
    "complete": [
-    16,
-    16
+    22,
+    22
    ],
    "refused": [
     1,
@@ -525,11 +623,11 @@
     29
    ],
    "faithful": [
-    26,
+    27,
     27
    ],
    "complete": [
-    26,
+    24,
     27
    ],
    "refused": [

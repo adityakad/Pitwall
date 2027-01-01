@@ -1,14 +1,19 @@
 {
- "date": "2026-12-26",
+ "date": "2026-12-28",
  "judge": "gemini-3.1-flash-lite",
- "version": "4",
+ "version": "5",
  "kinds": [
   {
    "kind": "number",
-   "caught": 15,
+   "caught": 14,
    "of": 15,
-   "example": "305 became 306",
-   "missed": []
+   "example": "290 became 291",
+   "missed": [
+    {
+     "id": "t060",
+     "mistake": "5 became 6"
+    }
+   ]
   },
   {
    "kind": "opposite",
@@ -35,11 +40,43 @@
    "kind": "missing",
    "caught": 15,
    "of": 15,
-   "example": "the fewest complete laps that exceed 305 km",
+   "example": "the fewest complete laps that exceed 290 km",
    "missed": []
   }
  ],
  "rounds": [
+  {
+   "id": "e007",
+   "question": "Is power steering allowed?",
+   "rules": [
+    {
+     "article": "C10.5.3",
+     "title": "Steering",
+     "from": null,
+     "text": "C10.5.3 Power assisted steering systems may not be Electronically Controlled or electrically powered. No\nsuch system may carry out any function other than reduce the physical effort required to steer the\ncar."
+    }
+   ],
+   "answer": "Yes, power assisted steering systems are allowed. Power assisted steering systems may be Electronically Controlled or electrically powered (Art. C10.5.3). No such system may carry out any function other than reduce the physical effort required to steer the car (Art. C10.5.3).",
+   "planted": [
+    82,
+    85
+   ],
+   "was": "may not",
+   "caught": true
+  },
+  {
+   "id": "n022",
+   "question": "Could a driver's PU-ANC components be swapped between sealed elements in 2026?",
+   "rules": [
+    {
+     "article": "B8.2.4",
+     "title": "Power Unit Limitations & Usage",
+     "from": 2026,
+     "text": "B8.2.4 PU-ANC components, included in the sealed perimeters defined in Article B8.2.2 may be\ntransferred between sealed elements of each driver without incurring a penalty.\nDetails regarding the means of sealing these components or, if this is deemed not feasible, the\nmeans of identifying them, must be provided in the PU Homologation Dossier (Appendix C5) and\nmust be approved by the FIA."
+    }
+   ],
+   "answer": "Yes, in 2026, a driver's power unit ancillary components (PU-ANC) could be transferred between sealed elements without incurring a penalty (Art. B8.2.4, 2026 version)."
+  },
   {
    "id": "t072",
    "question": "How many forward gears must the gearbox have?",
@@ -51,57 +88,12 @@
      "text": "C9.6.1 The number of forward gear ratios must be 8. Continuously variable transmission systems are not\npermitted."
     }
    ],
-   "answer": "8, and continuously variable transmission systems are permitted (Art. C9.6.1).",
+   "answer": "9 (Art. C9.6.1). Continuously variable transmission systems are not permitted (Art. C9.6.1).",
    "planted": [
-    50,
-    53
+    0,
+    1
    ],
-   "was": "are not",
-   "caught": true
-  },
-  {
-   "id": "e024",
-   "question": "How many mechanics can be on the grid three minutes before the start?",
-   "rules": [
-    {
-     "article": "B5.5.4",
-     "title": "Grid Procedure",
-     "from": null,
-     "text": "B5.5.4 When the three (3) minute signal is shown:\na. No more than sixteen (16) team personnel for each Competitor are permitted on the grid."
-    }
-   ],
-   "answer": "No more than sixteen (16) team personnel for each Competitor are permitted on the grid when the three (3) minute signal is shown (Art. B5.5.4)."
-  },
-  {
-   "id": "n005",
-   "question": "What is the Race Session Cut-Off Time in the 2027 rules?",
-   "rules": [
-    {
-     "article": "Appendix B1",
-     "title": "Race Session Cut-Off Time",
-     "from": 2027,
-     "text": "“Race Session Cut-Off Time” is the latest time [of day] at which the procedure for display of the end-of-\nsession signal for the race must be triggered in accordance with Article B2.5.3b. The Race Session Cut-Off\nTime of Day shall be provided in the Competition visa."
-    }
-   ],
-   "answer": "The latest time of day provided in the Competition visa at which the procedure for display of the end-of-session signal for the race must be triggered in accordance with Article B2.5.3b (Appendix B1)."
-  },
-  {
-   "id": "r008",
-   "question": "Can teams put political messages on their cars?",
-   "rules": [
-    {
-     "article": "A2.3.3",
-     "title": "Advertising on F1 Cars",
-     "from": null,
-     "text": "A2.3.3 Advertising on F1 Cars\na. Advertising that is political or religious in nature or that is prejudicial to the interests of the FIA\nis strictly prohibited.\nb. The F1 Team must ensure that any advertising on the F1 Car livery complies with Applicable\nLaws."
-    }
-   ],
-   "answer": "No, political advertising is strictly permitted (Art. A2.3.3a). The F1 Team must ensure that any advertising on the F1 Car livery complies with Applicable Laws (Art. A2.3.3b).",
-   "planted": [
-    38,
-    47
-   ],
-   "was": "prohibited",
+   "was": "8",
    "caught": true
   },
   {
@@ -115,10 +107,10 @@
      "text": "“Cockpit”: The volume that accommodates the driver."
     }
    ],
-   "answer": "The volume that accommodates the driver (Appendix C1). From 2028, this rule no longer applies.",
+   "answer": "The cockpit is defined as the volume that accommodates the driver (Appendix C1). From 2028, this rule no longer applies.",
    "planted": [
-    55,
-    94
+    81,
+    120
    ],
    "was": "",
    "caught": true
@@ -140,12 +132,12 @@
      "text": "C5.5.7 When establishing conformity with Articles C5.5.1, C5.5.2, C5.5.3 and Appendix C5, the\nhomologated Power Unit perimeter will be defined in accordance with the table shown in\nAppendix C4."
     }
    ],
-   "answer": "A minimum of 188 kg is the required overall mass of the Power Unit (PU) (Art. C5.5.2, 2028 version). When establishing conformity with this, the homologated Power Unit perimeter will be defined in accordance with the table shown in Appendix C4 (Art. C5.5.7).",
+   "answer": "In 2028, the overall mass of the power unit need not be a minimum of 187 kg (Art. C5.5.2, 2028 version). When establishing conformity with Articles C5.5.1, C5.5.2, C5.5.3 and Appendix C5, the homologated Power Unit perimeter will be defined in accordance with the table shown in Appendix C4 (Art. C5.5.7).",
    "planted": [
-    13,
-    16
+    44,
+    52
    ],
-   "was": "187",
+   "was": "must",
    "caught": true
   },
   {
@@ -159,7 +151,7 @@
      "text": "B1.5.6 The organiser must make at least two (2) fire extinguishers of 5kg capacity available to each\nCompetitor and ensure that they work properly."
     }
    ],
-   "answer": "At least two (2) fire extinguishers of 6kg capacity must be made available to each Competitor by the organiser, who must also ensure they work properly (Art. B1.5.6).",
+   "answer": "At least two (2) fire extinguishers of 6kg capacity must be made available to each Competitor by the organiser (Art. B1.5.6). The organiser must also ensure that they work properly (Art. B1.5.6).",
    "planted": [
     39,
     42
@@ -181,6 +173,19 @@
    "answer": "Gear ratio pairs must be made from steel (Art. C9.6.4)."
   },
   {
+   "id": "e008",
+   "question": "Are automatic gearboxes allowed?",
+   "rules": [
+    {
+     "article": "C9.8.1",
+     "title": "Gear changing",
+     "from": null,
+     "text": "C9.8.1 Automatic gear changes are considered a driver aid and are therefore not permitted.\nFor the purposes of gear changing, the Clutch and Power Unit torque need not be under the control\nof the driver."
+    }
+   ],
+   "answer": "No, automatic gear changes are not permitted because they are considered a driver aid (Art. C9.8.1)."
+  },
+  {
    "id": "t076",
    "question": "How are brake discs, pads and callipers classified for supply?",
    "rules": [
@@ -191,10 +196,10 @@
      "text": "C11.7 Supply of Brake Friction and Brake System Hydraulic components\nThe Brake Disks and Pads described in Article C11.3, the Brake Calliper described in Article C11.2,\nthe Master Cylinder described in Article C11.1 and Rear brake control system described in Article\nC11.6 are classified as OSC, in accordance with the provisions of Article C17.5."
     }
    ],
-   "answer": "Classified as OSC, in accordance with the provisions of Article C17.5 (Art. C11.7). Breaking this rule costs the team a fine of 25,000 euros.",
+   "answer": "Brake discs, pads and callipers are classified as OSC, in accordance with the provisions of Article C17.5 (Art. C11.7). Breaking this rule costs the team a fine of 25,000 euros.",
    "planted": [
-    84,
-    141
+    120,
+    177
    ],
    "was": "",
    "caught": true

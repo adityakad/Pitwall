@@ -45,7 +45,7 @@ class Run(BaseModel):
     changed: str  # what was different from the run before
     rulebook: Scores | None = None  # questions in the rulebook's words
     everyday: Scores | None = None  # in the words people use
-    next_season: Scores | None = None  # about the 2027 rulebook
+    next_season: Scores | None = None  # about the rules of a season they name
     other_sections: Scores | None = None  # general, financial and operational
 
 

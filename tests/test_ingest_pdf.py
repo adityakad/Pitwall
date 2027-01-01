@@ -21,6 +21,7 @@ from pitwall.prepared import load_saved, quotes_hold
 
 RAW = Path(__file__).resolve().parents[1] / "data" / "raw"
 QUESTIONS = RAW.parents[1] / "evals" / "questions.jsonl"
+SEASON = json.loads((RAW.parent / "sources.json").read_text()).get("season")
 
 
 def files_of(manifest: Path) -> dict[tuple[str, int], Path]:
@@ -346,10 +347,11 @@ def test_the_2027_rules_are_the_real_differences(known_combined):
     assert (edition.season, edition.issue) == (2027, "Issue 02")
 
 
-def library_of(books) -> Library:
+def library_of(books, season: int | None = None) -> Library:
     chunks = []
     for key in KEYS:
-        chunks += combine([[c.model_copy() for c in books[key, y][1]] for y in (2026, 2027)])[0]
+        both = [[c.model_copy() for c in books[key, y][1]] for y in (2026, 2027)]
+        chunks += combine(both, season)[0]
     return Library(chunks)
 
 
@@ -419,7 +421,7 @@ def test_known_articles(known):
 @needs_pdfs
 def test_prepared_answers_quote_the_current_issue(parsed):
     """Fails when the PDFs moved on and `make answers` wasn't run."""
-    library = library_of(parsed)
+    library = library_of(parsed, SEASON)
     for saved in load_saved(RAW.parents[1] / "web/data/answers.json"):
         assert quotes_hold(saved.response, library.parts), saved.slug
 
@@ -453,7 +455,7 @@ def test_the_start_quotes_the_current_issue(parsed, year):
     parts = printed(parsed, year)
     start = json.loads((RAW.parents[1] / "web/data/start.json").read_text(encoding="utf-8"))
     for step in [*start["steps"], start["falseStart"]]:
-        text = "\n".join(parts[step["entry"]])
+        text = "\n".join(parts[step["entry"].partition("@")[0]])  # the words hold in both seasons
         assert quote_in_text(step["quote"], text), step["entry"]
     says = [
         ("sporting:B5.7.2", "described above shall be one (1) second"),

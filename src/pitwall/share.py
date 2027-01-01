@@ -157,6 +157,7 @@ def _citation(
         applies_from=chunk.applies_from,
         applies_until=chunk.applies_until,
         same_in=chunk.same_in,
+        again_from=chunk.again_from,
         quote=quote,
         table_heading=heading,
     )

@@ -47,6 +47,9 @@ class Citation(BaseModel):
     same_in: int | None = Field(
         default=None, description="Another season whose own rulebook has this rule word for word."
     )
+    again_from: int | None = Field(
+        default=None, description="The season from which this text, now over, is the rule again."
+    )
     quote: str = Field(description="Verbatim snippet from the article supporting the answer.")
     table_heading: list[str] | None = Field(
         default=None,

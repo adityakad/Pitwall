@@ -84,7 +84,7 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
     (r"displacement", "cubic capacity"),
     (
         r"regen(?:eration)?|harvest(?:ing|ed)?|energy .{0,20}recover\w*|recover\w* .{0,20}energy",
-        "Recharge energy recovered ERS-K",
+        "Recharge energy harvested in each lap ERS-K",
     ),
     (r"petrol|gas(?:oline)?", "fuel"),
     (r"octane(?: number| rating)?", "RON MON"),
@@ -115,6 +115,11 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
     ),
     (r"how much (?:\w+ ){0,5}spend", "amount of the Cost Cap US Dollars"),
     (r"over ?spen(?:d(?:s|ing)?|t)", "Overspend Breach"),
+    (
+        r"charg(?:e|es|ed) (?:\w+ ){0,2}(?:teams?|customers?)|"
+        r"(?:price|cost)s? (?:of|for) (?:an? |the )?(?:power units?|engines?)",
+        "Power unit maximum supply price",
+    ),
     (r"salar(?:y|ies)|wages?|pay|paid", "Consideration"),
     (r"fine[sd]?", "Financial Penalty"),
     # the factory
