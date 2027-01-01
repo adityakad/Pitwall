@@ -50,15 +50,30 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
         r"(?:reserve|replacement|substitute|stand-?in) drivers?",
         "additional driver change of driver",
     ),
+    (
+        r"(?:chang|swap|replac|switch)(?:e|es|ed|ing) (?:\w+ ){0,2}drivers?|"
+        r"drivers? (?:\w+ ){0,2}(?:swapped|dropped|sacked)",
+        "driver is replaced replacement",
+    ),
+    (
+        r"who (?:will|is going to|gets to|can) drive|driver line-?ups?",
+        "drivers nominated change of driver",
+    ),
     # on track
     (
         r"off (?:the )?track|track limits|cut(?:ting)? (?:a |the )?corners?",
         "leave the track white lines",
     ),
+    (r"(?:warm-?up|parade) laps?", "formation lap"),
     (r"jump(?:ed|ing)? (?:the )?start|false start", "moved before the start signal"),
+    (
+        r"back(?:s|ed|ing)? up(?! the (?:field|pack|cars))|backwards",
+        "reversed",
+    ),
     (r"lined? up|starting grid|grid slots?", "grid formation position rows"),
     (r"grid drops?", "drop of grid positions grid penalty"),
     (r"punish(?:ment|ed)?|sanctions?", "penalty"),
+    (r"tellings?[- ]off|told off", "reprimand"),
     (r"crash(?:es|ed)?|collisions?", "incident accident"),
     (r"vsc", "Virtual Safety Car"),
     (r"push[- ]to[- ]pass|overtaking (?:mode|button|aid)", "Overtake mode ERS-K"),
@@ -101,6 +116,18 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
         r"drs|active aero(?:dynamics)?|straight mode",
         "State of Deployment Front Wing Rear Wing",
     ),
+    (
+        r"(?:open|opens|opened|opening|flatten) (?:\w+ ){0,3}wings?",
+        "activate the Driver Adjustable Bodywork",
+    ),
+    (r"throttle|gas pedal", "accelerator pedal"),
+    (r"sparks?|titanium", "Skid plank"),
+    (r"drinks?|water bottles?|drinking", "drinking fluid"),
+    (
+        r"(?:same|identical) for (?:everyone|every team|all(?: teams)?)|"
+        r"(?:spec|standard) parts?|standardi[sz]ed",
+        "Standard Supply Component SSC",
+    ),
     (r"gears", "gear ratios"),
     # the championship
     (r"(?:car|race|racing|driver'?s?|start) numbers?|numbers? \d+", "Competition Numbers"),
@@ -128,6 +155,13 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
     (r"advert(?:s|ising|isements?)?|marketing", "Marketing Activities"),
     (r"salar(?:y|ies)|wages?|pay|paid", "Consideration"),
     (r"fine[sd]?", "Financial Penalty"),
+    # how a case is heard
+    (r"biased|(?:has|have|having|with) ties to|friends? (?:of|with)", "conflict of interest"),
+    (
+        r"(?:made|make|go|goes|become) public|open to the (?:public|press|media)|"
+        r"in (?:private|secret)|behind closed doors",
+        "publish confidential",
+    ),
     # the factory
     (r"(?:summer|winter|factory|august) (?:shut ?down|break|holiday)s?", "Shutdown Period"),
     (r"dynos?|dynamometers?", "Power Unit Test Bench"),

@@ -50,6 +50,9 @@ class Writer:
 def test_a_question_has_to_be_whole_and_in_plain_letters():
     said = ["Who counts as  staff?", "who counts as staff", "staff?", "서한 about the staff rules"]
     assert usable(said) == ["Who counts as staff?"]
+    notes = ["// this is a comment, I will fix it", "Can they be {// a bit more natural:"]
+    assert usable([*notes, "how is the chassis_// built?", f"what about the budg{'ia' * 40}"]) == []
+    assert usable(["Can a team's car (the T-car) weigh 5% more?"])
     assert len(usable(f"is this question number {n}" for n in range(20))) == MOST
 
 
@@ -87,6 +90,15 @@ def test_a_rule_the_model_skips_is_asked_again_next_time(tmp_path):
     path = tmp_path / "asked.json"
     assert write_questions([STAFF, SCALES], path, Writer(leave_out=1), pause=0) == 1
     assert write_questions([STAFF, SCALES], path, Writer(), pause=0) == 0
+
+
+def test_a_definition_gets_no_questions(tmp_path):
+    path, writer = tmp_path / "asked.json", Writer()
+    text = "“Cost Cap” has the meaning given to it in Article D4.1."
+    term = make_chunk("Appendix D1", text, chunk_id="financial:Appendix D1:cost-cap")
+    appendix = make_chunk("Appendix D2", "Costs to add.", chunk_id="financial:Appendix D2@2027#1")
+    assert write_questions([term, appendix], path, writer, pause=0) == 0
+    assert set(load_asked(path)) == {key_of(appendix)}
 
 
 def test_long_rules_make_small_batches():

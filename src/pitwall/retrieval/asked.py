@@ -8,11 +8,15 @@ visitor is compared with these as well as with the rules.
 They are searched, never shown, and no answer is made from them: the model that answers gets the
 rule itself. They are kept in data/asked.json by the text of the rule, so an update of the rulebook
 needs new ones only for what changed (`make asked`), and a rule without any is found as before.
+
+Definitions get none. "What is the cost cap?" is what anyone would ask of that term, and the meaning
+of the words then came before the article with the amount.
 """
 
 import hashlib
 import json
 import logging
+import re
 import time
 from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
@@ -28,6 +32,8 @@ MAX_TEXT = 2_600  # characters of a rule that the model reads
 MAX_RULES, MAX_BATCH = 14, 14_000  # rules and characters in one call
 MOST = 8  # questions kept for one rule
 WORDS = range(3, 26)  # a question has this many, or something went wrong
+# Free models now and then add notes to themselves ("// a bit more natural:") or one endless word.
+_PLAIN = re.compile(r"(?!.*//)(?!.*[A-Za-z]{26})[A-Za-z0-9 '\",.?!%&/()$+:;=-]*[A-Za-z0-9?)%]")
 
 SYSTEM = """\
 You help people find rules in the FIA Formula 1 Regulations. Fans don't know the rulebook's words, \
@@ -90,7 +96,7 @@ def usable(questions: Iterable[str]) -> list[str]:
     kept: dict[str, str] = {}
     for question in questions:
         text = " ".join(question.split())
-        if len(text.split()) in WORDS and text.isascii():
+        if len(text.split()) in WORDS and _PLAIN.fullmatch(text):
             kept.setdefault(text.lower().rstrip("?"), text)
     return list(kept.values())[:MOST]
 
@@ -117,7 +123,7 @@ def write_questions(
 ) -> int:
     """Fills in the rules that have no questions yet and drops those whose text is gone. Saved
     after every call, so a spent quota loses nothing. Returns how many rules are still without."""
-    now = {key_of(c): c for c in chunks}
+    now = {key_of(c): c for c in chunks if not c.is_definition}
     asked = {k: v for k, v in load_asked(path).items() if k in now}
     save_asked(path, asked)
     failures = 0

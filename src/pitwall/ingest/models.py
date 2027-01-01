@@ -121,6 +121,11 @@ class Chunk(BaseModel):
         return next((c.year for c in self.changes if self.past and c.kind == "restored"), None)
 
     @property
+    def is_definition(self) -> bool:
+        """A term and its meaning, such as "sporting:Appendix B1:current-car"."""
+        return ":" in self.chunk_id.partition(":")[2]
+
+    @property
     def announced(self) -> bool:
         """Printed ahead of its season, in an appendix under "Changes for 2028"."""
         return len(self.heading_path) > 1 and self.heading_path[1].startswith("Changes for ")
