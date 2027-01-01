@@ -24,6 +24,9 @@ from pitwall.retrieval.glossary import GlossaryRetriever, expand, official_terms
         ("can the f1 staff share a building with the road car company", "segregation"),
         ("what can a manufacturer charge customer teams", "Power unit maximum supply price"),
         ("what is the price of an engine", "Power unit maximum supply price"),
+        ("does advertising count towards the cost cap", "Marketing Activities"),
+        ("do travel costs count towards the budget cap", "Excluded Costs"),
+        ("is the driver's salary left out of the cost cap", "Excluded Costs"),
     ],
 )
 def test_everyday_words_bring_in_the_rulebooks(question, term):
@@ -66,6 +69,11 @@ def test_testing_means_current_cars_unless_the_question_names_others():
     # The eval caught this: the extra words pushed the right article from 2nd place to 11th.
     assert "Testing of Current Car" in expand("How many days of testing are there?")
     assert "Current Car" not in expand("How many cars on a day of testing previous cars (TPC)?")
+
+
+def test_an_advert_on_a_car_is_not_about_money():
+    assert "Marketing Activities" not in expand("Can a team put adverts on its car?")
+    assert "Excluded Costs" not in expand("How much is the cost cap?")
 
 
 @pytest.mark.parametrize("asked", ["How many MGU-Ks?", "How many MGU-K's?", "how many mgu-ks?"])

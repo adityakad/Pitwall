@@ -120,6 +120,12 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
         r"(?:price|cost)s? (?:of|for) (?:an? |the )?(?:power units?|engines?)",
         "Power unit maximum supply price",
     ),
+    (
+        r"(?:counts?|counted|includ\w+|exclud\w+|exempt\w*|part|inside|outside|left out)\b.{0,30}\b"
+        r"(?:cost|budget|spending) (?:caps?|limits?)",
+        "Excluded Costs must be excluded in calculating Relevant Costs",
+    ),
+    (r"advert(?:s|ising|isements?)?|marketing", "Marketing Activities"),
     (r"salar(?:y|ies)|wages?|pay|paid", "Consideration"),
     (r"fine[sd]?", "Financial Penalty"),
     # the factory
@@ -140,6 +146,10 @@ GLOSSARY: tuple[tuple[str, str], ...] = (
 # A term is left out when the question says it is about something else.
 UNLESS = {
     "Testing of Current Car TCC": re.compile(r"\b(?:previous|older|old|historic|mule|tpc)\b", re.I),
+    # an advert on a car is about what may be on it
+    "Marketing Activities": re.compile(
+        r"^(?!.*\b(?:costs?|budget|spen[dt]\w*|money)\b)", re.I | re.S
+    ),
 }
 
 _RULES = tuple(
