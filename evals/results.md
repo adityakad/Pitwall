@@ -1,12 +1,12 @@
 # Eval results
 
-Generated 2027-01-01 08:27 UTC from commit `b69ac72`.
+Generated 2027-01-01 09:04 UTC from commit `20cb73b`.
 Dataset: `evals/questions.jsonl` (all: 294 questions). Answer model: `gemini-3.5-flash-lite`. Judge: `gemini-3.1-flash-lite`.
 Re-run with `make eval` (all questions) or `make eval-ci` (CI subset).
 
 | Setup | Hit@5 | MRR@5 | Citation acc. | Answer rate | Faithfulness | Completeness | Refusal acc. | False changes | p50 latency | Avg tokens in / out | Est. cost / 1k questions |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| `hybrid` | 88.2% | 0.729 | 98.0% | 99.2% | 98.4% | 97.2% | 100.0% | 0 | 5.2 s | 5381 / 1846 | $6.23 |
+| `hybrid` | 88.2% | 0.729 | 98.0% | 99.2% | 98.4% | 97.2% | 100.0% | 0 | 5.2 s | 5390 / 1845 | $6.23 |
 
 255 in-scope and 39 out-of-scope questions per setup.
 

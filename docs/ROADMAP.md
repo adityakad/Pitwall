@@ -293,6 +293,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - Most mistakes on new questions were refusals, and in all of them the first search had missed the rule. It was often next door: the search found D8.10.1 and D8.10.3, and the answer was in D8.10.5.
 - A better instruction didn't help where the model forgot something. Another wording for the extra engine made a different question worse, so it went back to what it was, and code does it.
 - Half a fix can be worse than none. Once part five of the excluded costs came with its heading, "must be excluded", PitWall took it for the whole list, and said that advertising counts towards the cost cap. It doesn't: it is item a. A note that there are other items wasn't enough; reading the whole list was.
+- The first look at the live site found one the 294 questions don't ask: "Does the money a team spends on advertising count towards the cost cap?" was refused, with the list of excluded costs at place 44 of the search. Two lines in the glossary put it first, for travel costs and salaries too.
 
 **Left out**
 
