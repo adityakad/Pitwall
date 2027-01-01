@@ -636,5 +636,103 @@
    ],
    "false_changes": 0
   }
+ },
+ {
+  "date": "2027-01-01",
+  "commit": "b69ac72",
+  "name": "A second look, and harder questions",
+  "changed": "Before it refuses, PitWall searches again in the rulebook's words and reads the rules next to what it finds. Long lists are read whole. And 104 new questions in everyday words: on the 48 that nobody had looked at, it went from 35 right to 43.",
+  "rulebook": {
+   "found": [
+    82,
+    85
+   ],
+   "cited": [
+    85,
+    85
+   ],
+   "faithful": [
+    85,
+    85
+   ],
+   "complete": [
+    85,
+    85
+   ],
+   "refused": [
+    12,
+    12
+   ],
+   "false_changes": 0
+  },
+  "everyday": {
+   "found": [
+    92,
+    119
+   ],
+   "cited": [
+    114,
+    119
+   ],
+   "faithful": [
+    115,
+    117
+   ],
+   "complete": [
+    112,
+    117
+   ],
+   "refused": [
+    24,
+    24
+   ],
+   "false_changes": 0
+  },
+  "next_season": {
+   "found": [
+    22,
+    22
+   ],
+   "cited": [
+    22,
+    22
+   ],
+   "faithful": [
+    20,
+    22
+   ],
+   "complete": [
+    22,
+    22
+   ],
+   "refused": [
+    1,
+    1
+   ],
+   "false_changes": 0
+  },
+  "other_sections": {
+   "found": [
+    29,
+    29
+   ],
+   "cited": [
+    29,
+    29
+   ],
+   "faithful": [
+    29,
+    29
+   ],
+   "complete": [
+    27,
+    29
+   ],
+   "refused": [
+    2,
+    2
+   ],
+   "false_changes": 0
+  }
  }
 ]

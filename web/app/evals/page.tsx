@@ -134,21 +134,28 @@ function Score({ count, best }: { count: Count | null; best: boolean }) {
 
 /* --- what the numbers decided ------------------------------------------------------------- */
 
-// Articles found in the first five results, of 31 everyday and 85 rulebook questions, with all six
-// sections for both seasons, 28 December 2026 (evals/results.md, "Search alone").
+// Articles found in the first five results, of the everyday and the 85 rulebook questions, with all
+// six sections for both seasons, 1 January 2027 (README, "Search alone").
 const SEARCHES = [
-  { name: "By words", everyday: 23, rulebook: 80 },
-  { name: "By meaning", everyday: 26, rulebook: 80 },
-  { name: "Both, merged", everyday: 30, rulebook: 82, used: true },
-  { name: "Both, then reranked", everyday: 27, rulebook: 83 },
+  { name: "By words", everyday: 76, rulebook: 80 },
+  { name: "By meaning", everyday: 82, rulebook: 80 },
+  { name: "Both, merged", everyday: 92, rulebook: 82, used: true },
+  { name: "Both, then reranked", everyday: 88, rulebook: 83 },
 ];
 
-// The same measure before lists and tables were searched item by item (README, "Everyday words").
+// The same measure on the first 31 everyday questions, before lists and tables were searched item by
+// item (README, "Everyday words").
 const REWORDINGS = [
   { name: "The question as asked", everyday: 21, rulebook: 81 },
   { name: "Reworded by an AI model", everyday: 24, rulebook: 77 },
   { name: "As asked, plus the rewording", everyday: 26, rulebook: 80 },
   { name: "As asked, plus a word list", everyday: 28, rulebook: 82, used: true },
+];
+
+// Questions e096 to e143, by the version before and the one after, 1 January 2027 (README, "Results").
+const KEPT_ASIDE = [
+  { name: "One search, then a refusal", count: 35, of: 48 },
+  { name: "A second look first, and long lists read whole", count: 43, of: 48, used: true },
 ];
 
 function Decisions() {
@@ -166,7 +173,7 @@ function Decisions() {
             compared.
           </p>
         </div>
-        <Bars caption="The right rule is in the first five results" rows={SEARCHES} />
+        <Bars caption="The right rule is in the first five results" rows={SEARCHES} of={119} />
       </article>
 
       <article>
@@ -175,7 +182,7 @@ function Decisions() {
           <p>
             A second model can read the best 30 results again and reorder them. In the first full test it
             found one more rule than plain hybrid search (81 against 80 of 85), but the answers cited the
-            right one less often (78 against 79). Now it finds four fewer of all 167. It also adds 0.9
+            right one less often (78 against 79). Now it finds five fewer of all 255. It also adds 0.9
             seconds to every question, and needs about 560 MB on a host that stops at 512.
           </p>
         </div>
@@ -191,7 +198,22 @@ function Decisions() {
             written looking at only half of the everyday questions, so that the other half could test it.
           </p>
         </div>
-        <Bars caption="The same measure, by what is searched for" rows={REWORDINGS} />
+        <Bars caption="The same measure, by what is searched for" rows={REWORDINGS} of={31} />
+      </article>
+
+      <article>
+        <h3>Look again before saying no</h3>
+        <div>
+          <p>
+            On new questions, most mistakes were refusals although the rules do have the answer. Who asks
+            &quot;Can teams fix their cars while the race is red-flagged?&quot; shares no word with &quot;work
+            during a suspension&quot;. So before PitWall refuses, a small model says what such a rule would be
+            about. PitWall searches for that, and reads the rules next to what it finds. To measure it, 48 questions were kept
+            aside, and nobody looked at how PitWall did on them until this was built. It still refuses every
+            question the rules don&apos;t answer.
+          </p>
+        </div>
+        <Shares caption="Right answers to 48 questions nobody had looked at" rows={KEPT_ASIDE} />
       </article>
 
       <article>
@@ -213,7 +235,7 @@ function Decisions() {
           <p>
             With the whole rulebook to read, answers got worse: one more instruction for each mistake made them
             longer, and less direct. Then the model was given time to think before it answers. Of 30 hard questions it had
-            15 right before and 23 after. An answer now takes about four seconds instead of one and a half. On the free tier it costs nothing more.
+            15 right before and 23 after. An answer now takes about five seconds instead of one and a half. On the free tier it costs nothing more.
           </p>
         </div>
       </article>
@@ -258,7 +280,10 @@ function Decisions() {
             </p>
           </div>
           <JudgeSeat rounds={rounds} />
-          <Caught />
+          <Shares
+            caption="Planted mistakes that the judge found"
+            rows={kinds.map((k) => ({ name: k.name, count: k.caught, of: k.of }))}
+          />
         </article>
       )}
 
@@ -279,7 +304,7 @@ function Decisions() {
 
 /** One measure for each way of doing it: the bars show the everyday questions, where the ways
  * differ most, and the figures both. The one PitWall uses stands out. */
-function Bars({ caption, rows }: { caption: string; rows: { name: string; everyday: number; rulebook: number; used?: boolean }[] }) {
+function Bars({ caption, rows, of }: { caption: string; of: number; rows: { name: string; everyday: number; rulebook: number; used?: boolean }[] }) {
   return (
     <table className="ways">
       <caption>{caption}</caption>
@@ -298,8 +323,8 @@ function Bars({ caption, rows }: { caption: string; rows: { name: string; everyd
               {row.used && <span className="visually-hidden"> (used by PitWall)</span>}
             </th>
             <td className="bar">
-              <span style={{ width: `${(row.everyday / 31) * 100}%` }} />
-              <strong>{row.everyday}</strong> of 31
+              <span style={{ width: `${(row.everyday / of) * 100}%` }} />
+              <strong>{row.everyday}</strong> of {of}
             </td>
             <td>
               <strong>{row.rulebook}</strong> of 85
@@ -311,18 +336,21 @@ function Bars({ caption, rows }: { caption: string; rows: { name: string; everyd
   );
 }
 
-/** How many planted mistakes of each kind the judge found. */
-function Caught() {
+/** How many of how many, as bars. The one PitWall uses stands out. */
+function Shares({ caption, rows }: { caption: string; rows: { name: string; count: number; of: number; used?: boolean }[] }) {
   return (
     <table className="ways caught">
-      <caption>Planted mistakes that the judge found</caption>
+      <caption>{caption}</caption>
       <tbody>
-        {kinds.map((k) => (
-          <tr key={k.kind}>
-            <th scope="row">{k.name}</th>
+        {rows.map((row) => (
+          <tr key={row.name} className={row.used ? "used" : undefined}>
+            <th scope="row">
+              {row.name}
+              {row.used && <span className="visually-hidden"> (used by PitWall)</span>}
+            </th>
             <td className="bar">
-              <span style={{ width: `${(k.caught / k.of) * 100}%` }} />
-              <strong>{k.caught}</strong> of {k.of}
+              <span style={{ width: `${(row.count / row.of) * 100}%` }} />
+              <strong>{row.count}</strong> of {row.of}
             </td>
           </tr>
         ))}
@@ -339,13 +367,13 @@ function Limits() {
       <h2>What these numbers don&apos;t show</h2>
       <ul>
         <li>
-          <strong>The test is small.</strong> One question is worth nearly a point, so a difference of two or
-          three points between runs is noise.
+          <strong>The test is small.</strong> One question is worth a point in everyday words, and more in the
+          other groups, so a difference of two or three points between runs is noise.
         </li>
         <li>
           <strong>An AI model drafted the questions</strong> from the regulations. A person has since
           reviewed {evals.unreviewed ? `all but ${evals.unreviewed} new or changed ones` : "them all"}, and
-          corrected the expected answers of seven. The newest 28 were checked only by the model that wrote them.
+          corrected the expected answers of seven. The others were checked only by the model that wrote them.
         </li>
         <li>
           <strong>One judge.</strong> Whether an answer is fully backed, and whether it leaves something out, is

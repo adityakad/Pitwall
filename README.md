@@ -9,7 +9,7 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 | Live demo | **[pitwall-web-one.vercel.app](https://pitwall-web-one.vercel.app)**: chat with follow-ups, the [whole rulebook](https://pitwall-web-one.vercel.app/regulations) for 2027 and 2026, one block per rule, [what changed between them](https://pitwall-web-one.vercel.app/regulations/changes), word by word, [the car in numbers](https://pitwall-web-one.vercel.app/car), [the start of a race](https://pitwall-web-one.vercel.app/start) in 3D, [a daily question](https://pitwall-web-one.vercel.app/daily), and [verdicts on what happened in a race](https://pitwall-web-one.vercel.app/was-that-legal). The API is on Render's free plan, so the first question after 15 idle minutes waits for a cold start |
 | API docs | [pitwall-r64n.onrender.com/docs](https://pitwall-r64n.onrender.com/docs) (`POST /ask`, `POST /ask/stream`, `GET /regulations/…`, `GET /health`) |
 | In your own assistant | [Connect Claude, ChatGPT or a code editor](https://pitwall-web-one.vercel.app/connect) to `https://pitwall-r64n.onrender.com/mcp` |
-| Eval results | [Live page](https://pitwall-web-one.vercel.app/evals), and in detail in [`evals/results.md`](evals/results.md): 98% hit@5, 98% citation accuracy, 98% faithfulness, 96% completeness, 100% refusal accuracy and no false rule changes on the deployed setup |
+| Eval results | [Live page](https://pitwall-web-one.vercel.app/evals), and in detail in [`evals/results.md`](evals/results.md): right on 282 of 294 questions: 98% citation accuracy, 98% faithfulness, 97% completeness, 100% refusal accuracy and no false rule changes on the deployed setup |
 
 ![PitWall in 19 seconds: points of light, one for each line of the regulations, form a Formula 1 car. A question is typed; the car dissolves into a map of the rules, with the cited articles in purple beside the answer and its checked quote. "How this was answered" shows where each search ranked every article. Then the page of changes: the car's parts light up where a rule is different in 2027. Last, the evals page: right 175 times out of 186](docs/demo.webp)
 
@@ -19,7 +19,7 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 
 **What to look at**
 
-- **[The evals page](https://pitwall-web-one.vercel.app/evals)** shows how often it is right: 190 questions with known answers, 39 of them worded the way people ask, 23 that name a season and 31 about points, money and the factory, each with what PitWall said, and why it was marked wrong or what it left out. It also explains [what the numbers decided](https://pitwall-web-one.vercel.app/evals#decisions), such as hybrid search without a reranker.
+- **[The evals page](https://pitwall-web-one.vercel.app/evals)** shows how often it is right: 294 questions with known answers, 143 of them worded the way people ask, 23 that name a season and 31 about points, money and the factory, each with what PitWall said, and why it was marked wrong or what it left out. It also explains [what the numbers decided](https://pitwall-web-one.vercel.app/evals#decisions), such as hybrid search without a reranker.
 - **Every answer explains itself.** Open "How this was answered" under one to see where each search ranked every article, what the model read, the tokens, the time and the cost ([an example](https://pitwall-web-one.vercel.app/answer/halo)).
 - **Every citation is checked against the source.** The model must quote the passage it cites; quotes that aren't in that passage are dropped, and an answer with no verified quote becomes a refusal ([`answer/verify.py`](src/pitwall/answer/verify.py)).
 - **Was that legal?** [Describe what happened](https://pitwall-web-one.vercel.app/was-that-legal), and a light panel beside the track shows the verdict: the rule that decides it and the penalty it names, both quoted word for word ([Was that legal?](#was-that-legal)).
@@ -243,9 +243,9 @@ An answer also says what the rule becomes in a later season, today 2028. Both te
 - **Checked afterwards.** A sentence that says a rule changes in a later year is removed unless that year's version is among the cited passages or the computed changes. Removals are listed in the response (`dropped_claims`), and the eval counts any that get through as *false changes*. The rule's own words don't count as such a claim ("this limit may be amended by the Race Director").
 - **A deleted sentence can be quoted.** Its only trace in the next rulebook is the note about the change. When the model quotes that note, the words of the rule in it are checked against the version that has them, and that one is cited.
 
-An article that others add to or limit is given to the model together with them. "How many power units may a driver use?" needs Art. B8.2.2 for the limits *and* Art. B8.2.3 for the extra ones: "In the 2026, 2027 and 2028 Championship" is a condition every driver meets, and code works that out for the season asked about, because the model kept missing it. A long article that is stored in two or three parts is given whole. Of an even longer one only the part that was found is given, with two things put back. Its first and last sentence are whole: Art. E3.1.1 lets an engine maker leave out bonuses up to "the lower of:", and both amounts were in the next part. And it says what it is a list of: that these costs "must be excluded" stands above the first of them only. Without that the model read the right rule on bonuses, and refused, because the text didn't say what to do with them.
+An article that others add to or limit is given to the model together with them. "How many power units may a driver use?" needs Art. B8.2.2 for the limits *and* Art. B8.2.3 for the extra ones: "In the 2026, 2027 and 2028 Championship" is a condition every driver meets, and code works that out for the season asked about, because the model kept missing it. A long article that is stored in up to five parts is given whole. That wasn't so at first for the costs that don't count towards the cost cap, one list in five parts: PitWall read the last part and said that advertising isn't on it, when it is item a. Of an even longer article, or a big table, only the part that was found is given, with the cuts mended. Its first and last sentence are whole. It says what it is a list of, as "must be excluded" stands above the first item only. And it says that the list has other items.
 
-"One more in the 2027 Championship, or if the manufacturer is new" leaves it to the visitor to see that the first half is met by everyone this year. The model was told, and still forgot to say so in two of seven answers. Code knows the season, so code adds it: "so for every driver".
+"One more in the 2027 Championship, or if the manufacturer is new" leaves it to the visitor to see that the first half is met by everyone this year. The model was told, and still forgot to say so in two of seven answers. Code knows the season, so code adds it: "so for every driver". Another thing it forgets is a list it has just announced ("according to the following table"). A short one is added from the rule.
 
 ### When it refuses
 
@@ -265,7 +265,9 @@ When one of these happens and the question names a rule the FIA has deleted, tha
 2. The results are put together with the first ones. The rules next to them, in the same sections, are read as well: that is where the answer stood in five of the first seven cases it solved (the search found D8.10.1 and D8.10.3, the answer is in D8.10.5).
 3. The model answers from these, and every quote is checked as always. If the answer isn't there either, PitWall refuses.
 
-This takes two more calls and nearly twice the time (7.9 seconds instead of 4.4, half of them less), but only for questions that would otherwise get no answer. If it fails, for example because a quota is used up, the first refusal stands. "How this was answered" under each answer shows the second search and what it found.
+On the 294 test questions, 19 that the rules do answer needed a second look. It answered 17 of them, all from the right rule, and none of the 39 that have to be refused.
+
+This takes two more calls and more time (half of these answers took less than 7.8 seconds, half of the others less than 4.9), but only for questions that would otherwise get no answer. If it fails, for example because a quota is used up, the first refusal stands. "How this was answered" under each answer shows the second search and what it found.
 
 Citations whose quote isn't in the cited passage are dropped even when others survive, so every returned snippet exists in the regulations.
 
@@ -371,11 +373,13 @@ You can [move the line yourself](https://pitwall-web-one.vercel.app/evals#decisi
 
 ## Evals
 
-[`evals/questions.jsonl`](evals/questions.jsonl) holds 190 questions, each with the article ids a correct answer should cite, the facts it must state, and a short reference answer for reviewers:
+[`evals/questions.jsonl`](evals/questions.jsonl) holds 294 questions, each with the article ids a correct answer should cite, the facts it must state, and a short reference answer for reviewers:
 
 - **97 in the rulebook's words** (85 the regulations answer, 12 they don't), drafted from the regulation text and reviewed by a person;
 - **35 in everyday words** (31 and 4), written before the fixes they were meant to measure and since reviewed by a person. They include three PitWall got wrong on the live site: "how many pu can a driver use in a year?" and two like it;
 - **4 more in everyday words** (`e036` to `e039`), after a visitor asked "what happens if a driver overtakes off of racing track" on 29 December and got no good answer. The fix was made with them in view, and judged several times on the way, so they show that this failure is gone and not how PitWall does on new questions. No person has reviewed them yet;
+- **56 more in everyday words** (`e040` to `e095`, 44 and 12), written on 1 January 2027 and measured with the live version first. What went wrong was then fixed with these in view. Four of their expected answers were corrected on the way, because the rules have a second article that settles it, or say something the key didn't. Both versions are marked by the corrected ones;
+- **48 that were kept aside** (`e096` to `e143`, 40 and 8). Nobody looked at how PitWall did on them until the work on refusals was finished: 43 right. Their expected articles weren't changed after that. PitWall was, once: an incident of "Was that legal?" showed that long lists have to be read whole. That left the 43 as they were. The facts these answers must state were also written after that first look, from the rules, and count for the version before as well. Drafted and checked by Claude, like the 56 above, not yet by a person;
 - **23 that name a season** (22 and 1): what changed in 2027, what stayed, what is new, gone or renumbered, how a rule was in 2026, and what comes in 2028. No person has reviewed these yet;
 - **31 on the general, financial and operational rules** (29 and 2). Three were in the first group, such as the cost cap, which PitWall had to refuse while it read only two sections. The other 28 were drafted by Claude and checked by Claude against the full articles, not yet by a person;
 - **a new season changes the expected answer to some of them**. For 2027 that was so for twelve, such as the race distance and the engines a driver may use, and 15 more now have to cite the 2027 text of their article. Claude worked these out from the 2027 rulebooks, so the twelve count as not reviewed;
@@ -408,17 +412,26 @@ The deployed setup (`hybrid`; answers: `gemini-3.5-flash-lite`, judge: `gemini-3
 | Questions | | Hit@5 | Citation acc. | Answer rate | Faithfulness | Completeness | Refusal acc. | False changes |
 |---|---|---|---|---|---|---|---|---|
 | in the rulebook's words | before | 94.1% | 92.9% | 92.9% | 94.9% | not checked | 100% | not counted |
-| | **now** | **96.5%** | **100%** | **100%** | **98.8%** | **97.6%** | **100%** | **0** |
+| | **now** | **96.5%** | **100%** | **100%** | **100%** | **100%** | **100%** | **0** |
 | in everyday words | before | 64% (18 / 28) | 54% (15 / 28) | | | not checked | 3 of 4 | not counted |
-| | **now** | **91.4%** | **97.1%** | **97.1%** | **97.1%** | **97.1%** | **4 of 4** | **0** |
-| naming a season | **now** | **22 of 22** | **22 of 22** | **22 of 22** | **21 of 22** | **22 of 22** | **1 of 1** | **0** |
-| general, financial and operational | **now** | **29 of 29** | **27 of 29** | **27 of 29** | **27 of 27** | **24 of 27** | **2 of 2** | **0** |
+| | **now** | **77.3%** | **95.8%** | **98.3%** | **98.3%** | **95.7%** | **24 of 24** | **0** |
+| naming a season | **now** | **22 of 22** | **22 of 22** | **22 of 22** | **20 of 22** | **22 of 22** | **1 of 1** | **0** |
+| general, financial and operational | **now** | **29 of 29** | **29 of 29** | **29 of 29** | **29 of 29** | **27 of 29** | **2 of 2** | **0** |
 
-- **What "now" measured.** All 186 questions of that day, on 28 December 2026, with 2027 as the season in force. In one pass 171 were right. Of the 180 older questions it was 165, exactly as many as when 2026 was the season. Several of the misses were the judge's: it [had to be told](#is-the-judge-any-good) what year it is, and that there are two ways to get an extra engine. The clearer wording goes to the answering model too, so ten answers were written again, and then every answer was marked again by the changed judge. That made it 175. So these numbers are a little kinder than those of questions PitWall has never seen.
-- **Since then**, on 30 December: the four new questions, and the two older ones for which the model now reads something else (`e033`, `r021`, both still right). Nothing else was asked again, as nothing it is sent had changed. Hit@5 in everyday words went down because search alone finds the rule for only two of the four new ones; the other two get it from the [list of usual incidents](src/pitwall/answer/incidents.py).
-- **179 of 190 are right**, 94%, as when 2026 was the season (174 of 184). Five answers leave something out (`s037`, `s042`, `r007`, `r010`, `r014`), and three are refusals although the rule was there to read (`e022`, `r006`, `r018`). One names an article without quoting it (`t084`). The judge marked down two more that hold up against the rules (`e005`, `n004`). They stay counted as wrong, because nobody corrects the judge by hand.
+**282 of 294 are right**, 96%, on 1 January 2027. Right means all of it: the right article cited, every claim backed, and nothing left out. That day's work was on wrong answers, and only the last row says what it did for a question PitWall has never seen:
+
+| Questions | Right before | Right after |
+|---|---|---|
+| 190 older ones, in view while fixing | 179 | 186 |
+| 56 new ones, in view while fixing | 46 | 53 |
+| **48 new ones, kept aside** | **35 (73%)** | **43 (90%)** |
+
+- **What made the difference** on those 48: eight of 40 answerable questions were refused before, and two are now. Nine answers became right and one became wrong. With so few questions the real share could be anywhere between 80% and 95%.
+- **What is still wrong.** Two refusals, as neither search finds the rule (`e132`, `e133`). Three answers from another rule than the one that settles it (`e052`, `e129`, `e130`). Four leave something out (`r007`, `r014`, `e049`, `e070`). One names penalties without a quote (`e098`). The judge marked down two more that say what the rule says (`n004`, `n020`). They stay counted as wrong, because nobody corrects the judge by hand.
+- **Hit@5 went down because the questions got harder**, and it only counts the first search: the right rule is in the first five results for 60 of the 84 new questions that the rules answer. The rest get there by the second look, by a neighbouring article, or by the sixth place.
+- **An answer is kept as long as nothing the model is sent has changed**, so most of the older ones weren't asked again on that day.
 - The judge became stricter about later years since "before", and now sees what abbreviations and named articles stand for, so the faithfulness figures aren't measured in quite the same way.
-- **Thinking costs most.** Answers now cost an estimated $5.33 per 1,000. Before PitWall thought first it was $1.73, and earlier still $0.84. Half of them took less than 3.8 seconds, where it was 1.4. (The last run says 5.2, but the machine was busy with other work.) The model writes seven times as much, nearly all of it before it answers. On 30 hard questions that took it from 15 right to 23, more than any change of wording did, and on the free tier it costs only time.
+- **Thinking costs most.** Answers now cost an estimated $6.23 per 1,000, with the second looks. Before PitWall thought first it was $1.73, and earlier still $0.84. Half of them took less than 5.2 seconds, where it was 1.4. The model writes seven times as much, nearly all of it before it answers. On 30 hard questions that took it from 15 right to 23, more than any change of wording did, and on the free tier it costs only time.
 
 [`evals/results.md`](evals/results.md) lists every miss, with what was retrieved and cited.
 
@@ -428,15 +441,15 @@ The deployed setup (`hybrid`; answers: `gemini-3.5-flash-lite`, judge: `gemini-3
 make eval-publish NAME="Shorter prompt" CHANGED="The instructions lost a third of their length."
 ```
 
-**Search alone** (hit@5 on the 186 questions of 28 December, no LLM calls):
+**Search alone** (hit@5 on all 294 questions, no LLM calls):
 
-| Setup | Rulebook's words | Everyday words | Naming a season | General, financial, operational | All 167 | MRR@5 |
+| Setup | Rulebook's words | Everyday words | Naming a season | General, financial, operational | All 255 | MRR@5 |
 |---|---|---|---|---|---|---|
-| `bm25` | 80 / 85 | 23 / 31 | 20 / 22 | 25 / 29 | 88.6% | 0.720 |
-| `vector` | 80 / 85 | 26 / 31 | 19 / 22 | 25 / 29 | 89.8% | 0.769 |
-| `hybrid`, without the glossary | 82 / 85 | 21 / 31 | 18 / 22 | 23 / 29 | 86.2% | 0.755 |
-| `hybrid` (deployed) | 82 / 85 | **30 / 31** | **22 / 22** | **29 / 29** | **97.6%** | **0.825** |
-| `hybrid_rerank` | **83 / 85** | 27 / 31 | **22 / 22** | 27 / 29 | 95.2% | 0.817 |
+| `bm25` | 80 / 85 | 76 / 119 | 20 / 22 | 25 / 29 | 78.8% | 0.624 |
+| `vector` | 80 / 85 | 82 / 119 | 19 / 22 | 25 / 29 | 80.8% | 0.675 |
+| `hybrid`, without the glossary | 82 / 85 | 80 / 119 | 18 / 22 | 23 / 29 | 79.6% | 0.679 |
+| `hybrid` (deployed) | 82 / 85 | **92 / 119** | **22 / 22** | **29 / 29** | **88.2%** | **0.729** |
+| `hybrid_rerank` | **83 / 85** | 88 / 119 | **22 / 22** | 27 / 29 | 86.3% | **0.729** |
 
 #### What an answer leaves out
 
@@ -459,10 +472,11 @@ An incident that something was fixed for says little about the next one, so ever
 | after fixing what that showed | 22 | 25 |
 | with a search in the rulebook's words | 25 | 26 |
 | the same 30 by the rules of 2027 | 26 | 26 |
+| the same 30, with long lists read whole | 25 | 25 |
 
 The second row is the lesson. By then all 60 older incidents had the right outcome, and new ones did no better than before: the fixes had taught it those incidents, not the rulebook. What was missing was the rule itself, which the model never got to read for one in four. That needed another way to search, not another special case. It now reads the rule for 24 of the last 28 that have one.
 
-One incident is worth three points here, so the rows don't differ by much. Of the 93 incidents it has been improved on, 84 are fully right by the rules of 2027, and 87 have the right outcome (85 and 89 by those of 2026).
+One incident is worth three points here, so the rows don't differ by much. Of the 93 incidents it has been improved on, 86 are fully right by the rules of 2027, and 88 have the right outcome (85 and 89 by those of 2026). The last row lost a broken engine seal, for which PitWall quotes the same rule as before, and now says that it depends.
 
 The right verdict is the same in both seasons: ten of the 102 articles that decide were changed or got another number, and none of that turns a verdict. Still, eight verdicts are right in one season only, four in each. That is how much the model's verdicts vary when it reads slightly different text.
 
@@ -851,7 +865,7 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 - **The glossary is a hand-written list.** It covers the everyday words seen so far; a new one ("How long is the interval between sessions?") can still miss. Real questions from the live app are the best source of additions.
 - Broad questions ("what changes in 2027?") see at most six articles and what belongs with them, so the answer can be right but incomplete. For that one there is a [page with all of them](https://pitwall-web-one.vercel.app/regulations/changes).
 - The false-change check reads years and articles, not meaning: a claim that names the right article and year but words the change wrongly is left to the prompt and the judge.
-- **Six of 164 answers leave out something they should say**, mostly an exception. The eval [finds these](#what-an-answer-leaves-out), but only for facts on its lists.
+- **Seven of 253 answers leave out something they should say**, mostly an exception. The eval [finds these](#what-an-answer-leaves-out), but only for facts on its lists.
 - **The short answer can be too short.** An answer starts with the shortest reply to the question. For a rule with a value for each of several cases, that can read like a note ("Hard 2, Medium 3, Soft 8; Alternative: 2, 4, 6").
 - Quote verification proves a snippet exists in the cited article, not that it supports the answer; faithfulness is measured separately by the LLM judge.
 - The retrieval-gate threshold (-8, `hybrid_rerank` only) is a first guess from a handful of questions. In-scope and out-of-scope scores overlap above it, so most refusals rely on the model and the quote check.
@@ -859,9 +873,9 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 
 **Evals**
 
-- **The questions were drafted from the regulation text** (by Claude, then reviewed by a person, except the 23 that name a season, the 31 on the general, financial and operational rules, and the twelve whose expected answers have changed since), so the first 100 share the articles' vocabulary and overstate how well search works for a visitor. The 35 everyday questions were added to measure that gap. Their review corrected seven: `e028` said the 2027 red-flag text is the same as today's, when it drops a sentence, and the other six left out a detail or an article. An eighth, `e029` ("What is a Rain Hazard?"), had the right label but a poor answer, "not covered": PitWall now says the rule was deleted. Of the unreviewed ones, Claude read the 28 newest once more against the full articles and made one expected answer (`r012`) more complete; that isn't a second opinion, because it wrote them too. One label was widened after checking the text: `s035` also accepts B5.13.2, which states the same ten-car-length rule as B5.15.2.
+- **The questions were drafted from the regulation text** (by Claude, then reviewed by a person, except the 23 that name a season, the 31 on the general, financial and operational rules, the 108 newest in everyday words, and the twelve whose expected answers have changed since), so the first 100 share the articles' vocabulary and overstate how well search works for a visitor. The 35 everyday questions were added to measure that gap. Their review corrected seven: `e028` said the 2027 red-flag text is the same as today's, when it drops a sentence, and the other six left out a detail or an article. An eighth, `e029` ("What is a Rain Hazard?"), had the right label but a poor answer, "not covered": PitWall now says the rule was deleted. Of the unreviewed ones, Claude read the 28 newest once more against the full articles and made one expected answer (`r012`) more complete; that isn't a second opinion, because it wrote them too. One label was widened after checking the text: `s035` also accepts B5.13.2, which states the same ten-car-length rule as B5.15.2.
 - **One judge, not yet compared with a person.** Faithfulness is a single LLM judge's verdict. It is [tested with mistakes planted on purpose](#is-the-judge-any-good), but nobody has marked the same answers by hand; "partially supported" counts as a fail.
-- **167 in-scope questions is small.** One question is 0.6 points, so differences of a few points between setups are noise.
+- **255 in-scope questions is small.** One question is 0.4 points, and nearly a point in everyday words, so differences of a few points between setups are noise.
 - Latency in the eval is mostly Gemini network time and varies with load between runs, so compare setups on quality, not latency.
 
 **Cost and privacy**

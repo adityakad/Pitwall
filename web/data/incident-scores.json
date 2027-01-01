@@ -1,11 +1,11 @@
 {
- "date": "2026-12-30",
+ "date": "2027-01-01",
  "season": "2027",
  "model": "gemini-3.5-flash-lite",
  "unseen": {
   "n": 30,
-  "right": 26,
-  "outcome": 26,
+  "right": 25,
+  "outcome": 25,
   "wrong": [
    {
     "incident": "The red flag comes out in first practice, and a driver goes back to the pits at full speed.",
@@ -44,6 +44,18 @@
     "penalty": null
    },
    {
+    "incident": "The FIA's seal on an engine is broken. The team puts the engine in the car again anyway.",
+    "outcome": "depends",
+    "expected": [
+     "against"
+    ],
+    "articles": [
+     "B8.2.7"
+    ],
+    "rule": true,
+    "penalty": true
+   },
+   {
     "incident": "A team builds a car in which the engine drives all four wheels.",
     "outcome": "not_covered",
     "expected": [
@@ -59,8 +71,8 @@
  },
  "seen": {
   "n": 93,
-  "right": 84,
-  "outcome": 87,
+  "right": 86,
+  "outcome": 88,
   "wrong": [
    {
     "incident": "Mechanics touch the car while it stands still for its five-second penalty.",
@@ -111,19 +123,6 @@
     "penalty": true
    },
    {
-    "incident": "After the finish, a mechanic secretly pours water into the car before it is weighed.",
-    "outcome": "against",
-    "expected": [
-     "against"
-    ],
-    "articles": [
-     "B3.2.4",
-     "B3.6.1"
-    ],
-    "rule": true,
-    "penalty": false
-   },
-   {
     "incident": "On Friday a team puts up screens in front of its garage so that nobody can photograph the car.",
     "outcome": "depends",
     "expected": [
@@ -144,18 +143,6 @@
     ],
     "articles": [
      "C8.5.3"
-    ],
-    "rule": false,
-    "penalty": null
-   },
-   {
-    "incident": "A team spends two million on advertising and leaves that out of its cost cap.",
-    "outcome": "not_covered",
-    "expected": [
-     "allowed"
-    ],
-    "articles": [
-     "D5.1.1"
     ],
     "rule": false,
     "penalty": null

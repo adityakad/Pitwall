@@ -279,6 +279,25 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 - A new season's rulebooks are reported but not added. How two seasons fit together was decided by hand for 2027.
 
+## Wrong answers
+
+**Built** (1 January 2027)
+
+- PitWall looks again before it refuses: a small model says what a rule about the question would be about, PitWall searches for that, and reads the rules next to what it finds. Only the questions it would otherwise refuse take longer.
+- Long rules are no longer cut in the middle. An article of up to five parts is read whole. Longer ones come with what the list is about, whole sentences at both ends, and a note that there is more.
+- What the model keeps forgetting is added by code: that an extra engine is "for every driver" this season, and a short list that an answer announces and leaves out.
+- 104 new test questions, all worded the way people ask, which makes 294. On the 48 that were kept aside it went from 35 right to 43. On the 190 older ones from 179 to 186, but those were in view.
+
+**Found on the way**
+
+- Most mistakes on new questions were refusals, and in all of them the first search had missed the rule. It was often next door: the search found D8.10.1 and D8.10.3, and the answer was in D8.10.5.
+- A better instruction didn't help where the model forgot something. Another wording for the extra engine made a different question worse, so it went back to what it was, and code does it.
+- Half a fix can be worse than none. Once part five of the excluded costs came with its heading, "must be excluded", PitWall took it for the whole list, and said that advertising counts towards the cost cap. It doesn't: it is item a. A note that there are other items wasn't enough; reading the whole list was.
+
+**Left out**
+
+- The five of the 48 that are still wrong. Fixing them would only show that these five are fixed. They are part of the test now, and the next new questions will tell.
+
 ## Rules for every phase
 
 Free tiers only, no new paid service without asking. No secrets in the repository. Few dependencies. Tests are written with the code. Each phase ends with the evals run and the live app checked.

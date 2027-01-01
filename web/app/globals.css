@@ -5513,6 +5513,11 @@ mark {
     font-size: 12px;
   }
 
+  /* "114 of 119" four times over is wider than the page */
+  .run-table td span:not(.visually-hidden) {
+    white-space: normal;
+  }
+
   .run-table td strong {
     font-size: 17px;
   }
