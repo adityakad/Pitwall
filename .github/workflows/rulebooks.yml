@@ -3,8 +3,9 @@ name: Rulebooks
 # Once a day: has the FIA published a newer issue than the ones in data/sources.json? PitWall's
 # answers are only as current as the PDFs it has read. If so, this prepares the whole update: reads
 # the new issue, builds everything that comes from the rules again, renews the stored answers that
-# quote a changed rule, and opens a pull request that says what changed, word by word. The tests
-# and the evals run on it. Nothing on the site changes until a person merges it.
+# quote a changed rule, adds the issue to the rulebook log, and opens a pull request that says what
+# changed, word by word. The tests and the evals run on it. Nothing on the site changes until a
+# person merges it.
 #
 # A rulebook of a new season only opens an issue: that needs work by hand.
 # GitHub pauses schedules in repositories without a commit for 60 days, and says so by e-mail.
@@ -104,6 +105,8 @@ jobs:
 
       - name: Read the new issue and compare it with the old one
         run: make update
+      - name: Add it to the rulebook log
+        run: make log AGAIN="$REHEARSE"
       - name: Build the vector index
         run: make index
       - name: Build what the web app shows of the rules

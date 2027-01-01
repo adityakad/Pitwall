@@ -105,6 +105,7 @@ export function chapterName(heading: string): string {
     .replace(/\s*\(.*?\)/g, "")
     .toLowerCase()
     .replace(/\b(?:fia|f1|pu|it)\b/g, (word) => word.toUpperCase())
+    .replace(/\bsection [a-f]\b/g, (section) => section.slice(0, -1) + section.slice(-1).toUpperCase())
     .replace("formula one world championship", "Formula One World Championship");
   return name.charAt(0).toUpperCase() + name.slice(1);
 }

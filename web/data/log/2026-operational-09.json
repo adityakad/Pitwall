@@ -1,0 +1,4 @@
+[
+{"kind":"new","entry":"operational:F2.1.1","article":"F2.1.1","title":"Environmental Accreditation","chapter":"ARTICLE F2: ENVIRONMENTAL STANDARDS","page":4,"words":[{"text":"Each Competitor must hold the minimum of 3 Star FIA Environmental Accreditation.","change":"added"}]},
+{"kind":"amended","entry":"operational:F5.2.7","article":"F5.2.7","title":"Limitations in Restricted PUTB testing","chapter":"ARTICLE F5: POWER UNIT TEST BENCH RESTRICTIONS","page":25,"words":[{"text":"… 5430 * 5430 * 5430 *"},{"text":"710 635 560","change":"removed"},{"text":"860 785 710","change":"added"},{"text":"485 410 * These limits are …"}]}
+]

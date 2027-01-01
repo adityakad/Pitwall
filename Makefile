@@ -1,5 +1,5 @@
 .DEFAULT_GOAL := help
-.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-judge eval-publish eval-ratings eval-rephrased eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-demo web-e2e atlas answers verdicts eval-incidents eval-incidents-ci test-documents update update-report
+.PHONY: help install lint format test test-integration check download ingest index search eval eval-ci eval-judge eval-publish eval-ratings eval-rephrased eval-retrieval run up down logs docker-build clean web-install web-dev web-check web-demo web-e2e atlas answers verdicts eval-incidents eval-incidents-ci test-documents update update-report log
 
 help: ## Show this help
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -51,6 +51,9 @@ update: ## Has the FIA published a newer issue? Then read it and put it in the p
 
 update-report: ## What the update changes, word by word (after make update index atlas answers verdicts)
 	uv run python -m pitwall.update report
+
+log: ## Add the issues that the FIA lists to the rulebook log, each compared with the one before it
+	uv run python -m pitwall.rulelog $(if $(AGAIN),--again $(AGAIN))
 
 search: ## Compare retrieval setups: make search Q="your question"
 	uv run python -m pitwall.retrieval search "$(Q)"

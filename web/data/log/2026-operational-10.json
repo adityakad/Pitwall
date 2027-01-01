@@ -1,0 +1,4 @@
+[
+{"kind":"amended","entry":"operational:F4.6.1","article":"F4.6.1","title":"Limits, Reporting, Inspection and Audit","chapter":"ARTICLE F4: AERODYNAMIC TESTING RESTRICTIONS (ATR)","page":16,"words":[{"text":"… integer. Wind tunnel limits for C=100%:"},{"text":"Wind tunnel limits for C=100%: Wind tunnel limits for C=100%: CFD limits for C=100%: CFD limits for C=100%:","change":"removed"},{"text":"CFD limits for C=100%: RWTT Runs …"}]},
+{"kind":"amended","entry":"operational:F5.2.7","article":"F5.2.7","title":"Limitations in Restricted PUTB testing","chapter":"ARTICLE F5: POWER UNIT TEST BENCH RESTRICTIONS","page":25,"words":[{"text":"… start date of that Reporting Period."},{"text":"g. PU Manufacturers supplying one or more Customer F1 Team(s) (as described in F5.3.3) will be granted 5 additional Operation Hours per year per Customer F1 Team supplied during that year. These hours shall be added to the limits defined in Table 1.","change":"added"}]}
+]

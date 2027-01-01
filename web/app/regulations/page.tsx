@@ -3,6 +3,7 @@ import Link from "next/link";
 import { RuleWall } from "@/components/RuleWall";
 import { SearchForm } from "@/components/SearchForm";
 import { chapterName } from "@/lib/atlas";
+import { LOG } from "@/lib/log";
 import { type RawChapter, type RawRulebook, chapterHref, countStates, stateOf } from "@/lib/rulebook";
 import { sectionHref } from "@/lib/regulations";
 import { SEASON } from "@/lib/season";
@@ -53,6 +54,10 @@ export default function RegulationsHome() {
       <Link href="/regulations/changes" className="changes-link">
         <strong>See what {begun ? "changed" : "changes"} in {next}</strong>
         <span>Every rule compared with the season before, word by word</span>
+      </Link>
+      <Link href="/regulations/log" className="changes-link log-link">
+        <strong>See how the rulebook got here</strong>
+        <span>Every issue the FIA has put out since {LOG[0].date.slice(0, 4)}, and what it changed</span>
       </Link>
     </>
   );

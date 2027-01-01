@@ -10,6 +10,8 @@ const PAGES = [
   "/regulations/sporting",
   "/regulations/sporting/B5.2.2",
   "/regulations/changes",
+  "/regulations/log",
+  "/regulations/log/2026-sporting-09",
   "/regulations/search?q=reconnaissance",
   "/car",
   "/start",

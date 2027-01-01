@@ -9,6 +9,7 @@ import pytest
 
 from pitwall import update as updating
 from pitwall.config import Settings
+from pitwall.excerpts import Words
 from pitwall.ingest.build import Rulebook
 from pitwall.ingest.models import DocumentInfo
 from pitwall.ingest.review import Difference
@@ -173,7 +174,13 @@ def test_a_long_list_fits_in_a_pull_request(project, monkeypatch):
     prepare(project)
     update = load(project)
     update.rulebooks[0].differences = [
-        Difference(kind="new", article_id=f"B9.{n}", entry_id="x", page=1, text="word " * 200)
+        Difference(
+            kind="new",
+            article_id=f"B9.{n}",
+            entry_id="x",
+            page=1,
+            words=[Words(text="word " * 200)],
+        )
         for n in range(200)
     ]
     updating.state_path(project).write_text(update.model_dump_json())

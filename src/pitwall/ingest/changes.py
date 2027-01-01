@@ -76,13 +76,13 @@ def _key(word: str) -> str:
     return word.strip(_PUNCTUATION).lower()
 
 
-def _letters(words: list[str]) -> str:
+def letters(words: list[str]) -> str:
     return "".join(c for word in words for c in word.lower() if c not in _PUNCTUATION)
 
 
 def edits(old: list[str], new: list[str]) -> list[tuple[int, int, int, int]]:
     """Changed word ranges (old start, old end, new start, new end); neighbours are merged."""
-    if _letters(old) == _letters(new):  # only the spaces are different
+    if letters(old) == letters(new):  # only the spaces are different
         return []
     matcher = SequenceMatcher(None, [_key(w) for w in old], [_key(w) for w in new], autojunk=False)
     out: list[tuple[int, int, int, int]] = []
@@ -94,7 +94,7 @@ def edits(old: list[str], new: list[str]) -> list[tuple[int, int, int, int]]:
         else:
             out.append((i1, i2, j1, j2))
     # "RV-PU- ERS" for "RV-PU-ERS", or a comma more
-    return [e for e in out if _letters(old[e[0] : e[1]]) != _letters(new[e[2] : e[3]])]
+    return [e for e in out if letters(old[e[0] : e[1]]) != letters(new[e[2] : e[3]])]
 
 
 def readable(found: list[tuple[int, int, int, int]]) -> list[tuple[int, int, int, int]]:

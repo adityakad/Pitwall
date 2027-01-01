@@ -1,0 +1,5 @@
+[
+{"kind":"amended","entry":"operational:F4.6.1","article":"F4.6.1","title":"Limits, Reporting, Inspection and Audit","chapter":"ARTICLE F4: AERODYNAMIC TESTING RESTRICTIONS (ATR)","page":16,"words":[{"text":"… integer. Wind tunnel limits for C=100%:"},{"text":"Wind tunnel limits for C=100%: Wind tunnel limits for C=100%: CFD limits for C=100%: CFD limits for C=100%:","change":"added"},{"text":"CFD limits for C=100%: RWTT Runs …"}]},
+{"kind":"amended","entry":"operational:F5.2.7","article":"F5.2.7","title":"Limitations in Restricted PUTB testing","chapter":"ARTICLE F5: POWER UNIT TEST BENCH RESTRICTIONS","page":25,"words":[{"text":"… 4% ≤X<6% 6% ≤X<8% 8% ≤X<10%"},{"text":">10%","change":"added"},{"text":"Extra Operation Hours granted per ADUO … (hours) 0 70 110 150 190"},{"text":"230","change":"added"},{"text":"The following provisions and explanatory notes …"}]},
+{"kind":"removed","entry":"operational:F4.7","article":"F4.7","chapter":"ARTICLE F4: AERODYNAMIC TESTING RESTRICTIONS (ATR)","page":18,"words":[{"text":"","change":"removed"}]}
+]

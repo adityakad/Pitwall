@@ -16,3 +16,6 @@ data/processed
 # The API image needs only the prepared answers from the web app.
 web/*
 !web/data
+web/data/log
+web/data/log.json
+web/data/history.json

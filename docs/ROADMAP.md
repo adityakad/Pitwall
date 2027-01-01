@@ -299,6 +299,25 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 
 - The five of the 48 that are still wrong. Fixing them would only show that these five are fixed. They are part of the test now, and the next new questions will tell.
 
+## The rulebook log
+
+**Built** (1 January 2027)
+
+- [A public log](https://pitwall-web-one.vercel.app/regulations/log) of all 62 issues the FIA has put out since October 2024, each compared word by word with the one before. That gives 3,162 changes to rules, with a page for each issue.
+- A picture of today's rulebook plays through those days: each rule is a block that lights up when its words change.
+- Every rule's own page lists the issues that changed it. Articles got another number 806 times on the way, and the history follows them.
+- The daily check adds a new issue in the same pull request that puts it in use. The page says when PitWall last looked.
+
+**Found on the way**
+
+- 15 of the older files were refused or read wrongly: their covers have no title, and their headings a space before the colon. The first Sporting issue came out as 111 passages, and is 363.
+- The FIA's pink text, which marks its changes, is a good test. All 634 rules with a longer pink passage are accounted for: 591 are in the log, and in 43 the words had not changed, so the pink was an older one.
+- A rule announced for 2027 in June 2026 had the same address as the rule itself half a year later, so its history began with the announcement. The two are kept apart now.
+
+**Left out**
+
+- Three issues have no comparison: the first rulebooks about money number their articles in another way. The log says which.
+
 ## Rules for every phase
 
 Free tiers only, no new paid service without asking. No secrets in the repository. Few dependencies. Tests are written with the code. Each phase ends with the evals run and the live app checked.

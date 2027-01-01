@@ -87,6 +87,15 @@ def test_detect_document_rejects_other_pdfs():
         detect_document([Page(number=1, text="Some unrelated PDF")], "x.pdf")
 
 
+def test_a_first_issue_has_no_title_but_its_file_name_says_the_season():
+    cover = [Page(number=1, text="SECTION B : SPORTING\nREGULATIONS\nVersion: Issue 01")]
+    name = "fia_2026_f1_regulations_-_section_b_sporting_-_iss_01_-_2024-10-17.pdf"
+    doc = detect_document(cover, name)
+    assert (doc.key, doc.season, doc.issue) == ("sporting", 2026, "Issue 01")
+    with pytest.raises(ValueError, match="does not look like"):
+        detect_document(cover, "x.pdf")
+
+
 def _manifest(tmp_path: Path, payload: bytes, sha: str) -> Path:
     src = tmp_path / "remote.pdf"
     src.write_bytes(payload)

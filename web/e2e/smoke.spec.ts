@@ -63,6 +63,14 @@ test("the live site lists what changes, word by word", async ({ page }) => {
   await expect(chapter.locator(".change ins").first()).toBeVisible();
 });
 
+test("the live log shows every issue, and what one changed", async ({ page }) => {
+  await page.goto("/regulations/log");
+  await expect(page.locator(".last-check")).toContainText("the FIA's page");
+  await page.locator(".log-list").getByRole("link", { name: "Sporting 2026, Issue 09" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("2026 Sporting Regulations Issue 09");
+  await expect(page.locator(".change ins").first()).toBeVisible();
+});
+
 test("the live regulations browser serves an article", async ({ page }) => {
   await page.goto("/regulations/sporting/B5.2.2");
   await expect(page.getByRole("heading", { level: 1 })).toContainText("Art. B5.2.2");

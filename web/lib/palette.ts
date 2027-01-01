@@ -18,6 +18,7 @@ export interface Destination {
 
 const PAGES: Destination[] = [
   { kind: "page", label: changesTitle(), detail: "Every rule that changes, word by word", href: "/regulations/changes" },
+  { kind: "page", label: "The rulebook log", detail: "Every issue from the FIA, and what it changed", href: "/regulations/log" },
   { kind: "page", label: "Was that legal?", detail: "Say what happened, see the rule and the penalty", href: "/was-that-legal" },
   { kind: "page", label: "The car in numbers", detail: "Its sizes, and the boxes it has to fit in", href: "/car" },
   { kind: "page", label: "The question of the day", detail: "One a day, and the article that settles it", href: "/daily" },
@@ -94,7 +95,7 @@ export function score(d: Destination, query: string): number {
 
 /** The best matches, best first; without a query, the pages and the parts of the car. Clauses that
  * share their section's title are listed once, by the first, unless a number was asked for. */
-export function find(all: Destination[], query: string, limit = query.trim() ? 8 : 10): Destination[] {
+export function find(all: Destination[], query: string, limit = query.trim() ? 8 : 11): Destination[] {
   const q = query.trim().replace(/\s+/g, " ").replace(/^art(?:icle|\.)?\s*(?=[a-f]?\d)/i, "");
   if (!q) return all.filter((d) => d.kind === "page" || d.kind === "part").slice(0, limit);
   const seen = new Map<string, number>();

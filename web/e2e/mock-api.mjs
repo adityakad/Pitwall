@@ -470,6 +470,8 @@ const server = createServer(async (req, res) => {
       return json(res, 200, { verdict: { ...ruling("A car leaves its pit box in the race and nearly hits another."), read: [], usage: null, timings_ms: {} }, judged_on: "2026-12-29", outdated: false });
     }
     if (path === "/regulations") return json(res, 200, DOCUMENTS);
+    // GitHub's answer on when the daily check last ran (CHECKS_URL)
+    if (path === "/checks") return json(res, 200, { workflow_runs: [{ run_started_at: "2026-12-31T17:58:12Z" }] });
     if (path === "/regulations/changes") return json(res, 200, CHANGES);
     if (path === "/regulations/changes/numbers") return json(res, 200, NUMBERS);
     if (path === "/feedback" && req.method === "POST") {

@@ -15,8 +15,9 @@ import {
   seasonHref,
   shownSeason,
 } from "@/lib/regulations";
+import { type Kind, LOG, issueNumber, longDate, shortDate, storyOf } from "@/lib/log";
 import { closestRules, placeOf } from "@/lib/related";
-import { type When, seasonLabel, when, yearLabel } from "@/lib/season";
+import { NEWEST, type When, seasonLabel, when, yearLabel } from "@/lib/season";
 import { sectionName } from "@/lib/sections";
 
 export const dynamic = "force-dynamic";
@@ -118,6 +119,7 @@ export default async function EntryPage({ params, searchParams }: Props) {
           <p className="ask-about">
             <Link href={`/?ask=${encodeURIComponent(ask)}`}>Ask PitWall about this article</Link>
           </p>
+          <Story id={entry.id} season={until && until < NEWEST ? until : NEWEST} />
         </div>
 
         {(place || closest.length > 0) && (
@@ -162,6 +164,35 @@ export default async function EntryPage({ params, searchParams }: Props) {
         )}
       </nav>
     </article>
+  );
+}
+
+const DID: Record<Kind, string> = { amended: "reworded", new: "added", moved: "renumbered", removed: "removed" };
+const FIRST = LOG.reduce((first, { date }) => (date < first ? date : first), LOG[0].date);
+
+/** Every issue that changed the rule, from the log. */
+function Story({ id, season }: { id: string; season: number }) {
+  const story = storyOf(id, season);
+  if (!story.length) return null;
+  return (
+    <section className="rule-story" aria-labelledby="story-heading">
+      <h2 id="story-heading">
+        {story.length === 1 ? "One issue has" : `${story.length} issues have`} changed this rule since {longDate(FIRST)}
+      </h2>
+      <ol>
+        {story.map(({ issue, kind, href }) => (
+          <li key={issue.slug}>
+            <time dateTime={issue.date}>
+              {shortDate(issue.date)} {issue.date.slice(0, 4)}
+            </time>
+            <Link href={href} prefetch={false}>
+              {issue.season} rulebook, {issueNumber(issue)}
+            </Link>
+            <span>{DID[kind]}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 

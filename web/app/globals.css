@@ -3573,6 +3573,12 @@ del {
   text-decoration: underline;
 }
 
+.changes-link + .log-link {
+  margin-top: -18px;
+  border-color: var(--text);
+  background: var(--panel);
+}
+
 /* big years to choose from: a season of a rulebook, or of the changes */
 .season-links {
   display: flex;
@@ -4125,6 +4131,569 @@ mark {
 .result-meta {
   font-size: 14px;
   color: var(--muted);
+}
+
+/* --- the rulebook log -------------------------------------------------------------------- */
+
+.page-main:has(.rule-log) {
+  max-width: 1320px;
+}
+
+.rule-log .lede {
+  max-width: 820px;
+}
+
+.last-check {
+  display: flex;
+  gap: 10px;
+  max-width: 820px;
+  margin: 0 0 40px;
+  font-size: 15px;
+  color: var(--muted);
+}
+
+.last-check i {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: var(--verified);
+  box-shadow: 0 0 0 4px var(--verified-bg);
+}
+
+.replay h2,
+.restless h2,
+.log-list h2 {
+  margin: 0 0 4px;
+  font-size: 26px;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+}
+
+.replay header p {
+  max-width: 720px;
+  margin: 0 0 18px;
+  color: var(--muted);
+}
+
+.replay .hot {
+  font-style: normal;
+  font-weight: 650;
+  color: var(--accent);
+}
+
+.replay-picture {
+  position: relative;
+}
+
+/* each letter over its slab, put there when the blocks are laid out */
+.replay-picture ul {
+  position: relative;
+  height: 46px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.replay-picture li {
+  position: absolute;
+  font-size: 24px;
+  font-stretch: 125%;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.replay-picture li span {
+  display: block;
+  margin-top: 1px;
+  font-size: 13.5px;
+  font-stretch: 75%;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+@media (max-width: 999px) {
+  .replay-picture ul {
+    height: 30px;
+  }
+
+  .replay-picture li span {
+    display: none;
+  }
+}
+
+.replay-picture canvas {
+  display: block;
+  width: 100%;
+  cursor: pointer;
+}
+
+.replay-controls {
+  display: flex;
+  align-items: end;
+  gap: 24px;
+  margin-top: 22px;
+}
+
+.replay-controls button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 104px;
+  margin-bottom: 42px;
+  padding: 8px 14px 8px 10px;
+  border: 1px solid var(--text);
+  border-radius: var(--radius);
+  background: none;
+  font-weight: 650;
+}
+
+.replay-controls button:hover {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.replay-controls svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+
+.replay-days {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.replay-days ol {
+  display: grid;
+  grid-template-columns: repeat(var(--n), minmax(0, 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.replay-days li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: end;
+  height: 142px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.replay-days li > span {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.replay-days i {
+  width: min(24px, 64%);
+  height: calc(var(--h) * 78px);
+  min-height: 2px;
+  border-radius: 3px 3px 0 0;
+  background: color-mix(in srgb, var(--text) 34%, var(--bg));
+}
+
+.replay-days small {
+  position: relative;
+  width: 100%;
+  height: 40px;
+  padding-top: 5px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.replay-days b {
+  display: block;
+  font-weight: 650;
+  color: var(--text);
+}
+
+.replay-days .now {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.replay-days .now i {
+  background: var(--accent);
+}
+
+/* the slider lies over the days: its thumb is as wide as one of them, so it stands on the day */
+.replay-days input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: none;
+  cursor: ew-resize;
+  touch-action: pan-y;
+  border-radius: var(--radius);
+}
+
+.replay-days input::-webkit-slider-runnable-track {
+  height: 100%;
+}
+
+.replay-days input::-webkit-slider-thumb {
+  appearance: none;
+  width: calc(100cqw / var(--n));
+  height: 100%;
+  border: 0;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.replay-days input::-moz-range-track {
+  height: 100%;
+}
+
+.replay-days input::-moz-range-thumb {
+  width: calc(100cqw / var(--n));
+  height: 100%;
+  border: 0;
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+/* no room for the dates: the one that is on is named below */
+@media (max-width: 959px) {
+  .replay-controls {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+
+  .replay-controls button {
+    align-self: start;
+    margin-bottom: 0;
+  }
+
+  .replay-days {
+    flex: none;
+  }
+
+  .replay-days li {
+    height: 108px;
+  }
+
+  .replay-days li > span,
+  .replay-days small > span {
+    display: none;
+  }
+
+  .replay-days small {
+    height: 25px;
+  }
+}
+
+.replay-now {
+  display: grid;
+  margin: 18px 0 44px;
+  padding-top: 14px;
+  border-top: 3px solid var(--text);
+}
+
+.replay-now > div {
+  display: grid;
+  grid-area: 1 / 1;
+  align-content: start;
+  gap: 6px 32px;
+  visibility: hidden;
+}
+
+.replay-now > .on {
+  visibility: visible;
+}
+
+.replay-now p {
+  margin: 0;
+}
+
+.replay-now strong {
+  display: block;
+  font-size: 24px;
+  font-stretch: 112%;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.replay-now p span {
+  color: var(--muted);
+}
+
+.replay-now ul {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: 4px 24px;
+  margin: 0;
+  padding: 3px 0 0;
+  list-style: none;
+}
+
+.replay-now li {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 760px) {
+  .replay-now > div {
+    grid-template-columns: 240px 1fr;
+  }
+}
+
+.restless {
+  margin-bottom: 52px;
+}
+
+.restless ol {
+  display: grid;
+  gap: 0 48px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+@media (min-width: 1000px) {
+  .restless ol {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.restless li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 62px;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+
+.restless a {
+  overflow: hidden;
+  color: var(--text);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.restless a:hover {
+  text-decoration: underline;
+}
+
+.restless a .article-id {
+  display: inline-block;
+  min-width: 84px;
+  color: var(--accent);
+}
+
+.restless small {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--muted);
+}
+
+.barcode {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.barcode i {
+  width: 5px;
+  height: 18px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--text) 14%, var(--bg));
+}
+
+.barcode .on {
+  background: var(--scene-hot);
+}
+
+@media (max-width: 599px) {
+  .restless li {
+    grid-template-columns: 1fr auto;
+  }
+
+  .restless a {
+    grid-column: 1 / -1;
+  }
+
+  .restless small {
+    text-align: left;
+  }
+}
+
+.log-list header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 24px;
+  margin-bottom: 14px;
+}
+
+.log-list header p {
+  margin: 0;
+}
+
+.log-list ol,
+.log-list ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.log-list ol > li {
+  display: grid;
+  gap: 6px 32px;
+  padding: 18px 0 22px;
+  border-top: 1px solid var(--line);
+  scroll-margin-top: 20px;
+}
+
+.log-list h3 {
+  margin: 0;
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+
+.log-list h3 small {
+  display: block;
+  margin-top: 4px;
+  font-size: 14.5px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.log-list ul a {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 0 10px;
+  padding: 7px 10px 8px;
+  border-radius: var(--radius);
+  color: var(--text);
+  text-decoration: none;
+}
+
+.log-list ul a:hover {
+  background: var(--panel);
+}
+
+.log-list ul a:hover strong {
+  text-decoration: underline;
+}
+
+.log-list .letter {
+  grid-row: span 2;
+  font-size: 30px;
+  font-stretch: 125%;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1;
+}
+
+.log-list ul a > span:last-child {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+}
+
+.log-list strong > span {
+  font-weight: 400;
+}
+
+@media (min-width: 760px) {
+  .log-list ol > li {
+    grid-template-columns: 240px 1fr;
+  }
+
+  .log-list ul a {
+    grid-template-columns: 34px 260px minmax(0, 1fr);
+  }
+
+  .log-list .letter {
+    grid-row: auto;
+    font-size: 24px;
+  }
+}
+
+.log-issue h1 span {
+  display: inline-block;
+  color: var(--muted);
+}
+
+.log-issue .moved li > p {
+  margin: 0;
+}
+
+.log-issue .change h3 {
+  color: var(--text);
+}
+
+.log-issue .change,
+.log-issue .moved li {
+  scroll-margin-top: 20px;
+}
+
+.log-issue :is(.change, .moved li):target {
+  background: var(--panel);
+  box-shadow: 0 0 0 10px var(--panel);
+}
+
+/* on the page of a rule */
+.rule-story {
+  margin: 30px 0 0;
+}
+
+.rule-story h2 {
+  margin: 0 0 8px;
+  font-size: 19px;
+}
+
+.rule-story ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rule-story li {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr) auto;
+  gap: 2px 14px;
+  padding: 7px 0;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.rule-story li > :not(a) {
+  color: var(--muted);
+}
+
+.same-day {
+  margin: 36px 0 8px;
+}
+
+.same-day h2 {
+  margin: 0 0 8px;
+  font-size: 19px;
+}
+
+.same-day ul {
+  margin: 0;
+  padding-left: 18px;
 }
 
 /* --- smaller windows --------------------------------------------------------------------------------- */

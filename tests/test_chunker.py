@@ -489,3 +489,12 @@ def test_plausible_next(prev, new, expected):
 )
 def test_looks_like_article_start(rest, expected):
     assert looks_like_article_start(rest) is expected
+
+
+def test_a_space_before_the_colon_of_a_heading():
+    """As in the first issues of 2024: "ARTICLE B1 : ORGANISATION"."""
+    [chunk] = chunks_of("ARTICLE B1 : ORGANISATION\nB1.1 General\nB1.1.1 The Race is run.\n")
+    assert chunk.article_id == "B1.1.1"
+    assert chunk.heading_path[0].startswith("ARTICLE B1")
+    [chunk] = chunks_of("APPENDIX B2 : SIGNALS\nThe Race is started with lights.\n")
+    assert chunk.article_id == "Appendix B2"

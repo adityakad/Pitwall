@@ -12,7 +12,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from pitwall.ingest.changes import REWRITTEN, edits, readable
+from pitwall.excerpts import Words
+from pitwall.ingest.changes import REWRITTEN, edits, letters, readable
 from pitwall.ingest.editions import articles_of, match
 from pitwall.ingest.models import Chunk
 
@@ -21,6 +22,10 @@ LONGEST = 80  # words of one passage: more tells whoever reads it little
 
 # What Markdown, or GitHub, would take for something else: "@name" tells a person of that name.
 _SPECIAL = re.compile(r"([\\`*_~\[\]|])")
+_TABLE_MARKS = frozenset("|-")
+# A tick and a cross, which some files hold as the letters that a symbol font draws them for.
+_TICKS = {"ü": "✓", "û": "✗"}
+_TICK = re.compile(r"(?<![^\W_])[üû](?![^\W_])")
 _ENTITIES = {"&": "&amp;", "<": "&lt;", ">": "&gt;", "@": "&#64;", "#": "&#35;"}
 
 
@@ -30,9 +35,15 @@ class Difference(BaseModel):
     was: str | None = None  # its number in the old issue, if that was another
     title: str | None = None
     entry_id: str
+    before_id: str | None = None  # of the same rule in the old issue, if that was another
+    chapter: str = ""  # "ARTICLE B5: RACE", "APPENDIX B1: DEFINITIONS"
     page: int
     season: int | None = None  # for a text announced for a later season: the first it applies to
-    text: str = ""  # Markdown: what goes struck through, what comes in bold
+    words: list[Words] = []  # the edits with the words around them, or the whole rule
+
+    @property
+    def text(self) -> str:
+        return markdown(self.words)
 
 
 def plain(text: str) -> str:
@@ -43,32 +54,86 @@ def plain(text: str) -> str:
 
 def _passage(words: Sequence[str]) -> str:
     cut = [*words[:LONGEST], "…"] if len(words) > LONGEST else words
-    return plain(" ".join(cut))
+    return " ".join(cut)
 
 
-def marked(old: Sequence[str], new: Sequence[str]) -> str:
-    """The new text around each edit, with the edit marked."""
+def _is_bar(word: str) -> bool:
+    return "|" in word and _TABLE_MARKS.issuperset(word)
+
+
+def _words(article) -> list[str]:
+    """Without the bars of a table: one issue has it as a table, and the next as plain lines."""
+    words = (w.replace("\u2010", "-") for w in article.words if not _is_bar(w))
+    return [_TICK.sub(lambda m: _TICKS[m[0]], w) if _TICK.search(w) else w for w in words]
+
+
+def _without_moved_cells(
+    found: list[tuple[int, int, int, int]], old: list[str], new: list[str]
+) -> list[tuple[int, int, int, int]]:
+    """A cell of a table is sometimes read before its neighbour, and in the next issue after it:
+    gone in one place, and the same words new in another."""
+    gone = {n: letters(old[i1:i2]) for n, (i1, i2, j1, j2) in enumerate(found) if j1 == j2}
+    moved = set()
+    for n, (i1, i2, j1, j2) in enumerate(found):
+        if i1 == i2:
+            words = letters(new[j1:j2])
+            twin = next((m for m, text in gone.items() if text == words and m not in moved), None)
+            if twin is not None:
+                moved |= {n, twin}
+    return [edit for n, edit in enumerate(found) if n not in moved]
+
+
+def passages(old: Sequence[str], new: Sequence[str], table: bool = False) -> list[Words]:
+    """The new text around each edit, with the edit marked. Empty if nothing changed."""
     old, new = list(old), list(new)
-    found = readable(edits(old, new))
+    found = edits(old, new)
+    found = readable(_without_moved_cells(found, old, new) if table else found)
     if not found:
-        return ""
+        return []
     if SequenceMatcher(None, old, new, autojunk=False).ratio() < REWRITTEN:
-        return f"~~{_passage(old)}~~ **{_passage(new)}**"
-    out: list[str] = []
+        return [
+            Words(text=_passage(old), change="removed"),
+            Words(text=_passage(new), change="added"),
+        ]
+    out: list[Words] = []
     shown = 0  # words of the new text that are shown already
     for number, (i1, i2, j1, j2) in enumerate(found):
         start = max(shown, j1 - AROUND)
-        if start > shown:
-            out.append("…")
-        out.append(plain(" ".join(new[start:j1])))
-        out.append(f"~~{_passage(old[i1:i2])}~~" if i2 > i1 else "")
-        out.append(f"**{_passage(new[j1:j2])}**" if j2 > j1 else "")
+        lead = ["…"] if start > shown else []
+        out.append(Words(text=" ".join([*lead, *new[start:j1]])))
+        out.append(Words(text=_passage(old[i1:i2]), change="removed"))
+        out.append(Words(text=_passage(new[j1:j2]), change="added"))
         following = found[number + 1][2] if number + 1 < len(found) else len(new)
         shown = min(j2 + AROUND, following)
-        out.append(plain(" ".join(new[j2:shown])))
+        out.append(Words(text=" ".join(new[j2:shown])))
     if shown < len(new):
-        out.append("…")
-    return " ".join(piece for piece in out if piece)
+        out.append(Words(text="…"))
+    joined: list[Words] = []
+    for piece in (w for w in out if w.text):
+        if joined and joined[-1].change == piece.change:
+            joined[-1] = Words(text=f"{joined[-1].text} {piece.text}", change=piece.change)
+        else:
+            joined.append(piece)
+    return joined
+
+
+_MARKS = {"removed": "~~{}~~", "added": "**{}**", None: "{}"}
+
+
+def markdown(words: Sequence[Words]) -> str:
+    """What goes struck through, what comes in bold."""
+    return " ".join(_MARKS[w.change].format(plain(w.text)) for w in words)
+
+
+def marked(old: Sequence[str], new: Sequence[str]) -> str:
+    return markdown(passages(old, new))
+
+
+def _chapter(chunk: Chunk) -> str:
+    """As on the contents page: "ARTICLE C3: AERODYNAMIC COMPONENTS"."""
+    if chunk.heading_path:
+        return chunk.heading_path[0].strip(" :")
+    return f"{chunk.article_id.upper()}: {chunk.title or ''}".rstrip(": ")
 
 
 def compare(old: Sequence[Chunk], new: Sequence[Chunk]) -> list[Difference]:
@@ -84,18 +149,21 @@ def compare(old: Sequence[Chunk], new: Sequence[Chunk]) -> list[Difference]:
                 "article_id": article.first.article_id,
                 "title": article.first.title,
                 "entry_id": eid,
+                "chapter": _chapter(article.first),
                 "page": article.first.page_start,
                 "season": article.first.applies_from,
             }
             if eid not in pairs:
-                text = f"**{_passage(article.words)}**"
-                out.append(Difference(kind="new", text=text, **about))
+                words = [Words(text=_passage(_words(article)), change="added")]
+                out.append(Difference(kind="new", words=words, **about))
                 continue
+            about["before_id"] = pairs[eid] if pairs[eid] != eid else None
             earlier = before[pairs[eid]]
             number = earlier.first.article_id
             was = number if number != article.first.article_id else None
-            if text := marked(earlier.words, article.words):
-                out.append(Difference(kind="amended", was=was, text=text, **about))
+            table = any(map(_is_bar, [*earlier.words, *article.words]))
+            if words := passages(_words(earlier), _words(article), table):
+                out.append(Difference(kind="amended", was=was, words=words, **about))
             elif was:
                 out.append(Difference(kind="moved", was=was, **about))
         for eid, article in before.items():
@@ -107,9 +175,10 @@ def compare(old: Sequence[Chunk], new: Sequence[Chunk]) -> list[Difference]:
                         article_id=first.article_id,
                         title=first.title,
                         entry_id=eid,
+                        chapter=_chapter(first),
                         page=first.page_start,
                         season=first.applies_from,
-                        text=f"~~{_passage(article.words)}~~",
+                        words=[Words(text=_passage(_words(article)), change="removed")],
                     )
                 )
     return out

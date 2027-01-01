@@ -49,8 +49,8 @@ _NOISE = re.compile(
 
 _ARTICLE_ID = r"[A-F]\d+(?:\.\d+){1,3}"
 _ID_LINE = re.compile(rf"^(?P<id>{_ARTICLE_ID})(?:\s+(?P<rest>.*))?$")
-_TOP_LINE = re.compile(r"^ARTICLE (?P<id>[A-F]\d+):\s*(?P<title>.+)$")
-_APPENDIX_LINE = re.compile(r"^APPENDIX (?P<id>[A-F]\d+):\s*(?P<title>.+)$")
+_TOP_LINE = re.compile(r"^ARTICLE (?P<id>[A-F]\d+) ?:\s*(?P<title>.+)$")
+_APPENDIX_LINE = re.compile(r"^APPENDIX (?P<id>[A-F]\d+) ?:\s*(?P<title>.+)$")
 _YEAR_LINE = re.compile(
     r"^(?:Changes (?:Approved )?for (?P<year>\d{4})"
     r"|Approved Changes for .* from 1 January (?P<from>\d{4}) onwards)$"

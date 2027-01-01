@@ -109,3 +109,27 @@ def test_a_misread_letter_shows_among_the_new_words():
     new = rulebook({"B5.1.1": "This does not agect the Sprint start."})
     assert unknown_words(old, new) == ["agect", "sprint"]
     assert unknown_words(old, new, known="The Sprint is short.") == ["agect"]
+
+
+def test_a_table_read_as_plain_lines_is_the_same_table():
+    """One issue draws its lines, the next doesn't. And a tick is a letter of a symbol font."""
+    table = "Sizes: | Part | Width | |---|---| | Wing | ✓ |"
+    assert differences({"B5.1.1": table}, {"B5.1.1": "Sizes: Part Width Wing ü"}) == {}
+    found = differences({"B5.1.1": table}, {"B5.1.1": "Sizes: Part Width Wing û"})
+    assert found["B5.1.1"].text == "Sizes: Part Width Wing ~~✓~~ **✗**"
+
+
+def test_a_cell_read_before_its_neighbour_is_no_change():
+    cells = "Front Wing, Rear Wing, Floor Body, Gearbox Case, Brake Ducts, Wheel Nuts, Fuel Cell"
+    other = "Front Wing, Brake Ducts, Rear Wing, Floor Body, Gearbox Case, Wheel Nuts, Fuel Cell"
+    assert differences({"B5.1.1": f"| {cells} |"}, {"B5.1.1": f"| {other} |"}) == {}
+    # in a sentence, the place of a word matters
+    assert differences({"B5.1.1": cells}, {"B5.1.1": other})["B5.1.1"].kind == "amended"
+
+
+def test_a_difference_knows_its_chapter_and_its_earlier_id():
+    found = compare(rulebook({"B5.1.1": GRID, "B5.1.2": FUEL}), rulebook({"B5.1.1": FUEL}))
+    [moved, removed] = found
+    assert (moved.entry_id, moved.before_id) == ("sporting:B5.1.1", "sporting:B5.1.2")
+    assert (removed.entry_id, removed.before_id) == ("sporting:B5.1.1", None)
+    assert all(d.chapter for d in found)

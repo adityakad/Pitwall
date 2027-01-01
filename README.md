@@ -6,7 +6,7 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 
 | | |
 |---|---|
-| Live demo | **[pitwall-web-one.vercel.app](https://pitwall-web-one.vercel.app)**: chat with follow-ups, the [whole rulebook](https://pitwall-web-one.vercel.app/regulations) for 2027 and 2026, one block per rule, [what changed between them](https://pitwall-web-one.vercel.app/regulations/changes), word by word, [the car in numbers](https://pitwall-web-one.vercel.app/car), [the start of a race](https://pitwall-web-one.vercel.app/start) in 3D, [a daily question](https://pitwall-web-one.vercel.app/daily), and [verdicts on what happened in a race](https://pitwall-web-one.vercel.app/was-that-legal). The API is on Render's free plan, so the first question after 15 idle minutes waits for a cold start |
+| Live demo | **[pitwall-web-one.vercel.app](https://pitwall-web-one.vercel.app)**: chat with follow-ups, the [whole rulebook](https://pitwall-web-one.vercel.app/regulations) for 2027 and 2026, one block per rule, [what changed between them](https://pitwall-web-one.vercel.app/regulations/changes), word by word, [every issue the FIA has put out](https://pitwall-web-one.vercel.app/regulations/log) since October 2024, [the car in numbers](https://pitwall-web-one.vercel.app/car), [the start of a race](https://pitwall-web-one.vercel.app/start) in 3D, [a daily question](https://pitwall-web-one.vercel.app/daily), and [verdicts on what happened in a race](https://pitwall-web-one.vercel.app/was-that-legal). The API is on Render's free plan, so the first question after 15 idle minutes waits for a cold start |
 | API docs | [pitwall-r64n.onrender.com/docs](https://pitwall-r64n.onrender.com/docs) (`POST /ask`, `POST /ask/stream`, `GET /regulations/…`, `GET /health`) |
 | In your own assistant | [Connect Claude, ChatGPT or a code editor](https://pitwall-web-one.vercel.app/connect) to `https://pitwall-r64n.onrender.com/mcp` |
 | Eval results | [Live page](https://pitwall-web-one.vercel.app/evals), and in detail in [`evals/results.md`](evals/results.md): right on 282 of 294 questions: 98% citation accuracy, 98% faithfulness, 97% completeness, 100% refusal accuracy and no false rule changes on the deployed setup |
@@ -16,6 +16,8 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 ![The page of Art. B2.5.3, in force since 2027: tabs for the seasons, the words that go struck through and the new ones highlighted, and beside it the rule's place on the map with the rules closest in meaning](docs/screenshot-article.png)
 
 ![The start page: the driver's view of the grid, drawn in points of light. Four of the five red lights are on and colour the cars and the track; the card says to go when the lights go out](docs/screenshot-start.webp)
+
+![The rulebook log: 2,423 blocks, one for each rule of 2027, in six groups from A to F. Those the FIA reworded on 10 December 2025 glow red, earlier ones have cooled down, and dots mark rules not written yet. Below, a bar for each of the sixteen days with new issues](docs/screenshot-log.webp)
 
 **What to look at**
 
@@ -29,6 +31,7 @@ Ask a question about the FIA Formula 1 Regulations and get an answer that cites 
 - **There's a question a day.** [Three choices](https://pitwall-web-one.vercel.app/daily), the article that settles it, and the 25,528 lines of the rules spelling the answer ([web app](#web-app)).
 - **Pages turn into each other.** The car, the map, the wall of rules, the question mark and the grid are the same lines of the rulebook, so from page to page each line flies to its next place ([web app](#web-app)).
 - **It knows two seasons.** The 2027 rules are in force, and the 2026 ones are still there to look up. In between, rules were reworded, renumbered, added and removed. PitWall matches the articles by what they say, answers for the year you ask about, and shows [all 409 changes](https://pitwall-web-one.vercel.app/regulations/changes) on the car and word by word ([Two seasons](#two-seasons)).
+- **It keeps itself up to date, and shows it.** PitWall looks at the FIA's page every day. [The rulebook log](https://pitwall-web-one.vercel.app/regulations/log) replays how today's rules got their words, block by block, and lists what each issue since October 2024 changed in the one before ([The rulebook log](#the-rulebook-log)).
 - **It reads the documents properly.** The FIA publishes with deleted rules still on the page, struck through. PitWall reads how each page is drawn, so a deleted rule is never quoted, and tables keep their row and column names ([Ingestion](#ingestion)).
 - **It doesn't invent rule changes.** What changed in 2027 and what will in 2028 is worked out in code by comparing the texts, and a claim nothing backs is taken out of the answer ([Rules for later years](#rules-for-later-years)).
 - **Other AI assistants can use it.** An MCP server lets Claude, ChatGPT or a code editor search, read and compare the rules themselves. [Try its tools live](https://pitwall-web-one.vercel.app/connect), or read [how it works](#use-it-from-another-assistant).
@@ -117,12 +120,21 @@ The FIA publishes new issues without PitWall hearing of them: 21 of the 2026 Tec
 
 1. It reads the new issue and puts it in the place of the old one ([`update.py`](src/pitwall/update.py)), then builds the index and everything the web app shows of the rules again.
 2. Prepared answers stay if the model would be given the same words as before: only the issue's number and the pages may differ ([`labels.py`](src/pitwall/labels.py)). The others are written again, and the report shows the new answer beside the old one. A question of the day whose quote no longer stands is taken out, and the table above gets the new issue.
-3. The pull request says [what changed, word by word](src/pitwall/ingest/review.py), and what that touches: numbers people know, test questions whose expected answer may be out of date, article numbers in the code that now stand for something else. It also lists the words that no rulebook had before, because that is where a misread letter shows. The FIA's files do that: some draw "ff" as one shape and don't say which letters it stands for ([`letters.py`](src/pitwall/ingest/letters.py)).
-4. The tests and both evals run on it.
+3. It adds the issue to [the rulebook log](#the-rulebook-log).
+4. The pull request says [what changed, word by word](src/pitwall/ingest/review.py), and what that touches: numbers people know, test questions whose expected answer may be out of date, article numbers in the code that now stand for something else. It also lists the words that no rulebook had before, because that is where a misread letter shows. The FIA's files do that: some draw "ff" as one shape and don't say which letters it stands for ([`letters.py`](src/pitwall/ingest/letters.py)).
+5. The tests and both evals run on it.
 
 If the repository doesn't let Actions open pull requests (Settings → Actions → General), it opens an issue with a link that does.
 
 `make update REHEARSE=2026-sporting` goes through the same steps with the current issue, as if it had just come out. The result has to be exactly what the repository already has. A rulebook for a new season is only reported: that needs work by hand.
+
+### The rulebook log
+
+The FIA leaves earlier issues on its page: 62 of them by January 2027, back to October 2024. `make log` ([`rulelog.py`](src/pitwall/rulelog.py)) reads each one, compares it with the one before, and writes what it changed to [`web/data/`](web/data/): a line for each issue, a file with its changes, and for each rule of today the issues that changed it. The first rulebook of a new season is compared with the one it was written from. After that only new issues are read, and `make log AGAIN=2026-sporting` works the latest one out again, which has to give the same files.
+
+- **The comparison is the one a person approves updates with** ([`review.py`](src/pitwall/ingest/review.py)): rules are matched by what they say, so one that only gets another number isn't a change, and an edit shows with the words around it.
+- **It was checked against the FIA's own marks.** The FIA prints what it changes in pink. 634 rules have a pink passage of 18 letters or more that can be traced to one rule, and the log lists 591 of them as changed. In the other 43 the words are the same as in the issue before, so that pink was left over from an earlier change. Shorter marks, like "F1" put before "Car", weren't part of this check. Of the changes without a long pink passage, 34 picked at random were looked up in both issues, and all were real.
+- **Three issues have no comparison.** The first rulebooks about money number their articles in another way ("5.1 (k)"), so nothing matches there. The log says so instead of guessing.
 
 ### Ingestion
 
@@ -651,6 +663,7 @@ It's a conversation: follow-ups are sent with the earlier turns, and the page sh
 - **Article pages:** the text with the PDF's line wrapping undone (list items stay separate), the previous and next articles, the official PDF at the right page, and "Ask PitWall about this article". Article numbers in the text are links.
 - **Seasons:** an article that changes has a tab for each season's text, with the words that are new and the words that go marked against the season before. The marks can be switched off. "2026 text returns" says so when a change lasts one year, "now B8.2.7" when the rule moves, and a rule that goes has a dashed tab that links to where its text went. A rule that stayed says "Word for word the same in 2026", with its page. In a rewritten passage, a few words that match by chance don't cut the marks to pieces.
 - **What changed** (`/regulations/changes`): the rules that changed light up on the car, part by part; pick a part to read its changes. A board shows the numbers people know in each season, such as the electric motor's 350, 375 and 400 kW. Below, every change by chapter with a few words around each edit, from the same comparison the answers rely on.
+- **The rulebook log** (`/regulations/log`): one block for each rule of today, in a picture that plays from October 2024 on. A block lights up on the day the FIA writes or rewords its rule, and cools down after that; a dot is a rule not written yet. Stop it, or go through the days with the slider or the arrow keys. Below are the rules that change most often, every issue by date, and when PitWall last looked at the FIA's page, which GitHub knows from the daily workflow. Each issue has a page with its changes word by word, every rule's page lists the issues that changed it, and [a feed](https://pitwall-web-one.vercel.app/regulations/log/feed.xml) tells feed readers. All of it is built ahead of time ([`log.ts`](web/lib/log.ts), [`replay.ts`](web/lib/replay.ts)).
 - **Defined terms** are underlined with dots. Point at one, focus it or tap it, and its definition from the regulations' own appendix appears beside it. The match is by exact name and season ([`annotations.py`](src/pitwall/annotations.py)); without JavaScript the term is a link to the definition.
 - **Where it belongs:** a small view of the car with the rule's part lit up, or of the map, and the five rules closest in meaning outside its own section.
 - **From a citation:** "Read the full article" on a citation card opens its article with the quote highlighted and scrolled into view. The highlight uses the same matching as the API's quote check (case, whitespace and typographic quotes ignored).
@@ -671,6 +684,7 @@ End-to-end tests (Playwright, [`web/e2e/`](web/e2e/)) build the app and drive it
 - browsing from the sections to an article, between its versions and neighbours; search by article number and by topic; "Ask PitWall about this article" fills in the question without sending it;
 - unknown articles and pages; no page scrolls sideways on a phone;
 - from the front page to the exact words that change in 2027, the marks switched off, and a text that returns in 2028; the changes by season, document and part of the car, and the points that light up on it;
+- the rulebook log: every issue and its changes, the days by mouse and keyboard, the picture playing and stopped, a rule's history, the feed;
 - the contents of either season's rulebook, and what the next one does with an article: repeated, renumbered or gone;
 - jumping to an article, a part of the car, a search and a question with the keyboard;
 - a defined term explained to a pointer, a keyboard and a finger; an article's place and closest rules;
@@ -698,7 +712,7 @@ Five GitHub Actions workflows:
 | [`ci.yml`](.github/workflows/ci.yml) | every push and pull request | `uv sync --locked`, `make lint` (ruff), `make test` (unit tests, and the parser on the real PDFs, which are cached between runs); the web app's `npm ci`, typecheck, tests and production build; its end-to-end tests in Chromium against the mock API; then builds the Docker image and starts it under a 512 MB memory limit to check `/health` and the page, and runs ten searches at once to check it stays within that limit |
 | [`eval.yml`](.github/workflows/eval.yml) | pushes that change code that can alter an answer, the eval questions or thresholds, the pinned sources or dependencies; or by hand | downloads the pinned PDFs, chunks and indexes them, runs the 36-question subset on `hybrid` with fresh Gemini calls, asks a question again after one and three minutes if Gemini was overloaded or out of reach, and fails if a metric is outside the limits in [`evals/thresholds.json`](evals/thresholds.json) |
 | [`eval-incidents.yml`](.github/workflows/eval-incidents.yml) | pushes that change code that can alter a verdict, the test incidents or their limits; or by hand | judges 20 incidents with fresh Gemini calls, and fails outside the limits in [`evals/incident_thresholds.json`](evals/incident_thresholds.json) |
-| [`smoke.yml`](.github/workflows/smoke.yml) | each production deploy of the web app (Vercel's commit status); or by hand | opens the live site in Chromium, asks one real question, checks the answer cites the right article and that its share link opens, checks that a suggested question answers within a second, then opens an article and the changes page: one Gemini call per deploy |
+| [`smoke.yml`](.github/workflows/smoke.yml) | each production deploy of the web app (Vercel's commit status); or by hand | opens the live site in Chromium, asks one real question, checks the answer cites the right article and that its share link opens, checks that a suggested question answers within a second, then opens an article, the changes page and the rulebook log: one Gemini call per deploy |
 | [`rulebooks.yml`](.github/workflows/rulebooks.yml) | every day; or by hand, also as a rehearsal | compares the FIA's list of documents with the pinned ones and [puts a newer issue up for approval](#a-new-issue) as a pull request, once. It fails if the list no longer shows the pinned files, because then finding nothing would mean nothing |
 
 The gate is citation accuracy of at least 0.84 on the subset's 22 in-scope questions, at most one of the 6 out-of-scope questions answered, no false change, and no errored question. One in-scope question is worth 0.045, so the gate allows three misses: tight enough to catch a regression, loose enough that a single changed answer doesn't fail a build. The results table goes into the job summary and log, and the per-question records are uploaded as an artifact.
@@ -810,6 +824,7 @@ src/pitwall/
   excerpts.py      a few words around each edit; headlines.py: the numbers people know, per season
   share.py         links that carry an answer, and their signature
   prepared.py      answers the suggested questions ahead of time (make answers)
+  rulelog.py       what each of the FIA's issues changed in the one before (make log)
   update.py        puts a newer issue in the place of the old one; update_report.py: what that changes;
                    labels.py: which prepared answers can stay
   atlas.py         builds the web app's map and closest rules from the index (make atlas)
@@ -822,10 +837,10 @@ src/pitwall/
   pricing.py       per-token prices and cost estimate
 web/               Next.js app: chat (/), regulations browser (/regulations), evals (/evals), the start
                    of a race (/start), the car in numbers (/car), the daily question (/daily), verdicts on
-                   incidents (/was-that-legal), PitWall in other
-                   assistants (/connect), shared answers (/answer)
+                   incidents (/was-that-legal), PitWall in other assistants (/connect),
+                   shared answers (/answer)
   data/            suggested questions, their prepared answers, eval results, each rule's closest rules,
-                   the steps to the start, the daily questions
+                   the steps to the start, the daily questions, the rulebook log
   lib/scene/       the 3D scene: car geometry, points, camera and motion, WebGL renderer
   lib/start/       the start page: clock, grid, lights, renderer
   lib/daily/       the daily question: calendar, letters made of points, their flight
@@ -853,6 +868,7 @@ Dockerfile, render.yaml, docker-compose.yml, Makefile; web/vercel.json
 **Extracting the regulations**
 
 - **Text colour is lost.** The FIA marks this issue's changes in pink and non-binding comments in green; PitWall can't tell them apart from binding text.
+- **The log can show a little too much.** A bracket that became another kind of bracket counts as a change, and so does a line that one file has in another place. Of a rule with many edits it shows the first ones, and says how many more there are.
 - **Some parts of the car exist only as the FIA's CAD files**, such as the halo, so `/car` has no box for them, and the box of the energy recovery system is drawn without one of its cuts, as the page says. Where the rules only give limits for a plane, as for the cockpit, the page puts it halfway, or as far forward as it may go.
 - Figures and drawings are not parsed. A table whose first column is merged over several rows has blank cells under the first one, as in the PDF.
 - **"Now" is set by hand.** The season in force changes when someone changes one line in `data/sources.json` and one in `web/lib/season.ts`, and runs the evals. It doesn't happen by itself on 1 January.
