@@ -260,6 +260,7 @@ Where PitWall goes after the first 13 milestones. It starts from an audit of the
 - What 29 test questions expect was brought up to date. Six new ones ask what a season brought and how a rule was before it.
 - A price in the middle of a long appendix wasn't found any more, because the text before it had grown and pushed it to the end of a passage about something else. A new topic in a long text now starts a passage of its own.
 - The judge marked right answers down: it read the two ways to get an extra engine as both needed, and didn't know what year it is. It is told both now. A changed judge marks every answer again, and is tested again with mistakes planted on purpose: it saw 74 of 75, and let a wrong number pass.
+- It went live on 1 January 2027. The live test still named a rule by its 2026 number: the 1,000 V limit moved from C5.17.6 to C5.17.5. The site had it right.
 
 ## Automatic rule updates
 

@@ -9,12 +9,13 @@ test("the live site answers a question with a verified citation, and shares it",
 }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await page.goto("/");
-  // One that no stored answer fits, in any wording: only then the model answers.
+  // One that no stored answer fits, in any wording: only then the model answers. The article
+  // is the one of the season in force: this rule was C5.17.6 in 2026.
   await ask(page, "What voltage may the car's electrics never exceed?");
   const cards = page.getByRole("list", { name: "Cited articles" }).locator(".citation");
   await expect(cards.first()).toBeVisible();
   await expect(page.locator(".refusal-label")).toHaveCount(0);
-  await expect(cards.locator(".article-id")).toContainText(["Art. C5.17.6"]);
+  await expect(cards.locator(".article-id")).toContainText(["Art. C5.17.5"]);
   await expect(page.locator(".answer-body")).toContainText(/1[,. ]?000\s?V|1\s?kV/);
   await expect(page.getByText("Already answered as")).toHaveCount(0);
 
@@ -25,7 +26,7 @@ test("the live site answers a question with a verified citation, and shares it",
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
     "What voltage may the car's electrics never exceed?",
   );
-  await expect(cards.locator(".article-id")).toContainText(["Art. C5.17.6"]);
+  await expect(cards.locator(".article-id")).toContainText(["Art. C5.17.5"]);
 });
 
 test("the live site answers a suggested question at once", async ({ page }) => {
