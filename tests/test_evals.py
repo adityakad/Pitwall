@@ -40,9 +40,9 @@ def test_dataset_shape():
     questions = load_questions(QUESTIONS)
     assert len(questions) >= 100
     out = [q for q in questions if not q.in_scope]
-    assert len(out) == 19
+    assert len(out) == 39
     everyday = [q for q in questions if q.id.startswith("e")]
-    assert len(everyday) == 39  # worded as people ask, not as the rulebook writes
+    assert len(everyday) == 143  # worded as people ask, not as the rulebook writes
     later = [q for q in questions if q.id.startswith("n")]
     assert len(later) == 23  # naming a season: 2027, or the one before
     others = [q for q in questions if q.id.startswith("r")]

@@ -22,10 +22,14 @@ MAX_NEIGHBOURS = 2
 MAX_USUAL = 2  # rules on what a driver did that are read although search didn't find them
 EXPLAINED = 2  # results whose terms are explained
 MAX_MEANINGS = 2
-MAX_PARTS = 3  # longer articles (big tables) are only read by the part that was found
+MAX_PARTS = 3  # longer appendices (big tables) are only read by the part that was found
+MAX_ARTICLE_PARTS = 5  # an article is one rule: the costs outside the cost cap are one long list
 MAX_OVERLAP = 1_000  # characters of the next part, or the one before, that finish its sentences
 AROUND = 12_000  # characters of the sections around the results, for a second look
 MAX_SECTIONS = 6
+
+BEFORE = "[… more items of this list, not in this passage …]"
+AFTER = "[… the list goes on, not in this passage …]"
 
 _HEADING = re.compile(r"(?m)^(?:ARTICLE )?([A-F]\d+(?:\.\d+)?):?\s+(\S.*)$")
 _ENDED = re.compile(r"(?:[.;]|[.;] ?(?:and|or)|\|)$")
@@ -42,6 +46,10 @@ def _section(chunk: Chunk) -> tuple[str, str] | None:
     """Art. B8.2.2 is in section B8.2 of the Sporting Regulations."""
     section = chunk.article_id.rpartition(".")[0]
     return (chunk.document, section) if "." in section else None
+
+
+def _is_appendix(chunk: Chunk) -> bool:
+    return chunk.article_id.startswith("Appendix")
 
 
 def _last_item(lines: list[str]) -> list[str]:
@@ -98,9 +106,10 @@ class Context:
         for chunk in chunks:
             for number, heading in _HEADING.findall("\n".join(chunk.heading_path)):
                 self._headings[chunk.applies_from][number] = heading
-            if 1 < chunk.total_parts <= MAX_PARTS:
+            most = MAX_PARTS if _is_appendix(chunk) else MAX_ARTICLE_PARTS
+            if 1 < chunk.total_parts <= most:
                 self._parts[entry_id(chunk)].append(chunk)
-            elif chunk.total_parts > MAX_PARTS:
+            if chunk.total_parts > MAX_PARTS:
                 self._long[entry_id(chunk)].append(chunk)
             if section := _section(chunk):
                 self._sections[section].append(chunk)
@@ -179,15 +188,16 @@ class Context:
         the costs that don't count towards the cost cap, the other parts that were found."""
         sections = dict.fromkeys(filter(None, (_section(hit.chunk) for hit in ranked)))
         have = {family_of(h.chunk) for h in read}
-        parts = {h.chunk.chunk_id for h in ranked if entry_id(h.chunk) in self._long}
+        whole = {entry_id(h.chunk) for h in read if h.chunk.total_parts == 1}
+        parts = {h.chunk.chunk_id for h in ranked if entry_id(h.chunk) in self._long.keys() - whole}
         parts -= {h.chunk.chunk_id for h in read}
         out: list[RetrievedChunk] = []
         for section in list(sections)[:MAX_SECTIONS]:
-            new = [
-                self._unbroken(c)
+            new = self._mended(
+                c
                 for c in self._sections[section]
                 if in_force(c, year) and (family_of(c) not in have or c.chunk_id in parts)
-            ]
+            )
             length = sum(len(c.text) for c in new)
             if length <= most:
                 most -= length
@@ -232,7 +242,8 @@ class Context:
         """A part of a very long article, without the cuts in its first and last sentence, and
         with what the article is a list of. Art. E3.1.1 lets an engine maker leave out bonuses
         "subject to a maximum amount of the lower of:", and both amounts are in the next part. That
-        its items "must be excluded" is said in the first part only."""
+        its items "must be excluded" is said in the first part only, and whoever reads one part of
+        the list has to know that there are others: what isn't in it can still be on the list."""
         parts = {p.part: p.text.split("\n") for p in self._long.get(entry_id(chunk), ())}
         before, lines = parts.get(chunk.part - 1, []), chunk.text.split("\n")
         after = parts.get(chunk.part + 1, [])
@@ -242,13 +253,26 @@ class Context:
         tail: list[str] = []
         if after and not _ENDED.search(lines[-1]):
             tail = _to_its_end(after, whole_list=lines[-1].endswith(":"))
-        opening: list[str] = []
-        if before and not chunk.article_id.startswith("Appendix"):  # these are many lists
-            opening = _opening(parts[1])
-            opening += ["…"] if opening else []
+        # an appendix is many lists
+        opening = [] if _is_appendix(chunk) else _opening(parts.get(1, []))
+        if opening and (len(tail) < len(after) or chunk.part + 1 < chunk.total_parts):
+            tail.append(AFTER)
+        opening = [*opening, BEFORE] if opening and before else []
         if not (opening or head or tail):
             return chunk
         return chunk.model_copy(update={"text": "\n".join([*opening, *head, *lines, *tail])})
+
+    def _mended(self, chunks: Iterable[Chunk]) -> list[Chunk]:
+        """Parts of very long articles without their cuts, or the article once if it isn't too
+        long to be read whole."""
+        out: dict[str, Chunk] = {}
+        for chunk in chunks:
+            eid = entry_id(chunk)
+            if eid not in self._long or eid not in self._parts:
+                out[chunk.chunk_id] = self._unbroken(chunk)
+            elif eid not in out:
+                out[eid] = self._whole(chunk)
+        return list(out.values())
 
     def _whole_articles(self, hits: Sequence[RetrievedChunk], places: int) -> list[RetrievedChunk]:
         """The best hits in full: Art. B8.2.2 is a list of seven limits, stored in two parts, and

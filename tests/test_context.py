@@ -6,6 +6,8 @@ from qdrant_client import QdrantClient
 from fakes import HashEmbedder, make_chunk
 from pitwall.answer import Answerer
 from pitwall.answer.context import (
+    AFTER,
+    BEFORE,
     Context,
     check_references,
     drop_unbacked_changes,
@@ -229,9 +231,26 @@ def test_the_other_years_text_of_a_long_article_is_whole_too():
 
 
 def test_a_very_long_article_is_only_read_by_the_part_found():
-    parts = split("C4", *(f"Row {n}." for n in range(1, 6)))
+    parts = split("C4", *(f"Row {n}." for n in range(1, 7)))
     [found] = Context(parts).complete([RetrievedChunk(chunk=parts[2], score=1.0)])
     assert found.chunk == parts[2]
+
+
+def test_the_costs_outside_the_cost_cap_are_read_whole_and_a_large_table_isnt():
+    # Seen in the eval: advertising "isn't on the list" (Art. D5.1.1). It is item a, and only
+    # the last of five parts had been read.
+    parts = split("D5.1.1", "D5.1.1 Left out:\na. Marketing;", "b. x;", "c. x;", "d. x;", "e. x.")
+    [found] = Context(parts).complete([hit(parts[4]), hit(parts[1])])
+    assert found.chunk.text == "D5.1.1 Left out:\na. Marketing;\nb. x;\nc. x;\nd. x;\ne. x."
+    table = split("Appendix C5", *(f"Row {n}." for n in range(1, 6)))
+    assert read_part(table, 3) == "Row 3."
+
+
+def test_a_long_list_far_down_is_read_by_the_part_found():
+    parts = split("D5.1.1", "D5.1.1 Left out:\na. Marketing;", "b. x;", "c. x;", "d. x;", "e. x.")
+    better = [version(f"B1.{n}.1", f"Rule {n}.") for n in range(1, 5)]
+    found = Context([*parts, *better]).complete([hit(c) for c in [*better, parts[2]]])
+    assert found[-1].chunk.text == f"D5.1.1 Left out:\n{BEFORE}\nc. x;\n{AFTER}"
 
 
 def test_nothing_is_shown_twice():
@@ -704,7 +723,7 @@ def test_brackets_left_empty_by_an_unknown_article_go_with_their_year():
 # --- where PitWall cut a very long article -----------------------------------------
 
 
-LEFT_OUT = "E3.1.1 May be left out:\n…\n"
+LEFT_OUT = f"E3.1.1 May be left out:\n{BEFORE}\n"
 
 
 def _bonuses():
@@ -717,6 +736,7 @@ def _bonuses():
         "j. All",
         "fines for any breach;\nk. Travel.",
         "l. Losses.",
+        "m. Interest.",
     )
 
 
@@ -728,24 +748,27 @@ def read_part(parts, n: int) -> str:
 def test_a_list_cut_off_after_its_colon_is_read_to_the_end():
     # Seen in the eval: "the maximum isn't stated", and the next part began with both amounts.
     text = read_part(_bonuses(), 2)
-    assert text.endswith("ii. US Dollars 9,000,000;\nplus social security;\ni. Fees;\nj. All")
+    amounts = "ii. US Dollars 9,000,000;\nplus social security;\ni. Fees;\nj. All"
+    assert text.endswith(f"{amounts}\n{AFTER}")
 
 
 def test_a_sentence_cut_in_two_is_read_whole_from_either_side():
     parts = _bonuses()
-    assert read_part(parts, 4) == f"{LEFT_OUT}j. All\nfines for any breach;\nk. Travel."
-    assert read_part(parts, 3).endswith("i. Fees;\nj. All\nfines for any breach;")
+    assert read_part(parts, 4) == f"{LEFT_OUT}j. All\nfines for any breach;\nk. Travel.\n{AFTER}"
+    assert read_part(parts, 3).endswith(f"i. Fees;\nj. All\nfines for any breach;\n{AFTER}")
 
 
 def test_a_part_that_ends_with_its_sentence_stays_as_it_is():
     parts = _bonuses()
-    assert read_part(parts, 1) == parts[0].text
-    assert read_part(parts, 5) == LEFT_OUT + parts[4].text
+    assert read_part(parts, 1) == f"{parts[0].text}\n{AFTER}"
+    assert read_part(parts, 6) == LEFT_OUT + parts[5].text
+    rows = split("B2.1", *(f"Row {n}." for n in range(1, 7)))  # no list, so nothing to say
+    assert read_part(rows, 1) == "Row 1."
 
 
 def test_a_sentence_of_several_lines_is_read_from_the_start_of_its_item():
     parts = split(
-        "E3.1.1", "a. One.", "b. Two;\nc. All fines\nand fees", "for any breach.", "d. x."
+        "Appendix E1", "a. One.", "b. Two;\nc. All fines\nand fees", "for any breach.", "d. x."
     )
     assert read_part(parts, 3) == "c. All fines\nand fees\nfor any breach."
 
@@ -767,7 +790,9 @@ def test_a_quote_may_join_what_the_list_is_with_one_of_its_items():
 
 def test_no_more_than_the_start_of_the_next_part_is_added():
     item = "word " * 30
-    parts = split("E3.1.1", "a. One.", "b. The following:", f"i. {item};\n" * 20, "c. x.", "d. y.")
+    parts = split(
+        "Appendix E1", "a. One.", "b. The following:", f"i. {item};\n" * 20, "c. x.", "d. y."
+    )
     text = read_part(parts, 2)
     assert 500 < len(text) < 1_100 and text.endswith(";")
 
@@ -811,6 +836,16 @@ def test_the_other_found_parts_of_a_long_rule_are_read_in_a_second_look():
     more = context.around([hit(p) for p in parts[:3]], [hit(parts[2])], 2026)
     assert [(h.chunk.part, h.added) for h in more] == [(1, "section"), (2, "section")]
     assert more[1].chunk.text == read_part(parts, 2)  # its cuts are mended too
+
+
+def test_a_rule_that_can_be_read_whole_is_read_once_in_a_second_look():
+    parts = split("D5.1.1", "D5.1.1 Left out:\na. Marketing;", "b. x;", "c. x;", "d. x;", "e. x.")
+    other = version("D5.1.2", "D5.1.2 On adjustments.")
+    context = Context([*parts, other])
+    [whole] = context.around([hit(other)], [hit(other)], 2026)
+    assert whole.chunk.text.startswith("D5.1.1 Left out:") and whole.chunk.text.endswith("e. x.")
+    read = context.complete([hit(parts[1])])
+    assert ids(context.around([hit(p) for p in parts], read, 2026)) == ["D5.1.2"]
 
 
 def test_around_the_results_only_the_season_asked_about_is_read():
