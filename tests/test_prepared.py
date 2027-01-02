@@ -198,7 +198,7 @@ def test_the_answer_that_the_live_test_asks_for_is_stored():
     assert asked in (ROOT / "web/e2e/smoke.spec.ts").read_text()
     saved = load_saved(ROOT / "data/checked_answers.json")
     found = AnswerCache(0, [a.response for a in saved], season=2027).alike(asked)
-    assert "What is the maximum wheelbase of the car?" in [r.question for r in found[:1]]
+    assert "What is the maximum wheelbase of the car?" in [r.same_as for r in found[:1]]
 
 
 def test_cache_finds_a_suggested_question_however_it_is_typed():
