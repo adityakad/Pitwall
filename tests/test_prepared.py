@@ -191,6 +191,16 @@ def test_checked_answers_are_to_eval_questions_as_they_are_now():
         assert a.response.citations and a.response.prepared_on
 
 
+def test_the_answer_that_the_live_test_asks_for_is_stored():
+    """An answer is left out of the store while its question waits to be asked with a new search.
+    This one was missing once, and only the live site showed it."""
+    asked = "How long can the wheelbase of the car be?"
+    assert asked in (ROOT / "web/e2e/smoke.spec.ts").read_text()
+    saved = load_saved(ROOT / "data/checked_answers.json")
+    found = AnswerCache(0, [a.response for a in saved], season=2027).alike(asked)
+    assert "What is the maximum wheelbase of the car?" in [r.question for r in found[:1]]
+
+
 def test_cache_finds_a_suggested_question_however_it_is_typed():
     answers, _, _ = run(GOOD)
     cache = AnswerCache(0, [a.response for a in answers])
