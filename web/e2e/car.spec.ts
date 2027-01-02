@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, listening, test } from "./fixtures";
+import { boxOf, expect, listening, test } from "./fixtures";
 
 const picture = (page: Page) => page.locator(".car-picture canvas");
 const row = (page: Page, name: string) => page.getByRole("list", { name: "Sizes and masses" }).getByRole("listitem").filter({ hasText: name });
@@ -56,7 +56,7 @@ test("a box can be picked in the picture, and sent to someone", async ({ page })
   await expect(page.getByRole("region", { name: "Plank" })).toContainText("It starts 300 mm further back.");
   await expect(page).toHaveTitle(/^Plank: the box it has to fit in/);
   await drawn(page);
-  const { x, y, width, height } = (await picture(page).boundingBox())!;
+  const { x, y, width, height } = await boxOf(picture(page));
   await page.mouse.click(x + width - 20, y + height - 20); // beside the car: back to all of them
   await expect(page.getByRole("heading", { name: "Changed in 2027" })).toBeVisible();
   await page.mouse.click(x + width * 0.68, y + height * 0.48);

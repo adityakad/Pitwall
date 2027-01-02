@@ -1,4 +1,4 @@
-import { expect, listening, test } from "./fixtures";
+import { boxOf, expect, listening, test } from "./fixtures";
 
 test("the log lists every issue, and says when the FIA's page was last looked at", async ({ page }) => {
   await page.goto("/regulations");
@@ -39,13 +39,14 @@ test("a day can be picked where it stands, and a block says which rule it is", a
   await page.goto("/regulations/log");
   await listening(page);
   const days = page.locator(".replay-days li");
+  await expect(days.nth(2)).toBeVisible(); // what is still hidden can't be scrolled to
   await page.locator(".replay").evaluate((el) => el.scrollIntoView());
-  const third = (await days.nth(2).boundingBox())!;
+  const third = await boxOf(days.nth(2));
   await page.mouse.click(third.x + third.width / 2, third.y + 40);
   await expect(page.locator(".replay-now .on")).toContainText("26 February 2025");
   await expect(days.nth(2)).toHaveClass("now");
 
-  const blocks = (await page.locator(".replay canvas").boundingBox())!;
+  const blocks = await boxOf(page.locator(".replay canvas"));
   await page.mouse.move(blocks.x + 4, blocks.y + 4);
   const tip = page.locator(".replay .wall-tip");
   await expect(tip).toContainText("A1.1.1");

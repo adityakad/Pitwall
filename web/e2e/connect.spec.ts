@@ -1,4 +1,4 @@
-import { expect, listening, test } from "./fixtures";
+import { boxOf, expect, listening, test } from "./fixtures";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -42,7 +42,7 @@ test("a wrong number is explained, and a server that fails says so", async ({ pa
 
 test("pointing along the wave follows the text", async ({ page }) => {
   await page.locator(".radio-text").scrollIntoViewIfNeeded();
-  const wave = (await page.locator(".radio-wave").boundingBox())!;
+  const wave = await boxOf(page.locator(".radio-wave"));
   await page.mouse.move(wave.x + wave.width - 2, wave.y + wave.height / 2);
   await expect(page.locator(".radio-text .spoken").last()).toBeInViewport();
   expect(await page.locator(".radio-text").evaluate((el) => el.scrollTop)).toBeGreaterThan(100);

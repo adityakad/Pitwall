@@ -1,4 +1,4 @@
-import { ask, expect, pressJump, test } from "./fixtures";
+import { ask, boxOf, expect, pressJump, test } from "./fixtures";
 
 test("what changes: from the front page to the exact words, and to the article", async ({ page }) => {
   await page.goto("/");
@@ -193,7 +193,7 @@ test.describe("on a phone", () => {
     await page.getByRole("link", { name: "Pit Lane", exact: true }).first().tap();
     const card = page.getByRole("tooltip");
     await expect(card).toBeVisible();
-    const box = (await card.boundingBox())!;
+    const box = await boxOf(card);
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
     await expect(page).toHaveURL(/B5\.2\.2$/);
@@ -206,7 +206,7 @@ test.describe("on a phone", () => {
     await page.getByRole("button", { name: "Jump to an article" }).tap();
     await page.getByRole("combobox").fill("power unit");
     await expect(page.getByRole("option").nth(5)).toBeVisible();
-    const box = (await page.getByRole("dialog").boundingBox())!;
+    const box = await boxOf(page.getByRole("dialog"));
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(390);
   });

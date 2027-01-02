@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, listening, test } from "./fixtures";
+import { boxOf, expect, listening, test } from "./fixtures";
 
 const clock = (page: Page) => page.locator(".start-clock span");
 const lights = (page: Page, lit: string) => expect(page.locator(".start-lamps")).toHaveAttribute("data-lit", lit, { timeout: 12_000 });
@@ -82,7 +82,7 @@ test.describe("on a phone", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     for (const li of await page.locator(".start-steps li").all()) {
       await li.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
-      const card = (await li.locator(".start-card").boundingBox())!;
+      const card = await boxOf(li.locator(".start-card"));
       expect(card.y).toBeGreaterThan(200); // below the clock
       expect(card.y + card.height).toBeLessThanOrEqual(844);
     }

@@ -1,4 +1,4 @@
-import { type Page, test as base, expect } from "@playwright/test";
+import { type Locator, type Page, test as base, expect } from "@playwright/test";
 
 /** Every test fails on a JavaScript error or console error in the page (failed requests that a
  * test provokes on purpose, like a 429, are reported by the browser as console errors too, so
@@ -23,6 +23,13 @@ export const test = base.extend<{ pageErrors: string[] }>({
 /** Until the page listens: a key or click that comes while it still starts is lost. */
 export async function listening(page: Page) {
   await expect(page.getByRole("button", { name: "Jump to an article" })).toHaveAttribute("aria-keyshortcuts", /Control\+K/);
+}
+
+/** Where something is, once it is shown: a page's content first comes in a hidden container, and in
+ * there it has no place. */
+export async function boxOf(thing: Locator) {
+  await expect(thing).toBeVisible();
+  return (await thing.boundingBox())!;
 }
 
 export async function pressJump(page: Page) {
