@@ -87,6 +87,15 @@ def test_a_fact_is_stated_only_in_words_that_are_in_the_answer(statements, missi
     assert left_out(record(), statements) == missing
 
 
+def test_words_may_skip_the_source_between_two_sentences():
+    # Seen in the eval: right words, without the "(Art. ...)" in the middle.
+    answer = "First places count (Art. A2.1.4.c.i). If equal, second places (Appendix B1 (c))."
+    one = record(answer=answer, must_say=["second places come next"])
+    assert left_out(one, [said(1, "First places count. If equal, second places")]) == []
+    assert left_out(one, [said(1, "First places count (Art. A2.1.4.c.i). If equal")]) == []
+    assert left_out(one, [said(1, "First places count. If not, second places")]) is None
+
+
 def test_the_examiner_reads_the_answer_and_the_facts():
     prompt = build_prompt([record(), record("s2", answer="Three.")])
     assert prompt.count("Question: How many engines?") == 2
@@ -198,6 +207,14 @@ def test_a_check_that_never_happened_fails_the_gate_but_keeps_the_answers(tmp_pa
     assert check(gate, [compute_metrics("stub", some)]) == [
         "1 answers weren't checked for what they leave out"
     ]
+    report = render(
+        [compute_metrics("stub", some)],
+        {"stub": some},
+        dataset="d",
+        model="m",
+        judge_model="j",
+    )
+    assert "weren't checked for what they leave out:** `s1`\n" in report
 
 
 def test_a_used_up_quota_stops_the_check_and_keeps_the_answers(tmp_path):

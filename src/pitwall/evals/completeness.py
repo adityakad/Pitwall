@@ -89,9 +89,18 @@ def needs_check(record: EvalRecord) -> bool:
     return record.refused is False and record.error is None and bool(record.must_say)
 
 
+# " (Art. B8.2.3 a.)"
+_SOURCE = re.compile(r"\s*\((?:Art\.|Appendix)(?:[^()]|\([a-z]\))*\)")
+
+
 def _says(answer: str, words: str) -> bool:
-    """The words are in the answer; with "..." between them, each part is, in order. Unlike a
-    quote from a rule, "Yes" is long enough."""
+    """The words are in the answer, with or without the sources that the answer has between them."""
+    return _has(answer, words) or _has(_SOURCE.sub("", answer), _SOURCE.sub("", words))
+
+
+def _has(answer: str, words: str) -> bool:
+    """With "..." between them, each part is there, in order. Unlike a quote from a rule, "Yes"
+    is long enough."""
     parts = [p.strip(" .,;:") for p in re.split(r"\.{3}", normalise(words))]
     rest = normalise(answer)
     for part in filter(None, parts):

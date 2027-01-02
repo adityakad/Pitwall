@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime
 
+from pitwall.evals.completeness import needs_check
 from pitwall.evals.metrics import GROUPS, SetupMetrics, compute_metrics, group_of
 from pitwall.evals.records import EvalRecord
 
@@ -116,9 +117,14 @@ def render(
     errors = sum(m.n_errors for m in metrics)
     if errors:
         lines.append(f"\n**{errors} question runs errored and are excluded**; re-run to retry.")
-    unchecked = sum(m.n_unchecked for m in metrics if m.completeness is not None)
-    if unchecked:
-        lines.append(f"\n**{unchecked} answers weren't checked for what they leave out.**")
+    if any(m.n_unchecked for m in metrics if m.completeness is not None):
+        ids = ", ".join(
+            f"`{r.id}`"
+            for recs in records.values()
+            for r in recs
+            if needs_check(r) and r.left_out is None
+        )
+        lines.append(f"\n**Answers that weren't checked for what they leave out:** {ids}")
     lines += _by_wording(records)
     lines += ["", DEFINITIONS]
 
